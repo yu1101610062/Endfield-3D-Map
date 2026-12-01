@@ -1,0 +1,28 @@
+# Build products and local environments
+/build/
+/dist/
+/resources/
+/.venv/
+**/bin/
+**/obj/
+__pycache__/
+*.py[cod]
+*.spec
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.vs/
+*.user
+*.suo
+# Local game assets, captures and diagnostics are never source dependencies.
+*.blc
+*.chk
+*.bundle
+*.assets
+*.pickle
+*.mp4
+*.mkv
+*.log
+*.dmp
+.env
+.env.*

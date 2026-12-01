@@ -1,0 +1,11 @@
+The Windows x64 Endfield map reader includes code from EndfieldStudio
+(https://github.com/EIHRTeam/EndfieldStudio, revision 2bdf7c609bf19e47d371c64997cd90780889f4b1)
+and the Microsoft .NET 8 NativeAOT runtime. The included EndfieldStudio
+license also accompanies the portable Python catalog reader, whose format
+definitions follow EndfieldStudio's AnimeStudio.Endfield component.
+
+EndfieldStudio credits AnimeStudio (https://github.com/Escartem/AnimeStudio)
+and fluffy-dumper (https://github.com/Escartem/fluffy-dumper). The AnimeStudio
+project records copyrights for Perfare (2018-2022), Razmoth (2022-2024),
+Escartem, yarik0chka and Hashblen (2024-2025). The complete license texts
+and .NET third-party notices are provided alongside this file.

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DefineConstants>$(DefineConstants);MAP_RUNTIME</DefineConstants>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishAot>true</PublishAot>
+    <RuntimeFrameworkVersion>8.0.34</RuntimeFrameworkVersion>
+    <IlcOptimizationPreference>Size</IlcOptimizationPreference>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>full</TrimMode>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <DebugType>none</DebugType>
+    <EventSourceSupport>false</EventSourceSupport>
+    <DebuggerSupport>false</DebuggerSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../third_party/EndfieldStudio/AnimeStudio/VFSFile.cs;../third_party/EndfieldStudio/AnimeStudio/Crypto/VFSUtils.cs;../third_party/EndfieldStudio/AnimeStudio/LZ4/LZ4.cs;../third_party/EndfieldStudio/AnimeStudio/LZ4/LZ4Inv.cs" />
+    <Compile Include="../third_party/EndfieldStudio/AnimeStudio/AllocBudgetExceededException.cs;../third_party/EndfieldStudio/AnimeStudio/EndianType.cs;../third_party/EndfieldStudio/AnimeStudio/StreamFile.cs;../third_party/EndfieldStudio/AnimeStudio/Extensions/StreamExtensions.cs" />
+  </ItemGroup>
+</Project>
