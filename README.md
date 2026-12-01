@@ -4,7 +4,7 @@
 
 [下载 Windows x64 版](https://github.com/yu1101610062/Endfield-3D-Map/releases/latest) · [安装与操作](docs/INSTALL.md) · [从源码构建](docs/BUILD.md) · [MIT](LICENSE)
 
-**实现原理很简单：**运行时通过 IL2CPP 读取角色 XYZ、关卡、楼层与菜单状态；HUD 从本机客户端读取底图、导航几何和机关配置，用独立的 Direct3D 11 GPU 设备绘图。游戏状态和资源只读，不随发行包附带游戏地图，不依赖 ZML。加载运行时需要 DLL 注入，地图显示为独立透明浮窗。
+**实现原理很简单：**运行时通过 IL2CPP 读取角色 XYZ、关卡、楼层与菜单状态；HUD 从本机客户端读取底图、导航几何和机关配置，用独立的 Direct3D 11 GPU 设备绘图。游戏状态和资源只读，不随发行包附带游戏地图。加载运行时需要 DLL 注入，地图显示为独立透明浮窗。
 
 ## 实机效果
 
