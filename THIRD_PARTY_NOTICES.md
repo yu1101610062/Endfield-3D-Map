@@ -2,8 +2,33 @@
 
 The project's original code is distributed under the MIT License in `LICENSE`.
 Third-party components retain their own licenses. A binary release contains the
-full texts under `licenses/` and `hud/_internal/resources/map-reader/`; the
-component version list is `licenses/已打包组件.txt`.
+full texts under `licenses/`. The legacy 1.0.0 package additionally uses
+`hud/_internal/resources/map-reader/` and `licenses/已打包组件.txt`.
+
+## Native C++ 1.1.0
+
+The CMake `NativeRuntime` install component contains one Windows x64 executable
+and one DLL. The executable also hosts the isolated resource worker. It does not
+bundle CPython, PyInstaller, UnityPy's Python package, or
+.NET. Its dependencies are statically linked; game resources are not included.
+
+| Component | Pinned revision | License / use |
+| --- | --- | --- |
+| nlohmann/json 3.11.3 | `9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03` | MIT; bounded JSON / CBOR parsing. |
+| Brotli 1.1.0 | `ed738e842d2fbdf2d6459e39267a633c4a9b2f5d` | MIT; resource decompression. |
+| texture2ddecoder | `3ebc3b758bd6b1a3108b50148f7998ee34f058c6` | MIT; BCn / ETC / ASTC decoding; FP16 MIT notice retained separately. |
+| Dear ImGui 1.92.5 | `6d910d5487d11ca567b61c7824b0c78c569d62f0` | MIT; native UI and DX11 / Vulkan backends. |
+| Vulkan-Headers 1.4.321 | `4c8aa84a61c12cab9780fa44298617666b491d71` | Apache-2.0 / MIT and incorporated notices in `licenses/Vulkan-Headers/`. |
+| OpenCV 4.12.0 | `cbee6841638edb6fbc8110df7cd52bb8e3d66211` | Apache-2.0 plus incorporated BSD notices; core, imgproc, features2d, calib3d and FLANN for local minimap floor recognition. No FFmpeg / IPP / Python runtime. |
+| UnityPy 1.25.0 common strings | `native/assets/unity_strings.hpp` | MIT; serialized TypeTree common-string offsets. Full attribution is in `third_party/UnityPy/LICENSE`. No Python code is loaded at runtime. |
+| glslang 15.3.0 | `fc9889c889561c5882e83819dcaffef5ed45529b` | Build-only compiler under upstream BSD-style and incorporated licenses; it compiles the project's own GLSL into SPIR-V. The compiler is not shipped in the runtime package. |
+
+The native VFS / catalog / LZ4 format implementation and constant tables are
+ported from the EndfieldStudio-based readers below. Their MIT attribution is
+retained in `licenses/EndfieldStudio.txt`. MinHook is shared with the legacy
+runtime. MSVC's static runtime is linked under the Visual Studio redistribution
+terms. `d3d11.dll`, `dxgi.dll`, `d3dcompiler_47.dll` and the installed Vulkan loader
+are supplied by Windows / the GPU driver and are not redistributed here.
 
 ## Vendored source
 
@@ -17,7 +42,7 @@ implementation. EndfieldStudio credits [AnimeStudio](https://github.com/Escartem
 and [fluffy-dumper](https://github.com/Escartem/fluffy-dumper). These references are
 attribution for resource formats, not a dependency on their GUI applications.
 
-## Packaged runtime components
+## Legacy 1.0.0 packaged runtime components
 
 - CPython 3.13: Python Software Foundation License and incorporated notices.
 - PyInstaller: GPL version 2 or later with its bootloader exception; freezing an

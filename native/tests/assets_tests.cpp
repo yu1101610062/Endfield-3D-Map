@@ -1,0 +1,55 @@
+#include "assets/archive.hpp"
+#include <iostream>
+using namespace endfield_map::assets;
+void check(bool ok, const char *message) {
+    if (!ok)
+        throw std::runtime_error(message);
+}
+template <class F> void rejects(F action) {
+    bool rejected = false;
+    try {
+        action();
+    } catch (const std::exception &) {
+        rejected = true;
+    }
+    check(rejected, "Malformed input was accepted");
+}
+int main() {
+    try {
+        std::array<std::uint8_t, 32> key{};
+        for (unsigned i = 0; i < 32; ++i)
+            key[i] = static_cast<std::uint8_t>(i);
+        std::array<std::uint8_t, 12> nonce{};
+        nonce[3] = 9;
+        nonce[7] = 0x4a;
+        auto block = chacha20(Bytes(64), key, nonce, 1);
+        const std::array<std::uint8_t, 16> reference{0x10, 0xf1, 0xe7, 0xe4, 0xd1, 0x3b, 0x59, 0x15,
+                                                     0x50, 0x0f, 0xdd, 0x1f, 0xa3, 0x20, 0x71, 0xc4};
+        check(std::equal(reference.begin(), reference.end(), block.begin()),
+              "RFC8439 ChaCha20 vector mismatch");
+        const std::string input = "123456789";
+        check(crc32(View(reinterpret_cast<const std::uint8_t *>(input.data()), input.size())) == 0xcbf43926,
+              "CRC vector mismatch");
+        const Bytes expected{'a', 'b', 'c', 'd', 'a', 'b', 'c', 'd'};
+        check(lz4_decode(Bytes{0x40, 'a', 'b', 'c', 'd', 4, 0}, 8) == expected, "LZ4 match mismatch");
+        check(lz4_decode(Bytes{0x10, 'a', 'b', 'c', 'd', 0, 4}, 8, true) == expected, "Inverse LZ4 mismatch");
+        rejects([] { lz4_decode(Bytes{0, 0, 0}, 4); });
+        rejects([] { lz4_decode(Bytes{0xf0, 255}, 8); });
+        rejects([] { lz4_decode(Bytes{0x40, 'a', 'b', 'c', 'd'}, 3); });
+        rejects([] { unpack_vfs(Bytes(8)); });
+        rejects([] { parse_spark(Bytes(12)); });
+        rejects([] {
+            Cursor r(Bytes{});
+            r.get<int>();
+        });
+        rejects([] { brotli_decode(Bytes{255, 255, 255}); });
+        check(brotli_decode(Bytes{0x0b, 0x02, 0x80, 'h', 'e', 'l', 'l', 'o', 0x03}) ==
+                  Bytes({'h', 'e', 'l', 'l', 'o'}),
+              "Brotli vector mismatch");
+        std::cout << "Native archive tests passed\n";
+        return 0;
+    } catch (const std::exception &error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

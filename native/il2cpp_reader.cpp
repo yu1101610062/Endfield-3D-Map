@@ -196,6 +196,17 @@ struct Sample {
     std::optional<bool> main_hud;
     std::string reason = "read-error";
 
+    SampleState snapshot() const {
+        SampleState s;s.sequence=sequence;s.generation=generation;s.received_ms=GetTickCount64();
+        s.frame=static_cast<std::uint64_t>(frame.value_or(0));s.game_time=time.value_or(0);
+        const auto p=logic?logic:root;s.valid=reason=="ok"&&p.has_value();s.source=logic?1:root?2:0;
+        if(p){s.x=(*p)[0];s.y=(*p)[1];s.z=(*p)[2];}
+        s.main_hud=main_hud?(*main_hud?1:0):-1;
+        s.tier=tier?static_cast<std::int32_t>(*tier):-1;s.tier_index=tier_index?static_cast<std::int32_t>(*tier_index):-1;
+        auto copy=[](auto& target,const std::string& text){std::memcpy(target,text.data(),(std::min)(text.size(),sizeof(target)-1));};
+        copy(s.scene,level.empty()?scene_name:level);copy(s.map,map);return s;
+    }
+
     std::string packet() const {
         std::array<std::string, 29> fields{
             "v1", std::to_string(sequence), std::to_string(generation), number(frame), number(time), clock,
@@ -496,11 +507,11 @@ struct Reader::Impl {
         callback = code;
     }
 
-    std::string read() {
+    Sample read() {
         Sample sample;
         sample.sequence = ++sequence;
         sample.generation = generation;
-        if (!callback) return sample.packet();
+        if (!callback) return sample;
         try {
             Roots roots(api);
             sample.frame = static_scalar(roots, time_class, "get_frameCount");
@@ -516,7 +527,7 @@ struct Reader::Impl {
                 last_scene.clear();
                 sample.reason = "not-in-gameplay";
                 set_error({});
-                return sample.packet();
+                return sample;
             }
             Pointer controller = invoke(roots, method(instance_class, "get_playerController", Result::Reference, true));
             Pointer character = entity_object(roots, controller, "get_mainCharacter");
@@ -527,7 +538,7 @@ struct Reader::Impl {
                 last_scene.clear();
                 sample.reason = "no-character";
                 set_error(character ? "Current character lacks a valid IsValid result" : "Current character is unavailable");
-                return sample.packet();
+                return sample;
             }
             Pointer root = reference(roots, character, "get_rootCom");
             Pointer transform = reference(roots, root, "get_transform");
@@ -570,32 +581,32 @@ struct Reader::Impl {
             if (changed) {
                 sample.reason = "identity-changed";
                 set_error({});
-                return sample.packet();
+                return sample;
             }
             try { sample.logic = vector(roots, character, "get_position"); } catch (const std::exception&) {}
             try { sample.root = vector(roots, transform, "get_position"); } catch (const std::exception&) {}
             if (!sample.logic && !sample.root) {
                 sample.reason = "no-finite-position";
                 set_error("Neither current character position getter returned a finite Vector3");
-                return sample.packet();
+                return sample;
             }
             try { read_tier(roots, sample); } catch (const std::exception&) {}
             if (!sample.frame || !sample.time) {
                 sample.logic.reset();
                 sample.root.reset();
                 set_error("Unity frame or real-time clock is unavailable");
-                return sample.packet();
+                return sample;
             }
             sample.reason = "ok";
             set_error(sample.level.empty() && sample.map.empty()
                           ? "Current WorldInfo provides neither a level ID nor a map ID" : "");
-            return sample.packet();
+            return sample;
         } catch (const std::exception& exception) {
             set_error(exception.what());
             sample.logic.reset();
             sample.root.reset();
             sample.reason = "read-error";
-            return sample.packet();
+            return sample;
         }
     }
 };
@@ -618,7 +629,8 @@ bool Reader::connect(HMODULE module) {
 }
 
 void* Reader::frame_callback() const { return impl_->callback; }
-std::string Reader::sample() { return impl_->read(); }
+std::string Reader::sample() { return impl_->read().packet(); }
+SampleState Reader::sample_state() { return impl_->read().snapshot(); }
 std::string Reader::last_error() const {
     std::lock_guard lock(impl_->error_lock);
     return impl_->error;

@@ -8,6 +8,7 @@
 #include <windows.h>
 #include <memory>
 #include <string>
+#include "sample_state.hpp"
 
 namespace endfield_map {
 
@@ -32,6 +33,7 @@ public:
     // A v1 packet with 29 fields. Phase is UnityUpdate, not Lua TailTick.
     // Missing optional scene/tier/main-HUD metadata is encoded as '-'.
     std::string sample();
+    SampleState sample_state();
     std::string last_error() const;
 
 private:

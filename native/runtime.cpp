@@ -6,6 +6,11 @@
 #include "il2cpp_reader.hpp"
 #include "map_host.h"
 #include "runtime_control.hpp"
+#ifdef MAP_INPROCESS
+#include "presentation/state.hpp"
+#include "presentation/graphics.hpp"
+#include "launch_cooldown.hpp"
+#endif
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -36,6 +41,9 @@ std::atomic<ULONGLONG> connect_after{0};
 void* hook_address = nullptr;
 std::chrono::steady_clock::time_point next_sample;
 std::string sample_error;
+#ifdef MAP_INPROCESS
+std::atomic<endfield_map::cooldown::ExitStamp*> exit_stamp{nullptr};
+#endif
 
 void status(RuntimeState state, const std::string& message) {
     InterlockedIncrement(&control->sequence);
@@ -94,13 +102,17 @@ void on_execute_tasks(const void* method) {
     if (!lock.owns_lock() || !sampling.load(std::memory_order_relaxed)) return;
     const auto now = std::chrono::steady_clock::now();
     if (now < next_sample) return;
-    next_sample = now + std::chrono::milliseconds(33);
+    next_sample = now + std::chrono::microseconds(33334);
     try {
+#ifdef MAP_INPROCESS
+        endfield_map::presentation::publish(reader.sample_state());
+#else
         const auto packet = reader.sample();
         if (!MapHostPublish(packet.data(), static_cast<std::uint32_t>(packet.size()))) {
             sample_error = "Cannot publish the current game sample";
             return;
         }
+#endif
         sample_count.fetch_add(1, std::memory_order_relaxed);
         sample_error = reader.last_error();
     } catch (const std::exception& error) {
@@ -142,6 +154,7 @@ bool wait_for_vm() {
         return false;
     }
     auto result = MH_Initialize();
+    if (result == MH_ERROR_ALREADY_INITIALIZED) result = MH_OK;
     if (result == MH_OK) result = MH_CreateHook(reinterpret_cast<void*>(invoke),
         reinterpret_cast<void*>(&on_runtime_invoke), reinterpret_cast<void**>(&original_invoke));
     if (result == MH_OK) result = MH_EnableHook(reinterpret_cast<void*>(invoke));
@@ -182,14 +195,33 @@ DWORD WINAPI run(void* module) {
                             reinterpret_cast<const wchar_t*>(module), &pinned)) return 1;
     if (!create_control()) return 2;
     try {
+#ifdef MAP_INPROCESS
+        try {exit_stamp.store(new endfield_map::cooldown::ExitStamp(endfield_map::cooldown::path()),std::memory_order_release);}catch(const std::exception&){/* Preferences may be unwritable; sampling still works. */}
+        if (!endfield_map::presentation::install_graphics()) {
+            status(RuntimeState::Failed, "Native graphics bootstrap failed: " + endfield_map::presentation::state().last_error());
+            return 6;
+        }
+        // The independent launcher resumes the primary game thread only after
+        // both graphics API observers are installed, before Unity creates devices.
+        const auto bootstrap_name=L"Local\\EndfieldMap.GraphicsBootstrap."+std::to_wstring(GetCurrentProcessId());
+        HANDLE ready=CreateEventW(nullptr,TRUE,TRUE,bootstrap_name.c_str());
+        if (!ready) {status(RuntimeState::Failed,"Cannot publish graphics bootstrap readiness");return 7;}
+#endif
         if (!wait_for_vm()) return 3;
+#ifdef MAP_INPROCESS
+        CloseHandle(ready);
+#endif
         if (!install_callback()) return 4;
         bool active = false;
         ULONGLONG retry_at = 0;
         for (;;) {
             const bool desired = InterlockedCompareExchange(&control->desired_enabled, 0, 0) != 0;
             if (desired && !active && GetTickCount64() >= retry_at) {
+#ifdef MAP_INPROCESS
+                if (endfield_map::presentation::start()) {
+#else
                 if (MapHostStart()) {
+#endif
                     { std::lock_guard lock(sampler_lock); next_sample = {}; sample_error.clear(); }
                     active = true;
                     sampling.store(true, std::memory_order_release);
@@ -203,7 +235,11 @@ DWORD WINAPI run(void* module) {
                 if (active) {
                     // Wait only on our worker, while a last in-flight read finishes.
                     std::lock_guard lock(sampler_lock);
+#ifdef MAP_INPROCESS
+                    endfield_map::presentation::stop();
+#else
                     MapHostStop();
+#endif
                     active = false;
                 }
                 retry_at = 0;
@@ -211,19 +247,50 @@ DWORD WINAPI run(void* module) {
             } else if (active) {
                 // The callback skips this lock while restarting a failed HUD.
                 std::lock_guard lock(sampler_lock);
+#ifdef MAP_INPROCESS
+                const bool healthy = endfield_map::presentation::maintain();
+                const auto presentation_error=endfield_map::presentation::state().last_error();
+                const auto& graphics=endfield_map::presentation::state();
+                std::string native_status="Reading game position; ";
+                native_status+=graphics.backend==1?"DX11":graphics.backend==2?"Vulkan":"awaiting graphics";
+                native_status+="; drawn="+std::to_string(graphics.drawn_frames.load())+"; worker="+std::to_string(graphics.worker_pid.load());
+                native_status+="; seen="+std::to_string(graphics.seen_frames.load())+"; busy="+std::to_string(graphics.busy_frames.load())+"; contention="+std::to_string(graphics.contended_frames.load())+"; hidden="+std::to_string(graphics.hidden_frames.load());
+                if(auto scene=graphics.scene.load()) {
+                    native_status+="; scene="+scene->metadata.value("scene_id",std::string())+"; markers="+std::to_string(scene->markers.size())+"; visible=";
+                    for(unsigned i=0;i<3;++i){if(i)native_status+="/";native_status+=std::to_string(graphics.marker_glyphs[i].load());}
+                }
+                if(!presentation_error.empty())native_status=presentation_error;
+#else
                 const bool healthy = MapHostMaintain() != 0;
+#endif
                 status(healthy ? RuntimeState::Running : RuntimeState::Failed,
+#ifdef MAP_INPROCESS
+                       healthy ? (sample_error.empty() ? native_status : sample_error) : "Recovering native map");
+#else
                        healthy ? (sample_error.empty() ? "Reading game position" : sample_error) : "Recovering map HUD");
+#endif
             }
             Sleep(100);
         }
     } catch (const std::exception& error) {
         sampling.store(false, std::memory_order_release);
-        { std::lock_guard lock(sampler_lock); MapHostStop(); }
+        { std::lock_guard lock(sampler_lock);
+#ifdef MAP_INPROCESS
+          endfield_map::presentation::stop();
+#else
+          MapHostStop();
+#endif
+        }
         status(RuntimeState::Failed, error.what());
     } catch (...) {
         sampling.store(false, std::memory_order_release);
-        { std::lock_guard lock(sampler_lock); MapHostStop(); }
+        { std::lock_guard lock(sampler_lock);
+#ifdef MAP_INPROCESS
+          endfield_map::presentation::stop();
+#else
+          MapHostStop();
+#endif
+        }
         status(RuntimeState::Failed, "Unexpected runtime failure");
     }
     return 5;
@@ -231,6 +298,9 @@ DWORD WINAPI run(void* module) {
 } // namespace
 
 BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, void*) {
+#ifdef MAP_INPROCESS
+    if(reason==DLL_PROCESS_DETACH)if(auto stamp=exit_stamp.load(std::memory_order_acquire))stamp->mark();
+#endif
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(module);
         HANDLE thread = CreateThread(nullptr, 0, run, module, 0, nullptr);

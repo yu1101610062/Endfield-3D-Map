@@ -1,0 +1,20 @@
+name: Native Windows build
+on:
+  push:
+    paths: ['native/**', 'CMakeLists.txt', 'scripts/build_native.ps1', 'third_party/**', 'docs/USER_GUIDE.txt', 'THIRD_PARTY_NOTICES.md', 'LICENSE', '.github/workflows/native.yml']
+  pull_request:
+    paths: ['native/**', 'CMakeLists.txt', 'scripts/build_native.ps1', 'third_party/**', 'docs/USER_GUIDE.txt', 'THIRD_PARTY_NOTICES.md', 'LICENSE', '.github/workflows/native.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build and run resource-independent native tests
+        shell: pwsh
+        run: ./scripts/build_native.ps1 -CMake (Get-Command cmake.exe).Source -Parallel 4 -PackageDirectory dist/native-ci

@@ -290,7 +290,7 @@ public:
     // The caller owns the returned game handles. The game's primary thread runs
     // normally. Keep this OfficialParent alive through the game's bootstrap.
     PROCESS_INFORMATION create_game(const std::filesystem::path& game, std::wstring full_command_line,
-                                    const std::filesystem::path& working_directory) const {
+                                    const std::filesystem::path& working_directory, bool suspended = false) const {
         if (WaitForSingleObject(parent_.process.hProcess, 0) != WAIT_TIMEOUT)
             throw std::runtime_error("The owned official parent is no longer available");
         HANDLE parent_handle = parent_.process.hProcess;
@@ -300,7 +300,7 @@ public:
         startup.lpAttributeList = attributes.list;
         PROCESS_INFORMATION child{};
         if (!CreateProcessW(game.c_str(), full_command_line.data(), nullptr, nullptr, FALSE,
-                            EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT, nullptr,
+                            EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | (suspended ? CREATE_SUSPENDED : 0), nullptr,
                             working_directory.c_str(), &startup.StartupInfo, &child))
             throw official_launch::windows_error("Start game with official parent");
         return child;

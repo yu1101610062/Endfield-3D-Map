@@ -7,6 +7,12 @@
 #include "runtime_control.hpp"
 #include "game_discovery.hpp"
 #include "official_launch.hpp"
+#include "launcher_graphics.hpp"
+#ifdef MAP_INPROCESS_LAUNCHER
+#include "remote_loader.hpp"
+#include "launch_cooldown.hpp"
+#include "assets/worker.hpp"
+#endif
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
@@ -208,30 +214,61 @@ DWORD start_game(const fs::path& selected, const std::vector<std::wstring>& argu
     if (_wcsicmp(game.filename().c_str(), L"Endfield.exe") != 0)
         throw std::runtime_error("Select Endfield.exe.");
     reject_running_game(game);
+#ifdef MAP_INPROCESS_LAUNCHER
+    if(auto delay=endfield_map::cooldown::remaining_ms(endfield_map::cooldown::path())){
+        output("Waiting "+std::to_string((delay+999)/1000)+" seconds after the previous normal game exit.");
+        Sleep(delay);
+        reject_running_game(game);
+    }
+#endif
     const fs::path library = fs::canonical(executable_directory() / L"EndfieldMapRuntime.dll");
     std::wstring command = quote(game.wstring());
     for (const auto& argument : arguments) command += L" " + quote(argument);
     PROCESS_INFORMATION child{};
     std::unique_ptr<endfield_map::OfficialParent> official_parent;
+#ifdef MAP_INPROCESS_LAUNCHER
+    constexpr DWORD game_flags=CREATE_UNICODE_ENVIRONMENT|CREATE_SUSPENDED;
+    constexpr bool suspended=true;
+#else
+    constexpr DWORD game_flags=CREATE_UNICODE_ENVIRONMENT;
+    constexpr bool suspended=false;
+#endif
     if (direct) {
         STARTUPINFOW info{};
         info.cb = sizeof(info);
         if (!CreateProcessW(game.c_str(), command.data(), nullptr, nullptr, FALSE,
-                CREATE_UNICODE_ENVIRONMENT, nullptr, game.parent_path().c_str(), &info, &child))
+                game_flags, nullptr, game.parent_path().c_str(), &info, &child))
             throw windows_error("Start Endfield");
     } else {
         const fs::path launcher = endfield_map::detect_official_launcher(game);
         official_parent = std::make_unique<endfield_map::OfficialParent>(launcher);
         output("Official parent PID " + std::to_string(official_parent->pid()));
-        child = official_parent->create_game(game, command, game.parent_path());
+        child = official_parent->create_game(game, command, game.parent_path(), suspended);
     }
     Handle process(child.hProcess);
     Handle thread(child.hThread);
     output("Created PID " + std::to_string(child.dwProcessId));
+      bool primary_suspended=suspended;
     try {
+#ifdef MAP_INPROCESS_LAUNCHER
+        endfield_map::win32::initialize_process_loader(process.value,child.dwProcessId);
+#endif
         load_runtime(process.value, child.dwProcessId, library);
+#ifdef MAP_INPROCESS_LAUNCHER
+        const auto event_name=L"Local\\EndfieldMap.GraphicsBootstrap."+std::to_wstring(child.dwProcessId);
+        const auto deadline=GetTickCount64()+30000;bool graphics_ready=false;
+        while(GetTickCount64()<deadline){Handle ready(OpenEventW(SYNCHRONIZE,FALSE,event_name.c_str()));if(ready.value&&WaitForSingleObject(ready.value,0)==WAIT_OBJECT_0){graphics_ready=true;break;}if(WaitForSingleObject(process.value,25)==WAIT_OBJECT_0)break;}
+        if(!graphics_ready)throw std::runtime_error("Native graphics bootstrap did not finish before game startup");
+        if(ResumeThread(thread.value)==DWORD(-1))throw windows_error("Resume prepared game");
+         primary_suspended=false;
+#endif
         if (official_parent) wait_for_map_ready(process.value, child.dwProcessId);
     } catch (const std::exception& error) {
+#ifdef MAP_INPROCESS_LAUNCHER
+        // Only this newly-created, still-suspended primary thread is resumed.
+        // Never leave an invisible frozen client after a bootstrap failure.
+         if(primary_suspended)ResumeThread(thread.value);
+#endif
         throw GameLaunchFailure(child.dwProcessId, error.what());
     }
     output("Map runtime loaded into PID " + std::to_string(child.dwProcessId) + ".");
@@ -328,11 +365,14 @@ DWORD find_running_runtime() {
     return found;
 }
 
-constexpr int kBrowse = 100, kStart = 101, kEnable = 102, kDisable = 103;
+namespace graphics = endfield_map::launcher_graphics;
+constexpr int kBrowse = 100, kStart = 101, kEnable = 102, kDisable = 103, kVulkan = 104, kDx11 = 105;
 constexpr UINT kLaunchResult = WM_APP + 1;
 struct LaunchResult { DWORD pid = 0; std::wstring error; };
 struct WindowState {
     HWND path = nullptr, status = nullptr, start = nullptr, enable = nullptr, disable = nullptr;
+    HWND vulkan = nullptr, dx11 = nullptr;
+    graphics::Backend backend = graphics::Backend::vulkan;
     DWORD pid = 0;
     bool launching = false;
 };
@@ -374,12 +414,15 @@ void refresh(WindowState& state) {
     EnableWindow(state.start, !running);
     EnableWindow(state.enable, controllable);
     EnableWindow(state.disable, controllable);
+    EnableWindow(state.vulkan, TRUE);
+    EnableWindow(state.dx11, TRUE);
 }
 
 LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
     auto* state = reinterpret_cast<WindowState*>(GetWindowLongPtrW(window, GWLP_USERDATA));
     if (message == WM_CREATE) {
         state = new WindowState;
+        state->backend = graphics::load();
         SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(state));
         auto control = [&](const wchar_t* klass, const wchar_t* text, DWORD style, int x, int y, int w, int h, int id) {
             HWND child = CreateWindowExW(0, klass, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h,
@@ -395,10 +438,20 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             SendMessageW(state->path, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(game.c_str()));
         if (!detected.empty()) SendMessageW(state->path, CB_SETCURSEL, 0, 0);
         control(L"BUTTON", L"浏览…", BS_PUSHBUTTON, 465, 48, 100, 28, kBrowse);
-        state->start = control(L"BUTTON", L"启动游戏与地图", BS_PUSHBUTTON, 20, 96, 175, 34, kStart);
-        state->enable = control(L"BUTTON", L"启用地图", BS_PUSHBUTTON, 210, 96, 130, 34, kEnable);
-        state->disable = control(L"BUTTON", L"停用地图", BS_PUSHBUTTON, 355, 96, 130, 34, kDisable);
-        state->status = control(L"STATIC", L"", SS_LEFT, 20, 152, 545, 65, 0);
+        control(L"STATIC", L"图形接口", 0, 20, 99, 85, 22, 0);
+        state->vulkan = control(L"BUTTON", L"Vulkan", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,
+                                110, 94, 100, 28, kVulkan);
+        state->dx11 = control(L"BUTTON", L"DX11", BS_AUTORADIOBUTTON | WS_TABSTOP,
+                              220, 94, 100, 28, kDx11);
+        CheckRadioButton(window, kVulkan, kDx11,
+                         state->backend == graphics::Backend::dx11 ? kDx11 : kVulkan);
+        control(L"STATIC", L"自动记住选择，下次启动时生效。\r\n需要 Windows 自动 HDR 时请选择 DX11。",
+                SS_LEFT, 20, 132, 545, 36, 0);
+        state->start = control(L"BUTTON", L"启动游戏与地图", BS_PUSHBUTTON | WS_GROUP | WS_TABSTOP,
+                               20, 184, 175, 34, kStart);
+        state->enable = control(L"BUTTON", L"启用地图", BS_PUSHBUTTON | WS_TABSTOP, 210, 184, 130, 34, kEnable);
+        state->disable = control(L"BUTTON", L"停用地图", BS_PUSHBUTTON | WS_TABSTOP, 355, 184, 130, 34, kDisable);
+        state->status = control(L"STATIC", L"", SS_LEFT, 20, 238, 545, 65, 0);
         SetTimer(window, 1, 500, nullptr);
         refresh(*state);
         return 0;
@@ -417,16 +470,31 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             open.nMaxFile = 32768;
             open.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
             if (GetOpenFileNameW(&open)) SetWindowTextW(state->path, file);
+        } else if ((id == kVulkan || id == kDx11) && HIWORD(wparam) == BN_CLICKED) {
+            if (!state->launching) {
+                const auto selected = id == kDx11 ? graphics::Backend::dx11 : graphics::Backend::vulkan;
+                try { graphics::save(selected); state->backend = selected; }
+                catch (const std::exception& error) {
+                    MessageBoxW(window, wide(error.what()).c_str(), L"图形接口设置保存失败", MB_OK | MB_ICONERROR);
+                }
+            }
+            CheckRadioButton(window, kVulkan, kDx11,
+                             state->backend == graphics::Backend::dx11 ? kDx11 : kVulkan);
         } else if (id == kStart && !state->launching) {
             std::wstring selected(GetWindowTextLengthW(state->path) + 1, L'\0');
             GetWindowTextW(state->path, selected.data(), static_cast<int>(selected.size()));
             selected.resize(wcslen(selected.c_str()));
             state->launching = true;
             EnableWindow(state->start, FALSE);
-            SetWindowTextW(state->status, L"正在通过官方启动组件创建游戏，并等待地图初始化…");
-            std::thread([window, selected] {
+            EnableWindow(state->vulkan, FALSE);
+            EnableWindow(state->dx11, FALSE);
+            const auto game_arguments = graphics::arguments(state->backend);
+            const auto launching = std::wstring(L"正在以 ") + graphics::name(state->backend) +
+                L" 启动游戏，并等待地图初始化…";
+            SetWindowTextW(state->status, launching.c_str());
+            std::thread([window, selected, game_arguments] {
                 auto result = std::make_unique<LaunchResult>();
-                try { result->pid = start_game(selected, {}); }
+                try { result->pid = start_game(selected, game_arguments); }
                 catch (const GameLaunchFailure& error) { result->pid = error.pid; result->error = wide(error.what()); }
                 catch (const std::exception& error) { result->error = wide(error.what()); }
                 if (PostMessageW(window, kLaunchResult, 0, reinterpret_cast<LPARAM>(result.get()))) result.release();
@@ -472,7 +540,7 @@ int show_window(HINSTANCE instance) {
     klass.lpszClassName = L"EndfieldMapLauncher.v1";
     if (!RegisterClassW(&klass)) throw windows_error("Register map window");
     HWND window = CreateWindowExW(0, klass.lpszClassName, L"终末地结构地图", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT, CW_USEDEFAULT, 605, 270, nullptr, nullptr, instance, nullptr);
+        CW_USEDEFAULT, CW_USEDEFAULT, 605, 355, nullptr, nullptr, instance, nullptr);
     if (!window) throw windows_error("Create map window");
     ShowWindow(window, SW_SHOWNORMAL);
     MSG message{};
@@ -490,6 +558,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     if (!argv) return 1;
     std::vector<std::wstring> arguments(argv + 1, argv + argc);
     LocalFree(argv);
+#ifdef MAP_INPROCESS_LAUNCHER
+    // Internal resource mode must never open the controller, request elevation,
+    // or launch a game, including when inherited arguments are malformed.
+    if (!arguments.empty() && arguments[0] == L"--worker")
+        return endfield_map::assets::worker_main(arguments);
+#endif
     try {
         if (arguments.empty()) {
             if (!is_elevated()) { open_elevated_window(); return 0; }

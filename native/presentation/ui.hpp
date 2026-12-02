@@ -1,0 +1,72 @@
+#pragma once
+#include "state.hpp"
+#include "view.hpp"
+#include "win32_raii.hpp"
+#include <imgui.h>
+#include <array>
+#include <chrono>
+
+namespace endfield_map::presentation {
+struct DrawPass {
+    View view;
+    Rect target;
+    int mode = 0;
+    float opacity = 1;
+};
+class Gpu {
+  public:
+    virtual ~Gpu() = default;
+    virtual void draw_map(const DrawPass &) = 0;
+    virtual ImTextureID plan_texture(const std::shared_ptr<const PlanData> &) = 0;
+};
+struct Frame {
+    ImDrawData *draw = nullptr;
+    Rect rect;
+    std::shared_ptr<const SceneData> scene;
+    bool visible = false;
+};
+class Ui {
+    HWND window = nullptr;
+    ImGuiContext *context = nullptr;
+    float opacity = .85f, scale = 1;
+    bool locked = true, settings = false, hidden = false;
+    unsigned views = 7;
+    Rect bounds;
+    Orbit orbit;
+    std::string scene_id;
+    std::uint64_t generation = 0;
+    std::array<bool, 3> keys{};
+    POINT drag_start{};
+    Quaternion drag_orientation;
+    Point pan_start;
+    bool rotating = false, panning = false;
+    float last_width = 0, last_height = 0;
+    std::array<DrawPass, 3> passes;
+    std::array<MarkerLayout, 3> marker_layouts;
+    struct MarkerLabel {
+        Rect rect;
+        std::string text;
+        size_t entry;
+    };
+    std::array<std::vector<MarkerLabel>, 3> marker_names;
+    Gpu *gpu = nullptr;
+    std::array<float, 12> saved_preferences{};
+    std::chrono::steady_clock::time_point previous;
+    void panel(const char *, Rect, const View &, int, std::shared_ptr<const SceneData>, const SampleState &,
+               ImTextureID);
+    void markers(ImDrawList *, const View &, int, const SceneData &, const SampleState &);
+
+  public:
+    explicit Ui(HWND);
+    ~Ui();
+    Ui(const Ui &) = delete;
+    Ui &operator=(const Ui &) = delete;
+    void activate();
+    Frame frame(unsigned width, unsigned height, Gpu &, const char *backend);
+    static void map_callback(const ImDrawList *, const ImDrawCmd *);
+};
+void install_input(HWND);
+void set_input_regions(bool visible, bool locked, Rect bounds, Rect lock_button);
+float take_wheel();
+bool cursor_available(HWND);
+} // namespace endfield_map::presentation
