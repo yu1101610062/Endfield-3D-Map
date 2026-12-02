@@ -172,25 +172,12 @@ std::string number(std::optional<double> value) {
     return result.str();
 }
 
-std::string hex(std::string_view text) {
-    if (text.empty() || text.size() > 48 || text.find('\0') != text.npos) return "-";
-    constexpr char digits[] = "0123456789abcdef";
-    std::string result;
-    result.reserve(text.size() * 2);
-    for (unsigned char c : text) {
-        result += digits[c >> 4];
-        result += digits[c & 15];
-    }
-    return result;
-}
-
 using Vector = std::array<float, 3>;
 struct Sample {
     std::uint64_t sequence = 0;
     std::uint64_t generation = 0;
-    std::optional<double> frame, time, actor, scene, scene_build, level_number;
-    std::optional<double> container, region, tier_index, tier;
-    std::string clock = "unavailable";
+    std::optional<double> frame, time, actor, level_number;
+    std::optional<double> tier_index, tier;
     std::string level, map, scene_name;
     std::optional<Vector> logic, root;
     std::optional<bool> main_hud;
@@ -205,36 +192,6 @@ struct Sample {
         s.tier=tier?static_cast<std::int32_t>(*tier):-1;s.tier_index=tier_index?static_cast<std::int32_t>(*tier_index):-1;
         auto copy=[](auto& target,const std::string& text){std::memcpy(target,text.data(),(std::min)(text.size(),sizeof(target)-1));};
         copy(s.scene,level.empty()?scene_name:level);copy(s.map,map);return s;
-    }
-
-    std::string packet() const {
-        std::array<std::string, 29> fields{
-            "v1", std::to_string(sequence), std::to_string(generation), number(frame), number(time), clock,
-            reason == "ok" ? "1" : "0", reason, number(actor), number(scene), number(scene_build), hex(scene_name),
-            logic ? "1" : "0", "-", "-", "-", root ? "1" : "0", "-", "-", "-",
-            hex(level), number(level_number), hex(map), "UnityUpdate", number(container), number(region),
-            number(tier_index), number(tier), main_hud ? (*main_hud ? "1" : "0") : "-"
-        };
-        for (std::size_t i = 0; i < 3; ++i) {
-            if (logic) fields[13 + i] = number((*logic)[i]);
-            if (root) fields[17 + i] = number((*root)[i]);
-        }
-        auto join = [&] {
-            std::string result;
-            for (const auto& field : fields) {
-                if (!result.empty()) result += '/';
-                result += field;
-            }
-            return result;
-        };
-        std::string result = join();
-        for (std::size_t index : {11, 22, 20}) {
-            if (result.size() <= 470) break;
-            fields[index] = "-";
-            result = join();
-        }
-        if (result.size() > 470) throw std::runtime_error("Native sample exceeds the packet limit");
-        return result;
     }
 };
 
@@ -463,22 +420,19 @@ struct Reader::Impl {
         Pointer object = reference(roots, transform, "get_gameObject");
         Pointer scene = invoke(roots, object_method(object, "get_scene", Result::Scene), object);
         if (boolean(roots, scene, "IsValid") != true) return;
-        sample.scene = scalar(roots, scene, "get_handle");
-        sample.scene_build = scalar(roots, scene, "get_buildIndex");
         sample.scene_name = string(roots, scene, "get_name");
     }
 
     void read_tier(Roots& roots, Sample& sample) {
         Pointer manager = static_reference(roots, world_class, "mapRegionManager");
         if (!manager) return;
-        sample.container = region_id(scalar(roots, manager, "GetCurrentCharInTierContainerId"));
-        sample.region = region_id(scalar(roots, manager, "GetCurrentCharInTierId"));
-        if (!sample.region) return;
+        const auto region = region_id(scalar(roots, manager, "GetCurrentCharInTierId"));
+        if (!region) return;
         auto getter = object_method(manager, "GetTierIndex", Result::Number, true);
-        std::uint32_t argument = static_cast<std::uint32_t>(*sample.region);
+        std::uint32_t argument = static_cast<std::uint32_t>(*region);
         Pointer arguments[] = {&argument};
         sample.tier_index = region_id(scalar_value(invoke(roots, getter, manager, arguments), getter.result_type));
-        sample.tier = (*sample.region == 0 || sample.tier_index == 0) ? 0 : sample.region;
+        sample.tier = (*region == 0 || sample.tier_index == 0) ? 0 : region;
     }
 
     void connect(HMODULE module) {
@@ -516,10 +470,8 @@ struct Reader::Impl {
             Roots roots(api);
             sample.frame = static_scalar(roots, time_class, "get_frameCount");
             sample.time = static_scalar(roots, time_class, "get_realtimeSinceStartupAsDouble");
-            if (sample.time) sample.clock = "double";
-            else {
+            if (!sample.time) {
                 sample.time = static_scalar(roots, time_class, "get_realtimeSinceStartup");
-                if (sample.time) sample.clock = "float";
             }
             Pointer instance = invoke(roots, method(instance_class, "get_instance", Result::Reference, true));
             if (!instance || static_boolean(roots, instance_class, "get_isInGameplay") != true) {
@@ -542,7 +494,7 @@ struct Reader::Impl {
             }
             Pointer root = reference(roots, character, "get_rootCom");
             Pointer transform = reference(roots, root, "get_transform");
-            // Root transform and scene details are optional, as in the Lua probe.
+            // Root transform and scene details are optional.
             try {
                 sample.actor = scalar(roots, transform, "GetInstanceID");
                 read_scene(roots, transform, sample);
@@ -629,7 +581,6 @@ bool Reader::connect(HMODULE module) {
 }
 
 void* Reader::frame_callback() const { return impl_->callback; }
-std::string Reader::sample() { return impl_->read().packet(); }
 SampleState Reader::sample_state() { return impl_->read().snapshot(); }
 std::string Reader::last_error() const {
     std::lock_guard lock(impl_->error_lock);

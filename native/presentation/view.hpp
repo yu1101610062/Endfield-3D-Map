@@ -30,8 +30,8 @@ inline Quaternion drag_rotation(Quaternion start, float dx, float dy, float widt
     if (d < 1e-10f)
         return start;
     auto half = 3.14159265358979323846f * d * .5f, s = std::sin(half) / d;
-    // This renderer's second basis row points UP; the legacy Python raster
-    // projected into a DOWN row. Convert the drag before forming the delta.
+    // The second basis row points up. Convert screen-space drag into the
+    // rotation basis before forming the delta.
     return multiply({std::cos(half), y * s, x * s, 0}, start);
 }
 inline Point add(Point a, Point b) {

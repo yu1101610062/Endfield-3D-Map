@@ -8,11 +8,9 @@
 #include "game_discovery.hpp"
 #include "official_launch.hpp"
 #include "launcher_graphics.hpp"
-#ifdef MAP_INPROCESS_LAUNCHER
 #include "remote_loader.hpp"
 #include "launch_cooldown.hpp"
 #include "assets/worker.hpp"
-#endif
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
@@ -214,25 +212,18 @@ DWORD start_game(const fs::path& selected, const std::vector<std::wstring>& argu
     if (_wcsicmp(game.filename().c_str(), L"Endfield.exe") != 0)
         throw std::runtime_error("Select Endfield.exe.");
     reject_running_game(game);
-#ifdef MAP_INPROCESS_LAUNCHER
     if(auto delay=endfield_map::cooldown::remaining_ms(endfield_map::cooldown::path())){
         output("Waiting "+std::to_string((delay+999)/1000)+" seconds after the previous normal game exit.");
         Sleep(delay);
         reject_running_game(game);
     }
-#endif
     const fs::path library = fs::canonical(executable_directory() / L"EndfieldMapRuntime.dll");
     std::wstring command = quote(game.wstring());
     for (const auto& argument : arguments) command += L" " + quote(argument);
     PROCESS_INFORMATION child{};
     std::unique_ptr<endfield_map::OfficialParent> official_parent;
-#ifdef MAP_INPROCESS_LAUNCHER
     constexpr DWORD game_flags=CREATE_UNICODE_ENVIRONMENT|CREATE_SUSPENDED;
     constexpr bool suspended=true;
-#else
-    constexpr DWORD game_flags=CREATE_UNICODE_ENVIRONMENT;
-    constexpr bool suspended=false;
-#endif
     if (direct) {
         STARTUPINFOW info{};
         info.cb = sizeof(info);
@@ -250,25 +241,19 @@ DWORD start_game(const fs::path& selected, const std::vector<std::wstring>& argu
     output("Created PID " + std::to_string(child.dwProcessId));
       bool primary_suspended=suspended;
     try {
-#ifdef MAP_INPROCESS_LAUNCHER
         endfield_map::win32::initialize_process_loader(process.value,child.dwProcessId);
-#endif
         load_runtime(process.value, child.dwProcessId, library);
-#ifdef MAP_INPROCESS_LAUNCHER
         const auto event_name=L"Local\\EndfieldMap.GraphicsBootstrap."+std::to_wstring(child.dwProcessId);
         const auto deadline=GetTickCount64()+30000;bool graphics_ready=false;
         while(GetTickCount64()<deadline){Handle ready(OpenEventW(SYNCHRONIZE,FALSE,event_name.c_str()));if(ready.value&&WaitForSingleObject(ready.value,0)==WAIT_OBJECT_0){graphics_ready=true;break;}if(WaitForSingleObject(process.value,25)==WAIT_OBJECT_0)break;}
         if(!graphics_ready)throw std::runtime_error("Native graphics bootstrap did not finish before game startup");
         if(ResumeThread(thread.value)==DWORD(-1))throw windows_error("Resume prepared game");
          primary_suspended=false;
-#endif
         if (official_parent) wait_for_map_ready(process.value, child.dwProcessId);
     } catch (const std::exception& error) {
-#ifdef MAP_INPROCESS_LAUNCHER
         // Only this newly-created, still-suspended primary thread is resumed.
         // Never leave an invisible frozen client after a bootstrap failure.
          if(primary_suspended)ResumeThread(thread.value);
-#endif
         throw GameLaunchFailure(child.dwProcessId, error.what());
     }
     output("Map runtime loaded into PID " + std::to_string(child.dwProcessId) + ".");
@@ -558,12 +543,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     if (!argv) return 1;
     std::vector<std::wstring> arguments(argv + 1, argv + argc);
     LocalFree(argv);
-#ifdef MAP_INPROCESS_LAUNCHER
     // Internal resource mode must never open the controller, request elevation,
     // or launch a game, including when inherited arguments are malformed.
     if (!arguments.empty() && arguments[0] == L"--worker")
         return endfield_map::assets::worker_main(arguments);
-#endif
     try {
         if (arguments.empty()) {
             if (!is_elevated()) { open_elevated_window(); return 0; }

@@ -1,5 +1,5 @@
-// Endfield VFS compatibility port of the MIT EndfieldStudio source vendored in
-// third_party/EndfieldStudio. Attribution and original license remain there.
+// Endfield VFS port of the MIT EndfieldStudio implementation.
+// See third_party/EndfieldStudio for the source revision and original license.
 #include "archive.hpp"
 #include "format_parameters.hpp"
 

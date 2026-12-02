@@ -1,8 +1,8 @@
-# 1.1.0 原生迁移与验证记录
+# 原生版验证记录
 
-新运行时使用 C++20，在游戏自己的 Vulkan / Direct3D 11 交换链上绘制三视图。
-资源解析由随游戏退出的原生后台进程完成，包内不再携带 Python、PyInstaller
-或 .NET NativeAOT 读取器。保留 1.0.0 的源码与发布包作为回归基线。
+运行时使用 C++20，在游戏自己的 Vulkan / Direct3D 11 交换链上绘制三视图。
+资源解析由随游戏退出的原生后台进程完成。当前分支只保留这套实现；历史源码和
+构建方式由 Git 标签保存。
 
 2026-12-02，用户完成最终验收并要求正式发布 1.1.0。此前的游戏微卡反馈已复验，
 状态为**已解决**；没有在未确定原因的情况下修改渲染代码。录制、HDR 和 Vulkan
@@ -12,7 +12,7 @@
 
 ## 包与安装
 
-两个文件必须放在同一目录，不混用旧版 `hud/`：
+两个文件必须放在同一目录：
 
 ```text
 EndfieldMap.exe          独立启动、会话启停及隐藏的资源后台模式
@@ -21,7 +21,6 @@ EndfieldMapRuntime.dll   只读采样、输入协调、游戏内 GPU 绘制
 
 包内只有一个 EXE。资源解析与识层通过 `EndfieldMap.exe --worker` 自动运行在独立的
 隐藏子进程中，继续隔离解压、识别开销和异常；无需手动运行或配置后台模式。
-旧预览包的 `EndfieldMapAssets.exe` 已合并，升级时完整解压新包，不混用旧 DLL。
 
 独立使用：正常退出游戏，运行 `EndfieldMap.exe`，核对自动发现的官方游戏路径，
 选择 **Vulkan / DX11** 后点击启动。首次默认 **Vulkan**，以后记住上次选择；
@@ -141,6 +140,6 @@ texture2ddecoder、opencv、glslang、imgui、vulkan-headers），不改变锁�
 GPU 宿主不注入游戏，只创建自己的测试设备和窗口；截图与数据留在忽略的 build 目录。
 
 本机部分 CMake 版本在全新编译器探测时发生 0xC0000409，已有配置的构建和测试
-正常。干净环境复现与工具链兼容性仍在检查，不把已有缓存构建当作干净构建通过。
-`native.yml` 在 Windows runner 上执行干净构建与基础测试，结果见
+正常。1.1.0 发布提交已通过 Windows 2022 runner 的干净构建与六项基础测试。
+`native.yml` 持续执行干净构建与基础测试，结果见
 [GitHub Actions](https://github.com/yu1101610062/Endfield-3D-Map/actions/workflows/native.yml)。

@@ -54,6 +54,6 @@ ctest --test-dir build/native-cpp --output-on-failure
 - `native/tests/`：原生测试和独立图形宿主。
 - `scripts/build_native.ps1`：构建与打包。
 
-依赖版本及许可证见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。原生迁移记录见 [NATIVE_MIGRATION.md](NATIVE_MIGRATION.md)。
+依赖版本及许可证见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。验证记录见 [VALIDATION.md](VALIDATION.md)。
 
-仓库仍保留 1.0 版的 Python / .NET 源码；它们不参与 1.1.0 的构建。旧版构建方法见 [1.0.0 标签下的文档](https://github.com/yu1101610062/Endfield-3D-Map/blob/1.0.0/docs/BUILD.md)。
+当前分支只维护原生 C++ 实现。历史版本的源码和构建方法保存在对应的 Git 标签中。
