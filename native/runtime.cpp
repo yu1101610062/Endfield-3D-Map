@@ -25,6 +25,7 @@ HANDLE control_mapping = nullptr;
 std::atomic<bool> sampling{false};
 std::atomic<std::uint64_t> sample_count{0};
 std::mutex sampler_lock;
+bool track_camera = false; // under sampler_lock
 using ExecuteTasks = void (*)(const void* method);
 ExecuteTasks original_execute = nullptr;
 using RuntimeInvoke = void* (*)(const void*, void*, void**, void**);
@@ -96,10 +97,21 @@ void on_execute_tasks(const void* method) {
     std::unique_lock lock(sampler_lock, std::try_to_lock);
     if (!lock.owns_lock() || !sampling.load(std::memory_order_relaxed)) return;
     const auto now = std::chrono::steady_clock::now();
-    if (now < next_sample) return;
+    if (now < next_sample) {
+        if (track_camera) {
+            auto axes = reader.camera_axes();
+            auto &state = endfield_map::presentation::state();
+            std::lock_guard guard(state.sample_lock);
+            state.sample.camera = axes;
+            state.sample.camera_ms = GetTickCount64();
+        }
+        return;
+    }
     next_sample = now + std::chrono::microseconds(33334);
     try {
-        endfield_map::presentation::publish(reader.sample_state());
+        auto sample = reader.sample_state();
+        track_camera = sample.valid && sample.main_hud != 0;
+        endfield_map::presentation::publish(sample);
         sample_count.fetch_add(1, std::memory_order_relaxed);
         sample_error = reader.last_error();
     } catch (const std::exception& error) {

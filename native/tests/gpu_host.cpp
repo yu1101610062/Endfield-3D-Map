@@ -1,5 +1,7 @@
 #include "presentation/graphics.hpp"
 #include "presentation/state.hpp"
+#include "presentation/view.hpp"
+#include "auto_camera/terrain.hpp"
 #include "presentation/vulkan_device.hpp"
 #include <d3d11.h>
 #include <dxgi1_4.h>
@@ -7,11 +9,15 @@
 #include <iostream>
 #include <chrono>
 #include <fstream>
+#include <numbers>
+#include <optional>
 
 using namespace endfield_map;
 using Microsoft::WRL::ComPtr;
 namespace {
 bool motion = false;
+std::optional<float> fixed_facing;
+float fixed_yaw = 0;
 assets::Point motion_origin{};
 void hr(HRESULT r) {
     if (FAILED(r))
@@ -44,10 +50,21 @@ void sample(unsigned frame) {
             motion_origin = {s.x, s.y, s.z};
         s.x = motion_origin.x + std::sin(float(frame) * .017f) * 12;
         s.z = motion_origin.z + std::cos(float(frame) * .017f) * 12;
+        float angle = float(frame) * .011f;
+        s.facing = HorizontalDirection::from(std::sin(angle), std::cos(angle));
+        float c = std::cos(angle * .6f), t = std::sin(angle * .6f);
+        s.camera = {{c, 0, t}, {-.5f * t, .8660254f, .5f * c}};
+    } else if (fixed_facing) {
+        float angle = *fixed_facing * std::numbers::pi_v<float> / 180;
+        s.facing = HorizontalDirection::from(std::sin(angle), std::cos(angle));
+        float yaw = fixed_yaw * std::numbers::pi_v<float> / 180;
+        float c = std::cos(yaw), t = std::sin(yaw);
+        s.camera = {{c, 0, t}, {-.5f * t, .8660254f, .5f * c}};
     }
     s.sequence = frame;
     s.frame = frame;
     s.received_ms = GetTickCount64();
+    s.camera_ms = s.received_ms;
     presentation::publish(s);
 }
 void model(const std::filesystem::path &root, unsigned repetitions, const std::string &scene_id) {
@@ -90,6 +107,34 @@ void model(const std::filesystem::path &root, unsigned repetitions, const std::s
         s.x = (data->mesh.low.x + data->mesh.high.x) * .5f;
         s.y = (data->mesh.low.y + data->mesh.high.y) * .5f;
         s.z = (data->mesh.low.z + data->mesh.high.z) * .5f;
+    }
+    if (fixed_facing) {
+        // A bounding-box centre can be in midair. Put the stationary turn on a real walkable face.
+        assets::Point centre{s.x, s.y, s.z};
+        float nearest = std::numeric_limits<float>::max();
+        const auto &points = scene.geometry.triangles;
+        auto_camera::Terrain terrain(data->mesh.triangles);
+        size_t stride = 3 * std::max<size_t>(1, points.size() / 6000);
+        for (size_t i = 2; i < points.size(); i += stride) {
+            auto p = presentation::mul(
+                presentation::add(presentation::add(points[i - 2], points[i - 1]), points[i]), 1.f / 3);
+            auto delta = presentation::sub(p, centre);
+            float distance = presentation::dot(delta, delta);
+            if (distance >= nearest)
+                continue;
+            // Prefer a representative interior junction to the edge of a large hole.
+            for (assets::Point offset : {assets::Point{4, 0, 0}, {-4, 0, 0}, {0, 0, 4}, {0, 0, -4}})
+                if (!terrain.below(presentation::add(p, offset), 1.5f, 1.5f))
+                    distance += 2000;
+            if (!terrain.adjacent_level(p))
+                distance += 2000;
+            if (distance < nearest) {
+                nearest = distance;
+                s.x = p.x;
+                s.y = p.y;
+                s.z = p.z;
+            }
+        }
     }
     std::strcpy(s.scene, scene_id.c_str());
     std::cerr << "Publishing sample\n";
@@ -368,13 +413,25 @@ int wmain(int argc, wchar_t **argv) {
     try {
         if (argc < 5) {
             std::cerr << "map_gpu_host dx11|vulkan <game root> <output.rgba> <frames> [scale] [geometry "
-                         "repetitions] [scene id]\n";
+                         "repetitions] [scene id] [--motion | --lifecycle | --facing <degrees>]\n";
             return 2;
         }
         auto &s = presentation::state();
         std::cerr << "Initial snapshot\n";
         s.read_sample();
         s.diagnostic_background = true;
+        const bool lifecycle = argc >= 9 && std::wstring_view(argv[8]) == L"--lifecycle";
+        motion = argc >= 9 && std::wstring_view(argv[8]) == L"--motion";
+        if (argc >= 9 && std::wstring_view(argv[8]) == L"--facing") {
+            assets::require(argc == 10 || (argc == 12 && std::wstring_view(argv[10]) == L"--camera-yaw"),
+                            "--facing expects degrees and optional --camera-yaw degrees");
+            fixed_facing = std::stof(argv[9]);
+            assets::require(std::isfinite(*fixed_facing), "Non-finite facing angle");
+            if (argc == 12) {
+                fixed_yaw = std::stof(argv[11]);
+                assets::require(std::isfinite(fixed_yaw), "Non-finite camera angle");
+            }
+        }
         if (argc >= 6)
             s.diagnostic_scale = std::stof(argv[5]);
         unsigned width = s.diagnostic_scale > 1 ? 1920 : 1280, height = s.diagnostic_scale > 1 ? 1200 : 720;
@@ -386,8 +443,6 @@ int wmain(int argc, wchar_t **argv) {
         std::cerr << "Creating test device\n";
         auto hwnd = window(width, height);
         auto start = std::chrono::steady_clock::now();
-        const bool lifecycle = argc >= 9 && std::wstring_view(argv[8]) == L"--lifecycle";
-        motion = argc >= 9 && std::wstring_view(argv[8]) == L"--motion";
         for (unsigned pass = 0; pass < (lifecycle ? 2u : 1u); ++pass) {
             s.enabled = true;
             if (std::wstring_view(argv[1]) == L"vulkan")
@@ -425,6 +480,10 @@ int wmain(int argc, wchar_t **argv) {
             {"elapsed_ms",
              std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()},
             {"error", error}};
+        if (fixed_facing) {
+            info["facing_degrees"] = *fixed_facing;
+            info["camera_yaw_degrees"] = fixed_yaw;
+        }
         auto path = std::filesystem::path(argv[3]);
         path += L".json";
         auto text = info.dump(2);

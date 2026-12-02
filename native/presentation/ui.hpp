@@ -1,6 +1,7 @@
 #pragma once
 #include "state.hpp"
 #include "view.hpp"
+#include "auto_camera/worker.hpp"
 #include "win32_raii.hpp"
 #include <imgui.h>
 #include <array>
@@ -33,6 +34,11 @@ class Ui {
     unsigned views = 7;
     Rect bounds;
     Orbit orbit;
+    auto_camera::Worker camera_worker;
+    auto_camera::Pose camera_pose;
+    auto_camera::Inspection inspection, inset_zoom;
+    auto_camera::DetailFollow detail_follow;
+    bool automatic = true, camera_active = false;
     std::string scene_id;
     std::uint64_t generation = 0;
     std::array<bool, 3> keys{};
@@ -41,7 +47,7 @@ class Ui {
     Point pan_start;
     bool rotating = false, panning = false;
     float last_width = 0, last_height = 0;
-    std::array<DrawPass, 3> passes;
+    std::array<DrawPass, 4> passes;
     std::array<MarkerLayout, 3> marker_layouts;
     struct MarkerLabel {
         Rect rect;

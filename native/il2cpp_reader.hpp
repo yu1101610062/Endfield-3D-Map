@@ -32,6 +32,7 @@ public:
 
     // Native snapshot; unavailable optional state remains explicitly unknown.
     SampleState sample_state();
+    CameraAxes camera_axes();
     std::string last_error() const;
 
 private:

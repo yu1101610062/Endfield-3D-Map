@@ -179,7 +179,8 @@ struct Sample {
     std::optional<double> frame, time, actor, level_number;
     std::optional<double> tier_index, tier;
     std::string level, map, scene_name;
-    std::optional<Vector> logic, root;
+    std::optional<Vector> logic, root, facing;
+    CameraAxes camera{};
     std::optional<bool> main_hud;
     std::string reason = "read-error";
 
@@ -188,6 +189,9 @@ struct Sample {
         s.frame=static_cast<std::uint64_t>(frame.value_or(0));s.game_time=time.value_or(0);
         const auto p=logic?logic:root;s.valid=reason=="ok"&&p.has_value();s.source=logic?1:root?2:0;
         if(p){s.x=(*p)[0];s.y=(*p)[1];s.z=(*p)[2];}
+        if (facing) s.facing = HorizontalDirection::from((*facing)[0], (*facing)[2]);
+        s.camera = camera;
+        s.camera_ms = s.received_ms;
         s.main_hud=main_hud?(*main_hud?1:0):-1;
         s.tier=tier?static_cast<std::int32_t>(*tier):-1;s.tier_index=tier_index?static_cast<std::int32_t>(*tier_index):-1;
         auto copy=[](auto& target,const std::string& text){std::memcpy(target,text.data(),(std::min)(text.size(),sizeof(target)-1));};
@@ -208,6 +212,7 @@ bool executable(Pointer address) {
 struct Reader::Impl {
     Api api{};
     Class instance_class = nullptr, world_class = nullptr, time_class = nullptr;
+    Class camera_class = nullptr;
     Pointer callback = nullptr;
     std::unordered_map<MethodKey, ResolvedMethod, MethodHash> methods;
     std::unordered_map<MethodKey, Field, MethodHash> fields;
@@ -400,6 +405,19 @@ struct Reader::Impl {
         return result;
     }
 
+    CameraAxes camera_axes() {
+        if (!camera_class) return {};
+        try {
+            Roots roots(api);
+            auto camera = invoke(roots, method(camera_class, "get_main", Result::Reference, true));
+            auto transform = reference(roots, camera, "get_transform");
+            auto right = vector(roots, transform, "get_right");
+            auto up = vector(roots, transform, "get_up");
+            if (right && up) return {*right, *up};
+        } catch (const std::exception&) {}
+        return {};
+    }
+
     std::string string(Roots& roots, Pointer object, const char* name) {
         Pointer boxed = invoke(roots, object_method(object, name, Result::String), object);
         if (!boxed) return {};
@@ -442,6 +460,8 @@ struct Reader::Impl {
         instance_class = klass("Gameplay.Beyond.dll", "Beyond.Gameplay", "GameInstance");
         world_class = klass("Gameplay.Beyond.dll", "Beyond.Gameplay.Core", "GameWorld");
         time_class = klass("UnityEngine.CoreModule.dll", "UnityEngine", "Time");
+        try { camera_class = klass("UnityEngine.CoreModule.dll", "UnityEngine", "Camera"); }
+        catch (const std::exception&) { camera_class = nullptr; }
         Class synchronization = klass("UnityEngine.CoreModule.dll", "UnityEngine", "UnitySynchronizationContext");
         auto update = method(synchronization, "ExecuteTasks", Result::Void, true);
         if (!update.method) throw std::runtime_error("Unity ExecuteTasks signature is unavailable");
@@ -542,6 +562,8 @@ struct Reader::Impl {
                 set_error("Neither current character position getter returned a finite Vector3");
                 return sample;
             }
+            try { sample.facing = vector(roots, transform, "get_forward"); } catch (const std::exception&) {}
+            sample.camera = camera_axes();
             try { read_tier(roots, sample); } catch (const std::exception&) {}
             if (!sample.frame || !sample.time) {
                 sample.logic.reset();
@@ -582,6 +604,7 @@ bool Reader::connect(HMODULE module) {
 
 void* Reader::frame_callback() const { return impl_->callback; }
 SampleState Reader::sample_state() { return impl_->read().snapshot(); }
+CameraAxes Reader::camera_axes() { return impl_->camera_axes(); }
 std::string Reader::last_error() const {
     std::lock_guard lock(impl_->error_lock);
     return impl_->error;

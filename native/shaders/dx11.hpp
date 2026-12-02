@@ -4,8 +4,8 @@ inline constexpr char map[]=R"(
 cbuffer Transform:register(b0){float4 row0,row1,row2,options;};
 struct Input{float3 position:POSITION;float4 color:COLOR;};
 struct Output{float4 position:SV_POSITION;float4 color:COLOR;float section:TEXCOORD;};
-Output vs_main(Input i){Output o;float4 p=float4(i.position,1);o.position=float4(dot(row0,p),dot(row1,p),dot(row2,p),1);o.color=float4(i.color.rgb,i.color.a*options.x);o.section=options.y==2?abs(i.position.z-options.z)-options.w:-1;return o;}
-float4 ps_main(Output i):SV_TARGET{if(i.section>0)discard;return float4(i.color.rgb*i.color.a,i.color.a);}
+Output vs_main(Input i){Output o;float4 p=float4(i.position,1);o.position=float4(dot(row0,p),dot(row1,p),dot(row2,p),1);o.color=float4(i.color.rgb,i.color.a*options.x);o.section=options.y==2?(i.position.z-options.z)/options.w:options.y==3?(i.position.y-options.z)/options.w:0;return o;}
+float4 ps_main(Output i):SV_TARGET{if(abs(i.section)>1)discard;return float4(i.color.rgb*i.color.a,i.color.a);}
 )";
 inline constexpr char composite[]=R"(
 cbuffer Mode:register(b0){float4 options;};

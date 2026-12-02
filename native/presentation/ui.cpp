@@ -1,5 +1,6 @@
 #include "ui.hpp"
 #include <cfloat>
+#include <cstdio>
 
 namespace endfield_map::presentation {
 namespace {
@@ -14,6 +15,35 @@ ImVec2 vec(std::array<float, 2> p) {
 }
 void outline(ImDrawList *d, Rect r, ImU32 c) {
     d->AddRect({r.x, r.y}, {r.x + r.w, r.y + r.h}, c, 0, 0, 1);
+}
+void player_marker(ImDrawList *draw, const View &view, const SampleState &sample) {
+    auto center = vec(view.project({sample.x, sample.y, sample.z}));
+    auto heading = project_heading(view.basis, sample.facing);
+    constexpr auto dark = IM_COL32(12, 16, 13, 245);
+    if (heading.mark == HeadingMark::toward || heading.mark == HeadingMark::away) {
+        draw->AddCircleFilled(center, 7, dark);
+        draw->AddCircle(center, 6, yellow(), 0, 1.6f);
+        if (heading.mark == HeadingMark::away) {
+            draw->AddLine({center.x - 2.5f, center.y - 2.5f}, {center.x + 2.5f, center.y + 2.5f}, yellow(),
+                          1.5f);
+            draw->AddLine({center.x - 2.5f, center.y + 2.5f}, {center.x + 2.5f, center.y - 2.5f}, yellow(),
+                          1.5f);
+        } else
+            draw->AddCircleFilled(center, 2, yellow());
+        return;
+    }
+    draw->AddCircle(center, 7, yellow(.45f), 0, 1);
+    if (heading.mark == HeadingMark::arrow) {
+        auto offset = [&](float along, float across) {
+            return ImVec2{center.x + along * heading.x - across * heading.y,
+                          center.y + along * heading.y + across * heading.x};
+        };
+        auto tip = offset(15, 0), left = offset(3, 5), right = offset(3, -5);
+        draw->AddTriangleFilled(tip, left, right, yellow());
+        draw->AddTriangle(tip, left, right, dark, 1.5f);
+    }
+    draw->AddCircleFilled(center, 4.5f, dark);
+    draw->AddCircleFilled(center, 2.7f, yellow());
 }
 } // namespace
 Ui::Ui(HWND hwnd) : window(hwnd) {
@@ -61,7 +91,8 @@ Ui::Ui(HWND hwnd) : window(hwnd) {
             bounds.y = j.value("y", 30.f);
             auto q = j.value("orientation", std::array<float, 4>{1, 0, 0, 0});
             orbit.orientation = normalized({q[0], q[1], q[2], q[3]});
-            orbit.zoom = std::clamp(j.value("zoom", 1.f), .5f, 4.f);
+            orbit.zoom = std::clamp(j.value("zoom", 1.f), min_orbit_zoom, max_orbit_zoom);
+            automatic = j.value("auto_camera", true);
         }
     } catch (const std::exception &) {
     }
@@ -72,6 +103,7 @@ Ui::Ui(HWND hwnd) : window(hwnd) {
         locked = true;
         bounds = {};
     }
+    camera_pose = auto_camera::Pose::start(orbit.orientation, orbit.zoom);
     previous = std::chrono::steady_clock::now();
     install_input(hwnd);
 }
@@ -91,7 +123,7 @@ void Ui::panel(const char *title, Rect rect, const View &view, int mode,
                std::shared_ptr<const SceneData> scene, const SampleState &sample, ImTextureID texture) {
     auto *draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled({rect.x, rect.y}, {rect.x + rect.w, rect.y + rect.h},
-                        IM_COL32(9, 17, 20, int(opacity * 30)));
+                        mode == 3 ? IM_COL32(16, 25, 29, 255) : IM_COL32(9, 17, 20, int(opacity * 30)));
     draw->PushClipRect({rect.x, rect.y}, {rect.x + rect.w, rect.y + rect.h}, true);
     if (mode == 1 && texture && scene->metadata.value("has_plan", false)) {
         const auto &b = scene->metadata.at("config").at("basic");
@@ -108,16 +140,16 @@ void Ui::panel(const char *title, Rect rect, const View &view, int mode,
         draw->AddCallback(map_callback, &pass);
         draw->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
     }
-    markers(draw, view, mode, *scene, sample);
-    auto xy = view.project({sample.x, sample.y, sample.z});
-    draw->AddCircleFilled(vec(xy), 5, IM_COL32(8, 10, 8, 220));
-    draw->AddCircleFilled(vec(xy), 2.7f, yellow());
-    draw->AddCircle(vec(xy), 7, yellow(.45f), 0, 1);
+    if (mode != 3)
+        markers(draw, view, mode, *scene, sample);
+    player_marker(draw, view, sample);
     draw->PopClipRect();
     outline(draw, rect, ink(.28f));
     draw->AddText({rect.x + 8, rect.y + 6}, ink(.8f), title);
     if (mode == 0 && !locked)
-        draw->AddText({rect.x + 8, rect.y + rect.h - 20}, ink(.6f), "左键旋转 · 右键平移 · 滚轮缩放");
+        draw->AddText({rect.x + 8, rect.y + rect.h - 20}, ink(.6f),
+                      automatic ? (inspection.holding() ? "临时视角 · 移动后恢复" : "自动取景 · 可拖动或缩放")
+                                : "左键旋转 · 右键平移 · 滚轮缩放");
 }
 Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *backend) {
     activate();
@@ -160,6 +192,10 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
     Frame result;
     result.scene = scene;
     if (!shown) {
+        if (camera_active) {
+            camera_worker.reset();
+            camera_active = false;
+        }
         shared.hidden_frames.fetch_add(1);
         set_input_regions(false, true, {}, {});
         rotating = panning = false;
@@ -176,6 +212,15 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
         generation = sample.generation;
         scene_id = sample.scene;
         orbit.initialized = false;
+        camera_pose = auto_camera::Pose::start(orbit.orientation, orbit.zoom);
+        inspection = {};
+        inset_zoom = {};
+        detail_follow = {};
+        rotating = panning = false;
+        if (camera_active) {
+            camera_worker.reset();
+            camera_active = false;
+        }
     }
     Point player{sample.x, sample.y, sample.z};
     orbit.observe(player);
@@ -239,7 +284,19 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
             ImGui::EndDisabled();
             ImGui::SameLine();
         }
-        ImGui::TextDisabled("小键盘 / 隐藏整个窗口");
+        if (ImGui::Checkbox("立体图自动取景", &automatic)) {
+            if (automatic)
+                camera_pose = {orbit.orientation, orbit.zoom};
+            else
+                orbit = inspection.display(camera_pose.at(player));
+            orbit.last_player = player;
+            inspection = {};
+            rotating = panning = false;
+        }
+        if (w >= 540) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("小键盘 / 隐藏整个窗口");
+        }
         header = 103;
     }
     ImGui::EndDisabled();
@@ -267,67 +324,114 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
             }
     }
     const float density = std::sqrt(std::max(320.f, w) / 900.f) * 1.3f;
-    auto iso = View{rects[1], iso_basis(orbit.orientation), orbit.center, density * orbit.zoom, 2000};
-    bool over_iso = !locked && cursor && rects[1].w > 0 && rects[1].contains(float(mouse.x), float(mouse.y));
-    if (rects[1].w > 0 && !locked) {
-        ImGui::SetCursorScreenPos({rects[1].x, rects[1].y});
-        ImGui::InvisibleButton("model-gesture", {rects[1].w, rects[1].h},
+    const Rect model = rects[1];
+    if (scene && (active & 2) && !scene->mesh.triangles.empty()) {
+        auto mesh = std::shared_ptr<const assets::RenderMesh>(scene, &scene->mesh);
+        auto goal = camera_worker.submit(std::move(mesh), player, sample.received_ms,
+                                         {model.w, model.h, density}, camera_pose.seed());
+        camera_pose.approach(goal, io.DeltaTime);
+        camera_active = true;
+    } else if (camera_active) {
+        camera_worker.reset();
+        camera_active = false;
+    }
+    auto target = camera_pose.at(player);
+    const bool interactive = !locked && cursor && model.w > 0;
+    auto inset = auto_camera::inset_rect(model);
+    bool over_model = interactive && model.contains(float(mouse.x), float(mouse.y));
+    bool over_inset = over_model && inset.contains(float(mouse.x), float(mouse.y));
+    bool over_iso = over_model && !over_inset;
+    if (model.w > 0 && !locked) {
+        ImGui::SetCursorScreenPos({model.x, model.y});
+        ImGui::InvisibleButton("model-gesture", {model.w, model.h},
                                ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
-        if (over_iso && ImGui::IsMouseDoubleClicked(0)) {
+    }
+    if (over_iso && ImGui::IsMouseDoubleClicked(0)) {
+        if (automatic)
+            inspection.resume();
+        else {
             orbit.orientation = {};
             orbit.zoom = 1;
             orbit.center = player;
-            rotating = panning = false;
-        } else if (over_iso && ImGui::IsMouseClicked(0)) {
-            rotating = true;
-            drag_start = mouse;
-            drag_orientation = orbit.orientation;
         }
-        if (over_iso && ImGui::IsMouseClicked(1)) {
-            panning = true;
-            drag_start = mouse;
-            pan_start = orbit.center;
-        }
-        if (rotating && ImGui::IsMouseDown(0))
-            orbit.orientation = drag_rotation(drag_orientation, float(mouse.x - drag_start.x),
-                                              float(mouse.y - drag_start.y), rects[1].w, rects[1].h);
-        else
-            rotating = false;
-        if (panning && ImGui::IsMouseDown(1)) {
-            iso.center = pan_start;
-            iso.pan(float(mouse.x - drag_start.x), float(mouse.y - drag_start.y));
-            orbit.center = iso.center;
-        } else
-            panning = false;
-    } else
         rotating = panning = false;
-    iso.center = orbit.center;
-    iso.basis = iso_basis(orbit.orientation);
-    if (wheel && !locked && cursor) {
-        if (over_iso) {
-            auto next = std::clamp(orbit.zoom * std::pow(1.12f, wheel), .5f, 4.f);
-            iso.zoom_at(float(mouse.x), float(mouse.y), next / orbit.zoom);
-            orbit.center = iso.center;
-            orbit.zoom = next;
-        } else if (bounds.contains(float(mouse.x), float(mouse.y)))
-            scale = std::clamp(scale + wheel * .05f, .6f, 1.8f);
+    } else if (over_iso && (ImGui::IsMouseClicked(0) || ImGui::IsMouseClicked(1))) {
+        auto displayed = automatic ? inspection.display(target) : orbit;
+        rotating = ImGui::IsMouseClicked(0);
+        panning = !rotating;
+        drag_start = mouse;
+        drag_orientation = displayed.orientation;
+        pan_start = displayed.center;
     }
+    rotating = rotating && interactive && ImGui::IsMouseDown(0);
+    panning = panning && interactive && ImGui::IsMouseDown(1);
+    const bool rotate = rotating && (!automatic || ImGui::IsMouseDragging(0));
+    const bool pan = panning && (!automatic || ImGui::IsMouseDragging(1));
+    const bool zoom = over_iso && wheel != 0;
+    if (rotate || pan || zoom) {
+        auto &edited = automatic ? inspection.edit(target, player) : orbit;
+        float dx = float(mouse.x - drag_start.x), dy = float(mouse.y - drag_start.y);
+        if (rotate)
+            edited.orientation = drag_rotation(drag_orientation, dx, dy, model.w, model.h);
+        auto plane = edited.view(model, density);
+        if (pan) {
+            plane.center = pan_start;
+            plane.pan(dx, dy);
+        }
+        if (zoom) {
+            auto next = std::clamp(edited.zoom * std::pow(1.12f, wheel), min_orbit_zoom, max_orbit_zoom);
+            plane.zoom_at(float(mouse.x), float(mouse.y), next / edited.zoom);
+            edited.zoom = next;
+            if (pan) {
+                pan_start = plane.center;
+                drag_start = mouse;
+            }
+        }
+        edited.center = plane.center;
+    }
+    if (wheel && !over_model && !locked && cursor && bounds.contains(float(mouse.x), float(mouse.y)))
+        scale = std::clamp(scale + wheel * .05f, .6f, 1.8f);
+    inspection.advance(player, io.DeltaTime, rotate || pan || zoom);
+    auto iso = (automatic ? inspection.display(target) : orbit).view(model, density);
+    Orbit neutral{{}, 1, player, player, true};
+    if (over_inset && wheel) {
+        auto &lens = inset_zoom.edit(neutral, player);
+        lens.zoom = std::clamp(lens.zoom * std::pow(1.12f, wheel), .75f, 2.5f);
+    }
+    if (over_inset && ImGui::IsMouseDoubleClicked(0))
+        inset_zoom.resume();
+    inset_zoom.advance(player, io.DeltaTime, over_inset && wheel);
     if (scene) {
         const auto config = scene->metadata.find("config");
         const bool inverse = config != scene->metadata.end() && config->contains("basic") &&
                              config->at("basic").value("needInverseXZ", false);
-        auto top =
-            View{rects[0],
-                 inverse ? Basis{{0, 0, 1}, {-1, 0, 0}, {0, 1, 0}} : Basis{{1, 0, 0}, {0, 0, 1}, {0, 1, 0}},
-                 player, density, 2000};
-        auto section = View{rects[2], {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, player, density * 1.4f, 2000};
+        auto top = View{rects[0], top_basis(inverse), player, density, 2000};
+        auto section = View{rects[2], section_basis, player, density * 1.4f, 2000};
         ImTextureID texture = 0;
         if (plan && plan->generation == generation)
             texture = renderer.plan_texture(plan);
         if (active & 1)
             panel("俯视", rects[0], top, 1, scene, sample, texture);
-        if (active & 2)
+        if (active & 2) {
             panel("立体结构", rects[1], iso, 0, scene, sample, 0);
+            auto lens = auto_camera::detail_view(inset, iso.scale, player, sample.camera, camera_pose.detail);
+            if (lens && GetTickCount64() - sample.camera_ms <= 150) {
+                lens->scale = std::max(iso.scale * 1.25f, lens->scale * inset_zoom.display(neutral).zoom);
+                lens->depth = std::clamp(2 * inset.w / lens->scale, 32.f, 120.f);
+                detail_follow.track(*lens, player, io.DeltaTime);
+                char title[48];
+                std::snprintf(title, sizeof(title), "局部 %.1f×", lens->scale / iso.scale);
+                panel(inset.w >= 70 ? title : "局部", inset, *lens, 3, scene, sample, 0);
+            } else {
+                detail_follow = {};
+                auto *draw = ImGui::GetWindowDrawList();
+                draw->AddRectFilled({inset.x, inset.y}, {inset.x + inset.w, inset.y + inset.h},
+                                    IM_COL32(16, 25, 29, 255));
+                outline(draw, inset, ink(.5f));
+                draw->AddText({inset.x + 5, inset.y + 5}, ink(.8f),
+                              inset.w >= 90 ? "等待游戏镜头" : "等镜头");
+            }
+        }
         if (active & 4)
             panel("纵向剖面", rects[2], section, 2, scene, sample, 0);
     } else {
@@ -343,12 +447,13 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
     last_height = float(height);
     auto q = orbit.orientation;
     std::array<float, 12> preferences{opacity,    scale, float(locked), float(views), bounds.x, bounds.y,
-                                      orbit.zoom, q.w,   q.x,           q.y,          q.z,      1};
+                                      orbit.zoom, q.w,   q.x,           q.y,          q.z,      float(automatic)};
     if (preferences != saved_preferences && !shared.diagnostic_background) {
         saved_preferences = preferences;
         assets::Json settings_json = {{"opacity", opacity}, {"scale", scale},
                                       {"locked", locked},   {"views", views},
                                       {"x", bounds.x},      {"y", bounds.y},
+                                      {"auto_camera", automatic},
                                       {"zoom", orbit.zoom}, {"orientation", {q.w, q.x, q.y, q.z}}};
         shared.settings.store(std::make_shared<const std::string>(settings_json.dump()));
     }

@@ -765,7 +765,8 @@ class SwapRenderer final : public Gpu {
         auto &m = *current->mesh;
         auto cmd = current->command;
         auto matrix = p.view.matrix(p.target, p.opacity, p.mode);
-        VkViewport viewport{0, 0, float(current->w), float(current->h), 0, 1};
+        VkViewport viewport{
+            0, 0, float(current->w), float(current->h), p.mode == 3 ? 0.f : .5f, p.mode == 3 ? .49f : 1.f};
         d.vkCmdSetViewport(cmd, 0, 1, &viewport);
         VkRect2D clip{{int(p.view.rect.x - p.target.x), int(p.view.rect.y - p.target.y)},
                       {unsigned(std::max(0.f, p.view.rect.w)), unsigned(std::max(0.f, p.view.rect.h))}};

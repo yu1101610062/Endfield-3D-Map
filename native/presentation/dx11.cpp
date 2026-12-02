@@ -457,7 +457,9 @@ class Renderer final : public Gpu {
         float factor[4]{};
         context->OMSetBlendState(blend.Get(), factor, 0xffffffff);
         context->RSSetState(raster.Get());
-        D3D11_VIEWPORT vp{0, 0, float(target_w), float(target_h), 0, 1};
+        // The inset overlaps the overview. Give each its own depth range in the shared attachment.
+        D3D11_VIEWPORT vp{
+            0, 0, float(target_w), float(target_h), p.mode == 3 ? 0.f : .5f, p.mode == 3 ? .49f : 1.f};
         context->RSSetViewports(1, &vp);
         D3D11_RECT clip{LONG(p.view.rect.x - p.target.x), LONG(p.view.rect.y - p.target.y),
                         LONG(p.view.rect.x + p.view.rect.w - p.target.x),

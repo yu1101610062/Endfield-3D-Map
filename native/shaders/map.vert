@@ -8,5 +8,6 @@ void main(){
     vec4 p=vec4(position,1);
     gl_Position=vec4(dot(t.row0,p),-dot(t.row1,p),dot(t.row2,p),1);
     fragment_color=vec4(color.rgb,color.a*t.options.x);
-    section_distance=t.options.y==2?abs(position.z-t.options.z)-t.options.w:-1;
+    section_distance=t.options.y==2?(position.z-t.options.z)/t.options.w:
+                     t.options.y==3?(position.y-t.options.z)/t.options.w:0;
 }

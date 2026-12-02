@@ -8,8 +8,43 @@ void check(bool b) {
 bool close(float a, float b) {
     return std::abs(a - b) < .002f;
 }
+void headings() {
+    using endfield_map::HorizontalDirection;
+    auto top = top_basis(false), inverse_top = top_basis(true);
+    auto north = HorizontalDirection::from(0, 7), east = HorizontalDirection::from(5, 0);
+    check(project_heading(top, north).y == -1 && project_heading(top, east).x == 1);
+    check(project_heading(inverse_top, north).x == 1 && project_heading(inverse_top, east).y == 1);
+    check(project_heading(section_basis, east).x == 1 &&
+          project_heading(section_basis, north).mark == HeadingMark::away);
+    check(project_heading(section_basis, {0, -1}).mark == HeadingMark::toward);
+    check(project_heading(top, {}).mark == HeadingMark::unknown);
+    check(!HorizontalDirection::from(.00001f, 0).known() && !HorizontalDirection::from(NAN, 0).known());
+    // A north-facing player strafing west or backing south keeps the arrow pointing up.
+    for (Point feet : {Point{}, Point{-3, 0, 0}, Point{-3, 0, -5}}) {
+        View follow{{0, 0, 200, 150}, top, feet, 2};
+        auto p = follow.project(feet);
+        auto arrow = project_heading(follow.basis, north);
+        check(p[0] == 100 && p[1] == 75 && arrow.mark == HeadingMark::arrow && arrow.y == -1);
+    }
+    for (auto orientation : {Quaternion{}, drag_rotation({}, 230, 160, 500, 300)}) {
+        View iso{{10, 15, 320, 200}, iso_basis(orientation), {12, 5, -4}, 2};
+        auto dir = HorizontalDirection::from(2, -3);
+        auto end = add(iso.center, {dir.x, 0, dir.z});
+        auto coords = iso.project(end), center = iso.project(iso.center);
+        auto arrow = project_heading(iso.basis, dir);
+        float dx = coords[0] - center[0], dy = coords[1] - center[1], n = std::hypot(dx, dy);
+        check(arrow.mark == HeadingMark::arrow && close(arrow.x, dx / n) && close(arrow.y, dy / n));
+        Rect target{1, 3, 500, 360};
+        auto m = iso.matrix(target, 1);
+        auto clip_x = m[0] * end.x + m[1] * end.y + m[2] * end.z + m[3];
+        auto clip_y = m[4] * end.x + m[5] * end.y + m[6] * end.z + m[7];
+        check(close(coords[0], target.x + (1 + clip_x) * .5f * target.w) &&
+              close(coords[1], target.y + (1 - clip_y) * .5f * target.h));
+    }
+}
 int main() {
     try {
+        headings();
         View view{{100, 50, 500, 400}, iso_basis({}), {15, 8, -20}, 2, 1000};
         float x = 480, y = 170;
         auto anchor =
