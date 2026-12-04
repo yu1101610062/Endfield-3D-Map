@@ -1,5 +1,6 @@
 #include "planner.hpp"
 #include "worker.hpp"
+#include "test_progress_gate.hpp"
 #include <iostream>
 #include <cstring>
 #include <thread>
@@ -73,19 +74,15 @@ void tests() {
         sample.x = 1;
         sample.z = 1;
         sample.target = target(146, 10, 146);
-        Worker worker;
+        test::ProgressGate gate;
+        Options options;
+        options.gpu = false;
+        Worker worker(options, [&](const Progress &p) { gate.observe(p); });
+        test::ProgressGate::Guard release{gate};
         worker.submit(s, sample, -1);
-        bool active = false;
-        for (int i = 0; i < 200; i++) {
-            auto p = worker.progress_channel()->latest.load();
-            if (p && p->active) {
-                active = true;
-                break;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
-        check(active, "active planning progress must be observable before completion");
+        check(gate.wait(), "active planning progress must be observable before completion");
         worker.cancel_current();
+        gate.release();
         auto cancelled = worker.progress_channel()->latest.load();
         check(cancelled && cancelled->cancelled && !cancelled->active,
               "active planning cancellation published");

@@ -12,6 +12,8 @@ struct ProgressChannel {
 };
 class Worker {
   public:
+    explicit Worker(Options options = {}, ProgressSink observer = {})
+        : options(options), observer(std::move(observer)) {}
     ~Worker();
     void reset();
     void cancel_current();
@@ -23,6 +25,8 @@ class Worker {
                                         std::shared_ptr<const mechanisms::Snapshot> = {});
 
   private:
+    Options options;
+    ProgressSink observer;
     struct Input {
         std::shared_ptr<const Scene> scene;
         SampleState sample;

@@ -1,5 +1,6 @@
 #include "follow.hpp"
 #include "worker.hpp"
+#include "test_progress_gate.hpp"
 #include "scene_epoch.hpp"
 #include <chrono>
 #include <fstream>
@@ -146,22 +147,17 @@ void queued_change_test() {
             f.points = {Point{a, y, b}, Point{a + 4, y, b}, Point{a + 4, y, b + 4}, Point{a, y, b + 4}};
             large->faces.push_back(f);
         }
-    Worker worker;
+    test::ProgressGate gate;
+    Options options;
+    options.gpu = false;
+    Worker worker(options, [&](const Progress &p) { gate.observe(p); });
+    test::ProgressGate::Guard release{gate};
     auto s = sample_at(1, 1);
     s.target.x = 146;
     s.target.y = 10;
     s.target.z = 146;
     worker.submit(large, s, -1);
-    bool active = false;
-    for (int i = 0; i < 300; ++i) {
-        auto p = worker.progress_channel()->latest.load();
-        if (p && p->active) {
-            active = true;
-            break;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
-    check(active, "large query enters background planning");
+    check(gate.wait(), "large query enters background planning");
     auto small = flat_scene();
     s.target.x = 35;
     s.target.y = 0;
@@ -174,6 +170,7 @@ void queued_change_test() {
         ++s.received_ms;
         worker.submit(small, s, -1);
     }
+    gate.release();
     auto r = wait_ready(worker, small, s);
     check(r->target.x == 35 && r->target.z == 2, "queued replacement survives frequent position samples");
 }

@@ -184,7 +184,7 @@ void Worker::run() {
         auto cancelled = [&, e = input.epoch] { return stopping || epoch != e; };
         auto report = [&, request = input.epoch, target = input.sample.target,
                        generation = input.sample.generation](const Progress &value) {
-            std::lock_guard lock(mutex);
+            std::unique_lock lock(mutex);
             if (epoch != request || stopping)
                 return;
             auto p = value;
@@ -196,7 +196,12 @@ void Worker::run() {
             p.follow_updates = follow_updates;
             p.reason = reason;
             p.updated_ms = GetTickCount64();
-            channel->latest.store(std::make_shared<Progress>(std::move(p)));
+            auto published = std::make_shared<Progress>(std::move(p));
+            channel->latest.store(published);
+            lock.unlock();
+            // Observers run on the worker, outside its lock. They can safely
+            // request cancellation or synchronise diagnostics with a phase.
+            if (observer) observer(*published);
         };
         Route route;
         route.target = input.sample.target;
@@ -214,7 +219,7 @@ void Worker::run() {
                 if (owner != input.scene || !planner) {
                     owner = input.scene;
                     // Construction can be cancelled by a target/scene change or shutdown.
-                    planner = std::make_unique<Planner>(*owner, cancelled, Options{}, report);
+                    planner = std::make_unique<Planner>(*owner, cancelled, options, report);
                 }
                 // Refresh position after expensive indexing, retaining this target and epoch.
                 {
