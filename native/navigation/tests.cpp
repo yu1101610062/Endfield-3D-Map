@@ -64,6 +64,49 @@ void airborne_target_tests() {
     Options options;
     options.gpu = false;
     {
+        auto s=scene();s.faces={square(0,0,0),square(4,0,0)};
+        s.faces[0].neighbours[1]=-2;s.faces[1].neighbours[3]=-6; // opposite tile boundaries
+        for(unsigned face=0;face<2;++face)
+            for(auto tri:{std::array{0,1,2},std::array{0,2,3}}) {
+                for(int corner:tri) {auto p=s.faces[face].points[corner];p.y=2;s.triangles.push_back(p);}
+                s.owners.push_back(face);
+            }
+        Planner p(s,{},options);
+        auto r=p.route({1,2,2},target(7,6,2));
+        check(r.status==Status::ready && r.endpoint==Endpoint::nearby && r.destination.x>4,
+              "airborne approach validates the detailed support height, not the coarse polygon centre");
+        for(size_t i=1;i<r.segments.size();++i) {
+            auto a=r.segments[i-1].b,b=r.segments[i].a;
+            check(std::hypot(a.x-b.x,a.y-b.y,a.z-b.z)<.02f,
+                  "walk portals retain continuous detailed height along an airborne approach");
+        }
+    }
+    {
+        auto s=scene();
+        auto append=[&](float x,float z) {
+            const int i=int(s.faces.size());
+            auto face=square(x,0,z);
+            if (i) {
+                const auto previous=s.faces.back().points[0];
+                const int side=x>previous.x ? 1 : x<previous.x ? 3 : z>previous.z ? 2 : 0;
+                s.faces.back().neighbours[side]=i;
+                face.neighbours[(side+2)%4]=i-1;
+            }
+            s.faces.push_back(face);
+        };
+        append(40,0);
+        for(int z=4;z<=100;z+=4) append(40,float(z));
+        for(int x=36;x>=0;x-=4) append(float(x),100);
+        for(int z=96;z>=0;z-=4) append(0,float(z));
+        s.faces.push_back(square(0,30,0)); // closest platform cannot be reached from below
+        auto limited=options;limited.target_flight_limit=0;
+        Planner p(s,{},limited);
+        const auto r=p.route({42,0,2},target(2,40,2));
+        check(r.status==Status::ready && r.endpoint==Endpoint::nearby &&
+              std::hypot(r.destination.x-2,r.destination.y-40,r.destination.z-2)<52.01f && r.distance>100,
+              "airborne approach prioritizes a closer reachable band over a distant shortcut");
+    }
+    {
         auto s = scene();
         s.faces = {square(0,0,0,20)};
         Planner p(s, {}, options);

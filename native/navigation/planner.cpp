@@ -521,6 +521,13 @@ struct Planner::Impl {
                         std::abs(at(a.a, a.b, hi).y - at(b.a, b.b, hi).y) > .39f)
                         continue;
                     auto x = at(a.a, a.b, (lo + hi) * .5f), y = at(b.a, b.b, (lo + hi) * .5f);
+                    // Tile rim vertices may have simplified heights. Match the
+                    // actual detailed surfaces just like an intra-tile portal;
+                    // otherwise the rendered/followed route jumps vertically
+                    // between a refined walk segment and a coarse portal.
+                    x=on_face(a.node,x);
+                    y=on_face(b.node,y);
+                    if (std::abs(x.y-y.y)>.39f) continue;
                     edge(a.node, b.node, x, y, Action::walk);
                     edge(b.node, a.node, y, x, Action::walk);
                 }
@@ -1913,27 +1920,30 @@ struct Planner::Impl {
             if (result.status == Status::ready || result.status == Status::arrived) return result;
             if (result.error == "mechanism-search-limit") return result;
         }
-        // First try the closest neighbourhood, with full directed route and
-        // mechanism validation. Only an unsuccessful local search broadens to
-        // every authored platform, including floors far above or below.
-        float nearest = INFINITY;
-        for (const auto &t : approaches) nearest = std::min(nearest, distance(t.support.point, airborne_target));
-        std::vector<Terminal> local;
-        for (auto t : approaches)
-            if (distance(t.support.point, airborne_target) <= nearest + 12.f) {
-                t.visible = target_sight(t.support.point);
-                if (!t.visible) t.cost += 60.f;
-                local.push_back(t);
-            }
-        auto result = solve(std::move(local));
-        if (result.status == Status::ready || result.status == Status::arrived ||
-            result.error == "mechanism-search-limit") return result;
-        for (auto &t : approaches) {
+        // Proximity comes before walking cost. Search successive 12 m bands
+        // rather than letting a cheap route to a distant platform outweigh a
+        // long but reachable route near the collectible. Bands cover the whole
+        // scene in 3D; there is no fixed horizontal or vertical search cutoff.
+        std::stable_sort(approaches.begin(), approaches.end(), [&](const auto &a, const auto &b) {
+            return distance(a.support.point, airborne_target) < distance(b.support.point, airborne_target);
+        });
+        Route result=out;
+        for (size_t first=0; first<approaches.size();) {
             checkpoint();
-            t.visible = target_sight(t.support.point);
-            if (!t.visible) t.cost += 60.f;
+            const float radius=distance(approaches[first].support.point, airborne_target)+12.f;
+            std::vector<Terminal> band;
+            do {
+                if ((first & 255)==0) checkpoint();
+                auto t=approaches[first++];
+                t.visible=target_sight(t.support.point);
+                if (!t.visible) t.cost+=60.f;
+                band.push_back(t);
+            } while (first<approaches.size() && distance(approaches[first].support.point,airborne_target)<=radius);
+            result=solve(std::move(band));
+            if (result.status==Status::ready || result.status==Status::arrived ||
+                result.error=="mechanism-search-limit") return result;
         }
-        return solve(std::move(approaches));
+        return result;
     }
     Route route(Point player, const TrackingTarget &t, int offset) {
         started = Clock::now();
