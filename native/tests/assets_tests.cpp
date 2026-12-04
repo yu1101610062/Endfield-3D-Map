@@ -1,4 +1,5 @@
 #include "assets/archive.hpp"
+#include "assets/connections.hpp"
 #include <iostream>
 using namespace endfield_map::assets;
 void check(bool ok, const char *message) {
@@ -46,7 +47,34 @@ int main() {
         check(brotli_decode(Bytes{0x0b, 0x02, 0x80, 'h', 'e', 'l', 'l', 'o', 0x03}) ==
                   Bytes({'h', 'e', 'l', 'l', 'o'}),
               "Brotli vector mismatch");
-        std::cout << "Native archive tests passed\n";
+        Connection lift{"lift", 42200021008ULL, 0, {{1, 2, 3}, {1, 32, 3}}, {{123, {4, 2, 3}, 0, true}}};
+        auto packet = Json::from_cbor(Json::to_cbor(Json(lift)));
+        auto decoded = packet.get<Connection>();
+        check(decoded.source == lift.source && decoded.points.at(1).y == 32 &&
+                  decoded.buttons.at(0).inferred && decoded.buttons.at(0).position.x == 4,
+              "Device path metadata changed in transit");
+        packet["buttons"][0]["stop"] = 2;
+        rejects([&] { packet.get<Connection>(); });
+        packet["points"] = Json::array();
+        packet["buttons"] = Json::array();
+        rejects([&] { packet.get<Connection>(); });
+        Connection bridge{"bridge", 101, 0, {{0, 0, 0}, {30, 8, 0}}};
+        NavigationFace deck;
+        deck.count = 3;
+        deck.points = {Point{0, 0, 0}, Point{30, 8, 0}, Point{30, 8, 3}};
+        bridge.deck.push_back(deck);
+        packet = Json::from_cbor(Json::to_cbor(Json(bridge)));
+        auto restored_bridge = packet.get<Connection>();
+        check(restored_bridge.deck.size() == 1 && restored_bridge.deck[0].points[1].y == 8 &&
+                  restored_bridge.deck[0].neighbours[0] == -1,
+              "Conditional bridge deck lost its shape or topology in transit");
+        packet["deck"][0]["neighbours"][0] = 999;
+        rejects([&] { packet.get<Connection>(); });
+        packet["deck"] = Json::array();
+        rejects([&] { packet.get<Connection>(); });
+        check(classify_template("int_lifter_button").at(0) == "switch",
+              "A lift button was classified as a second lift");
+        std::cout << "Native archive and device metadata tests passed\n";
         return 0;
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';

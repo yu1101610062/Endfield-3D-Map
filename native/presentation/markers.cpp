@@ -102,7 +102,14 @@ void Ui::markers(ImDrawList *draw, const View &view, int mode, const SceneData &
     auto *font = ImGui::GetFont();
     const float text_size = 11.f;
     const auto mouse = ImGui::GetIO().MousePos;
+    auto under_guide = [&](const auto &e) {
+        Rect icon{e.xy[0] - 7, e.xy[1] - 12, e.count > 1 ? 32.f : 14.f, 19};
+        return mode == 0 && std::any_of(guide_labels.begin(), guide_labels.end(),
+                                        [&](Rect guide) { return overlaps(guide, icon); });
+    };
     for (const auto &e : layout.entries) {
+        if (under_guide(e))
+            continue;
         const auto &m = scene.markers[e.index];
         const float alpha = opacity * (e.same_floor ? 1.f : .62f);
         const auto c = color(m.kind, alpha);
@@ -146,6 +153,8 @@ void Ui::markers(ImDrawList *draw, const View &view, int mode, const SceneData &
             const auto &e = layout.entries[index];
             if (labels == 4 || e.distance2 > 90 * 90)
                 break;
+            if (under_guide(e))
+                continue;
             const auto &m = scene.markers[e.index];
             char text[256], suffix[32]{};
             if (std::abs(e.height_delta) >= 4)
@@ -164,6 +173,9 @@ void Ui::markers(ImDrawList *draw, const View &view, int mode, const SceneData &
                     box.y + box.h > view.rect.y + view.rect.h - 2)
                     continue;
                 bool blocked = false;
+                if (mode == 0)
+                    for (auto guide : guide_labels)
+                        blocked |= overlaps(box, guide);
                 for (unsigned i = 0; i < used; ++i)
                     if (overlaps(box, occupied[i])) {
                         blocked = true;
@@ -179,7 +191,12 @@ void Ui::markers(ImDrawList *draw, const View &view, int mode, const SceneData &
         }
     }
     for (const auto &name : names) {
+        if (mode == 0 && std::any_of(guide_labels.begin(), guide_labels.end(),
+                                     [&](Rect guide) { return overlaps(guide, name.rect); }))
+            continue;
         const auto &e = layout.entries[name.entry];
+        if (under_guide(e))
+            continue;
         const auto &m = scene.markers[e.index];
         auto r = name.rect;
         draw->AddRectFilled({r.x, r.y}, {r.x + r.w, r.y + r.h}, IM_COL32(8, 14, 18, int(opacity * 185)));

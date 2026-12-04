@@ -8,10 +8,15 @@ namespace endfield_map::auto_camera {
 // One latest sample and one completed shot. Indexing and scoring never run on the render thread.
 class Worker {
   public:
+    struct Result {
+        Shot shot;
+        std::shared_ptr<const FloorPatch> floor;
+        std::shared_ptr<const FloorColumn> column;
+    };
     ~Worker();
     void reset();
-    std::optional<Shot> submit(std::shared_ptr<const assets::RenderMesh>, Point player,
-                               std::uint64_t sample_ms, Viewport, Shot seed);
+    std::optional<Result> submit(std::shared_ptr<const assets::RenderMesh>, Point player,
+                                 std::uint64_t sample_ms, Viewport, Shot seed);
 
   private:
     struct Input {
@@ -29,6 +34,6 @@ class Worker {
     std::uint64_t epoch = 0, result_ms = 0;
     Point result_origin{};
     std::optional<Input> latest;
-    std::optional<Shot> result;
+    std::optional<Result> result;
 };
 } // namespace endfield_map::auto_camera

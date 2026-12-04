@@ -79,14 +79,22 @@ Json classify_template(std::string name) {
         return nullptr;
     if (name.starts_with("int_system_spaceship_") && !includes(name, {"door", "portal"}))
         return nullptr;
-    if (includes(name, {"rope_port", "travel_pole", "zipline", "cableway"}))
+    if (includes(name, {"rope_port"}))
+        return {"rope", name.find("bottom") == name.npos ? "绳索上端" : "绳索下端"};
+    if (includes(name, {"travel_pole", "zipline", "cableway"}))
         return {"rope", "缆绳／滑索"};
     if (includes(name, {"rainbow_mushroom"}))
         return {"bridge", "彩虹桥机关"};
     if (includes(name, {"painting_scroll"}))
         return {"puzzle", "画卷造路入口"};
-    if (includes(name, {"jumpmachine", "jump_mushroom"}))
+    if (includes(name, {"jump_mushroom"}))
+        return {"jump", "弹跳蘑菇"};
+    if (includes(name, {"jumpmachine"}))
         return {"jump", "弹射／跳跃"};
+    if (includes(name, {"lifter_button"}))
+        return {"switch", "呼梯按钮"};
+    if (includes(name, {"switch_mushroom"}))
+        return {"switch", "蘑菇开关"};
     if (includes(name, {"lifter", "elevator", "forklift"}))
         return {"lift", "升降装置"};
     if (includes(name, {"bridge", "gantry", "crane"}))

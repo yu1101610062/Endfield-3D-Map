@@ -10,7 +10,8 @@ int wmain(int argc, wchar_t **argv) {
     if (argc != 5)
         return 2;
     glslang::InitializeProcess();
-    auto stage = std::wstring(argv[1]) == L"vert" ? EShLangVertex : EShLangFragment;
+    auto stage = std::wstring(argv[1]) == L"vert" ? EShLangVertex :
+                 std::wstring(argv[1]) == L"comp" ? EShLangCompute : EShLangFragment;
     std::ifstream input(std::filesystem::path(argv[2]), std::ios::binary);
     std::string source((std::istreambuf_iterator<char>(input)), {});
     if (source.empty())

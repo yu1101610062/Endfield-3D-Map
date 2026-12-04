@@ -1,4 +1,5 @@
 #include "camera.hpp"
+#include "connections.hpp"
 #include "worker.hpp"
 #include <iostream>
 
@@ -21,6 +22,51 @@ void rectangle(std::vector<Vertex> &v, int x0, int x1, int z0, int z1, float y, 
         }
 }
 constexpr Viewport panel{340, 205, 1.3f};
+void collision_bounds() {
+    Terrain empty({});
+    check(!empty.overlaps_bounds({-1, -1, -1}, {1, 1, 1}), "empty collision tree overlaps a query");
+    std::vector<Vertex> thin{{{3, 0, -5}, 0}, {{3, 5, -5}, 0}, {{3, 5, 5}, 0},
+                             {{3, 0, -5}, 0}, {{3, 5, 5}, 0},  {{3, 0, 5}, 0}};
+    Terrain wall({}, thin);
+    check(!wall.overlaps_bounds({10, 1, -1}, {11, 2, 1}), "distant empty box retained collision work");
+    check(wall.intersects_segment({2, 1, 0}, {4, 1, 0}) &&
+              wall.overlaps_bounds({2.9f, .9f, -.1f}, {3.1f, 1.1f, .1f}),
+          "broad phase lost a zero-thickness wall crossing the body box");
+    check(wall.overlaps_bounds({3.0005f, 1, 0}, {3.0005f, 1, 0}),
+          "broad phase uses less node-bound expansion than the precise tracer");
+
+    std::vector<Vertex> huge{{{100, -100, -1000}, 0}, {{100, 100, -1000}, 0}, {{100, 0, 1000}, 0}};
+    Terrain crossing({}, huge);
+    check(crossing.intersects_segment({99, 0, 500}, {101, 0, 500}) &&
+              crossing.overlaps_bounds({99.9f, -.1f, 499.9f}, {100.1f, .1f, 500.1f}),
+          "large triangle crossing a box was lost because all vertices lie outside it");
+
+    std::vector<Vertex> separated;
+    for (int side : {-1, 1})
+        for (int i = 0; i < 6; ++i)
+            for (auto p : {Point{side * 20.f, -2, -2}, Point{side * 20.f, 2, -2}, Point{side * 20.f, 0, 2}})
+                separated.push_back({p, 0});
+    Terrain hollow({}, separated);
+    check(!hollow.overlaps_bounds({-1, -1, -1}, {1, 1, 1}),
+          "empty space inside the root box must be rejected by child bounds");
+}
+void connection_framing() {
+    using endfield_map::assets::Connection;
+    Connection lift{"lift", 1, 0, {{0, 0, 0}, {0, 110, 0}}, {{2, {8, 0, 0}, 0, true}}};
+    check(connection_distance(lift, {0, 55, 0}) == 0, "lost the lift between floors");
+    check(connection_distance(lift, {8, 0, 0}) == 0, "lift button not treated as an entrance");
+    Connection signal{"control", 3, 4, {{-40, 0, 0}, {40, 0, 0}}};
+    check(connection_distance(signal, {}) == 40, "control line became a walkable track");
+    Shot shot{.5f, ground_normal, 4};
+    fit_connections(shot, panel, {}, std::span(&signal, 1));
+    check(shot.zoom == 4, "distant controls changed the shot");
+    fit_connections(shot, panel, {}, std::span(&lift, 1));
+    check(shot.zoom >= 3 && shot.zoom < 4 && shot.yaw == .5f && shot.pitch == ground_normal,
+          "nearby lift lost scale or rotated the camera");
+    Shot far_shot{.5f, ground_normal, 4};
+    fit_connections(far_shot, panel, {0, 0, 20}, std::span(&lift, 1));
+    check(far_shot.zoom == 4, "remote lift changed the shot");
+}
 void geometry_and_framing() {
     std::vector<Vertex> vertices;
     rectangle(vertices, -140, 160, -4, 4, 0);
@@ -72,6 +118,107 @@ void geometry_and_framing() {
         View{{20, 10, 340, 205}, iso_basis(pose.orientation), feet, pose.zoom * 1.3f, 2000}.project(feet);
     check(coords[0] == 190 && coords[1] == 112.5f, "automatic framing moved the player off centre");
 }
+void stacked_framing() {
+    constexpr Viewport large{666, 422, 1.51f};
+    check(initial_zoom(large) > 3 && initial_zoom(large) > initial_zoom(panel),
+          "first frame did not fit the local neighbourhood");
+    std::vector<Vertex> v;
+    rectangle(v, -60, 60, -6, 6, 0);
+    auto flat = Planner{}.update(Terrain(v), {}, 0, large);
+    rectangle(v, -18, 18, -18, 18, -16);
+    rectangle(v, -18, 18, -18, 18, 34);
+    Terrain layered(v);
+    auto crowded = Planner{}.update(layered, {}, 0, large);
+    check(crowded.zoom > flat.zoom * 1.5f && crowded.zoom > initial_zoom(large) * 1.25f,
+          "multi-storey framing left the current deck too small");
+    check(crowded.pitch <= ground_high && crowded.pitch >= ground_low,
+          "stacked floor forced a top-down view");
+    auto local = layered.around(layered.below({}, .4f, 1), 42, {});
+    check(local.crowding == 1 && !local.layers.empty(), "missed layers outside the short probe range");
+}
+void vertical_preference() {
+    // Hold the heading along a straight road. A lower deck should change
+    // only the pitch, while an overpass in the sightline must veto it.
+    std::vector<Vertex> surfaces;
+    rectangle(surfaces, -48, 48, -4, 4, 0);
+    Shot initial{0, ground_normal, 1};
+    Terrain plain(surfaces);
+    auto open = Planner(initial).update(plain, {}, 0, panel);
+    rectangle(surfaces, -48, 48, -8, 8, -12);
+    Terrain stack(surfaces);
+    Planner planner(initial);
+    auto profile = planner.update(stack, {}, 0, panel);
+    check(std::abs(open.pitch - ground_normal) < .001f && profile.pitch < open.pitch - 2 * rad &&
+              std::abs(profile.yaw - open.yaw) < .001f,
+          "a clear lower deck did not favour a side view at the same heading");
+    for (int i = 1; i <= 120; ++i) {
+        auto held = planner.update(stack, {}, i / 30., panel);
+        check(held.pitch == profile.pitch && held.yaw == profile.yaw, "stationary profile hunted");
+    }
+    auto restored = Planner(profile).update(plain, {}, 0, panel);
+    check(std::abs(restored.pitch - ground_normal) < .001f, "side-view bias persisted on flat ground");
+    auto partial = surfaces;
+    // A narrow lip crosses the ray to the player, clear of the approaches.
+    rectangle(partial, -1, 1, 14, 16, 5.3f);
+    Terrain lip(partial);
+    auto intermediate = Planner(initial).update(lip, {}, 0, panel);
+    check(!lip.visible({}, iso_basis(orientation(profile)).forward) && intermediate.pitch > profile.pitch &&
+              intermediate.pitch < open.pitch &&
+              lip.visible({}, iso_basis(orientation(intermediate)).forward),
+          "no intermediate pitch when only the lowest view was occluded");
+    rectangle(surfaces, -48, 48, 12, 20, 5.3f);
+    Terrain blocked(surfaces);
+    check(!blocked.visible({}, iso_basis(orientation(profile)).forward) &&
+              blocked.visible({}, iso_basis(orientation(open)).forward),
+          "test overpass must cover only the shallow sightline");
+    auto safe = Planner(initial).update(blocked, {}, 0, panel);
+    check(blocked.visible({}, iso_basis(orientation(safe)).forward),
+          "side-view preference hid the player's feet");
+}
+void floor_highlight() {
+    std::vector<Vertex> vertices;
+    rectangle(vertices, -10, 10, -4, 4, 0);
+    rectangle(vertices, -6, 6, -8, 8, 6);
+    rectangle(vertices, -6, 6, -8, 8, -8);
+    rectangle(vertices, 12, 16, -4, 4, 0);
+    rectangle(vertices, -10, 10, 4, 10, 0, 0);
+    Terrain terrain(vertices);
+    Hit feet = terrain.below({}, .4f, 1);
+    auto patch = terrain.floor_patch(feet);
+    check(patch.covers(feet) && !patch.outline.empty() && !patch.fill.empty(), "missing current floor");
+    check(!patch.covers(terrain.below({0, 6, 0}, .4f, 1)), "highlight persisted on a new storey");
+    for (auto &triangle : patch.fill)
+        for (auto p : triangle)
+            check(p.y == 0 && p.x <= 10, "highlight spilled across a gap or onto a stacked deck");
+    auto [up, down] = terrain.stacked_levels(feet.point);
+    check(up && down && up.point.y == 6 && down.point.y == -8, "incorrect signed upper and lower references");
+    check(terrain.floor_patch({}).fill.empty(), "invented a patch without support");
+    std::vector<Vertex> floors;
+    for (int y : {12, -8, 0, 6, 6}) {
+        auto begin = floors.size();
+        rectangle(floors, -4, 4, -4, 4, float(y));
+        for (auto i = begin; i < floors.size(); ++i)
+            floors[i].color = 0xff408000u + unsigned(y + 8);
+    }
+    Terrain stack(floors, vertices);
+    auto column = stack.floor_column({0, 4, 0});
+    check(column.crossings.size() == 4, "duplicate seams or side skirts counted as storeys");
+    float last = -INFINITY;
+    for (auto crossing : column.crossings) {
+        check(crossing.y > last && crossing.color == 0xff408000u + unsigned(crossing.y + 8),
+              "lost a floor colour or sorted crossings incorrectly");
+        last = crossing.y;
+    }
+    check(stack.floor_column({20, 0, 20}).crossings.empty(), "invented a crossing outside the deck");
+    vertices.clear();
+    rectangle(vertices, -10, 10, -4, 4, -10, 1);
+    Terrain ramp(vertices);
+    auto slope = ramp.floor_patch(ramp.below({}, .4f, 1));
+    check(!slope.fill.empty(), "lost the patch on a ramp");
+    for (auto &triangle : slope.fill)
+        for (auto p : triangle)
+            check(std::abs(p.y) <= 2.251f, "ramp highlighted a distant level");
+}
 void jumping() {
     std::vector<Vertex> vertices;
     rectangle(vertices, -40, 0, -6, 6, 18);
@@ -93,7 +240,8 @@ void jumping() {
         for (int i = 0; i < 75; ++i) {
             float t = std::min(i / 30.f, stop);
             Point p{start.x + vx * t, std::max(height, 18 + 2 * t - 10 * t * t), 0};
-            controller.update(terrain, p, .4 + i / 30., panel);
+            auto shot = controller.update(terrain, p, .4 + i / 30., panel);
+            check(!shot.detail.vertical_direction, "ballistic jump mistaken for a moving platform");
             airborne |= controller.airborne();
             forecast_lower |= controller.airborne() && controller.forecast() &&
                               std::abs(controller.forecast().point.y - height) < .1f;
@@ -127,6 +275,123 @@ void jumping() {
     auto shot = missing.update(empty, {0, 100, 0}, 0, panel);
     check(std::isfinite(shot.zoom) && !missing.forecast(), "missing geometry produced an invented landing");
 }
+void vertical_travel() {
+    // An open shaft with offset landings. The moving deck is absent from the
+    // mesh and the nearest mid-shaft reference lies outside the normal air band.
+    std::vector<Vertex> vertices;
+    rectangle(vertices, -18, -2, -6, 6, 0);
+    rectangle(vertices, 2, 18, -6, 6, 64);
+    Terrain shaft(vertices);
+    auto refs = shaft.nearby_levels({0, 32, 0});
+    check(refs.above && refs.below && refs.above.point.y == 64 && refs.below.point.y == 0,
+          "shaft did not find the offset landings");
+    auto empty = Terrain({}).nearby_levels({});
+    check(!empty.above && !empty.below, "missing mesh invented a floor reference");
+    for (int sign : {-1, 1}) {
+        Planner planner;
+        Pose pose;
+        float initial = sign > 0 ? 0.f : 64.f;
+        int frames = 0, referenced = 0;
+        auto inset = inset_rect({0, 0, panel.width, panel.height});
+        double t = 0;
+        auto advance = [&](Point feet) {
+            auto shot = planner.update(shaft, feet, t, panel, pose.seed());
+            pose.approach(shot, 1.f / 30);
+            t += 1. / 30;
+            return shot;
+        };
+        for (int i = 0; i < 20; ++i)
+            advance({-4.f * sign, initial, 0});
+        for (int i = 0; i <= 480; ++i) {
+            float seconds = i / 30.f;
+            Point p{0, initial + sign * seconds * 4, 0};
+            auto shot = advance(p);
+            if (seconds < 1 || seconds > 15)
+                continue;
+            check(shot.detail.vertical_direction == sign && !planner.airborne() && !planner.forecast() &&
+                      !planner.ground(),
+                  "moving deck latched onto an unrelated static floor");
+            ++frames;
+            float c = std::cos(seconds), s = std::sin(seconds);
+            auto lens = detail_view(inset, pose.zoom * panel.density, p,
+                                    {{c, 0, s}, {-.5f * s, .8660254f, .5f * c}}, pose.detail);
+            check(lens && dot(lens->basis.right, {c, 0, s}) > .99999f,
+                  "shaft framing rotated the local axes");
+            check(lens->scale >= pose.zoom * panel.density * min_detail_ratio,
+                  "detail view lost its magnification on a moving deck");
+            int count = 0;
+            for (auto ref : {pose.detail.levels.above, pose.detail.levels.below}) {
+                if (!ref)
+                    continue;
+                auto xy = lens->project(ref.point);
+                if (lens->rect.contains(xy[0], xy[1]) && std::abs(ref.point.y - p.y) <= lens->height_band &&
+                    std::abs(dot(sub(ref.point, p), lens->basis.forward)) < lens->depth * .5f)
+                    ++count;
+            }
+            if (i == 240)
+                check(count == 2, "mid-shaft camera clipped one of the two distant landings");
+            referenced += count > 0;
+        }
+        check(referenced == frames, "lost all floor references during steady vertical travel");
+        for (int i = 0; i < 60; ++i)
+            advance({4.f * sign, 64 - initial, 0});
+        check(planner.ground() && !pose.detail.vertical_direction && pose.detail.reference_radius < .15f &&
+                  pose.detail.height_band < 15,
+              "leaving the platform did not restore ordinary detail framing");
+        std::cout << "Simulated shaft " << (sign > 0 ? "up" : "down")
+                  << ", frames with a mapped reference in view " << referenced << "/" << frames << '\n';
+    }
+    // Even a slowly descending platform passes through the contact tolerance
+    // for several frames. It must not stick to a crossed floor.
+    rectangle(vertices, -4, 4, -4, 4, 32);
+    Terrain crossing(vertices);
+    Planner slow;
+    for (int i = 0; i <= 120; ++i) {
+        auto goal = slow.update(crossing, {0, 36 - 2 * i / 30.f, 0}, i / 30., panel);
+        if (i > 30)
+            check(goal.detail.vertical_direction == -1 && !slow.ground(),
+                  "latched onto a pass-through floor");
+    }
+    auto reset = slow.update(crossing, {12, 64, 0}, 7, panel);
+    check(slow.ground() && !reset.detail.vertical_direction && !reset.detail.levels.above,
+          "teleport retained a shaft reference");
+}
+
+void landing_continuity() {
+    std::vector<Vertex> surfaces;
+    rectangle(surfaces, -60, 60, -4, 4, 0);
+    Terrain terrain(surfaces);
+    // Arrive looking down the corridor. The route scorer normally prefers a
+    // side view, but the present landing is already readable.
+    Pose pose;
+    pose.orientation = orientation({90 * rad, ground_normal, 1});
+    Planner planner(pose.seed());
+    for (int i = 0; i <= 105; ++i) {
+        float t = i / 30.f;
+        Point p{0, std::max(0.f, 18 - 10 * t * t), 0};
+        pose.approach(planner.update(terrain, p, t, panel, pose.seed()), 1.f / 30);
+        check(dot(iso_basis(pose.orientation).right, iso_basis(orientation({90 * rad})).right) > .9999f,
+              "an unobstructed drop unnecessarily turned the overview");
+    }
+    check(planner.ground() && !planner.airborne(), "drop ended without reacquiring the ground");
+
+    // A bridge blocks the initial ray on landing. A slight change of pitch
+    // clears it, so keeping the starting yaw is preferable to orbiting around.
+    rectangle(surfaces, -40, 40, 12, 16, 6);
+    Terrain bridge(surfaces);
+    pose = {};
+    pose.orientation = orientation({0, ground_normal, 1});
+    planner = Planner(pose.seed());
+    check(!bridge.visible({}, iso_basis(pose.orientation).forward), "test bridge missed the starting ray");
+    for (int i = 0; i <= 90; ++i) {
+        float t = i / 30.f;
+        Point p{0, std::max(0.f, 10 - 10 * t * t), 0};
+        pose.approach(planner.update(bridge, p, t, panel, pose.seed()), 1.f / 30);
+    }
+    check(bridge.visible({}, iso_basis(pose.orientation).forward) && std::abs(pose.seed().yaw) < 16 * rad,
+          "failed to uncover the landing with a small correction");
+}
+
 void motion_limits() {
     Pose pose;
     Shot goal{205 * rad, 26 * rad, .5f};
@@ -286,33 +551,47 @@ void worker_lifecycle() {
     auto wait_for = [&](const std::shared_ptr<RenderMesh> &mesh, Viewport viewport, std::uint64_t stamp) {
         auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
         do {
-            if (auto value = worker.submit(mesh, {}, stamp, viewport, {}))
-                return *value;
+            if (auto value = worker.submit(mesh, {}, stamp, viewport, {})) {
+                check(value->floor && !value->floor->fill.empty(), "worker lost the active deck");
+                check(value->column && value->column->crossings.size() == (mesh == bridge ? 2u : 1u),
+                      "worker returned stale floor colours after changing scene");
+                return value->shot;
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         } while (std::chrono::steady_clock::now() < deadline);
         throw std::runtime_error("asynchronous camera produced no matching shot");
     };
     auto first = wait_for(corridor, panel, 1000);
+    Viewport small{180, 105, 1.3f};
+    check(!worker.submit(corridor, {}, 1000, small, {}), "resize returned a shot for the old viewport");
+    check(wait_for(corridor, small, 1000).zoom < first.zoom, "worker did not refit on resize");
     check(!worker.submit(bridge, {}, 1010, panel, {}), "a completed shot leaked across scene changes");
     auto second = wait_for(bridge, panel, 1010);
     Terrain terrain(bridge->triangles);
     check(terrain.visible({}, iso_basis(orientation(second)).forward), "worker selected an occluded shot");
     worker.reset();
-    Viewport small{180, 105, 1.3f};
     auto resumed = wait_for(corridor, small, 1500);
     check(resumed.zoom < first.zoom, "resuming camera used the previous session or viewport");
 }
 } // namespace
 int wmain(int argc, wchar_t **argv) {
     try {
+        collision_bounds();
         geometry_and_framing();
+        connection_framing();
+        stacked_framing();
+        vertical_preference();
+        floor_highlight();
         jumping();
+        vertical_travel();
+        landing_continuity();
         motion_limits();
         game_relative_view();
         complexity_zoom();
         temporary_inspection();
         worker_lifecycle();
-        std::cout << "PASS junctions, occlusion, speed/zoom, stationary hold, resize, two landings, "
+        std::cout << "PASS junctions, occlusion, vertical preference, speed/zoom, stationary hold, resize, "
+                     "two landings, "
                      "midair steering, ramp, teleport, shallow pitch, screen-relative turns, "
                      "manual inspection, walk/drop resume, smoothing and worker lifecycle\n";
         if (argc == 4 && std::wstring_view(argv[1]) == L"--replay")

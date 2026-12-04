@@ -1,4 +1,5 @@
 #include "camera.hpp"
+#include "connections.hpp"
 #include <chrono>
 #include <iostream>
 
@@ -73,7 +74,43 @@ std::vector<Ledge> find_ledges(const endfield_map::assets::Geometry &geometry, c
     }
     return cases;
 }
-void compare_walks(const endfield_map::assets::Geometry &geometry, const Terrain &terrain, Viewport view) {
+void compare_layers(const endfield_map::assets::Geometry &geometry, const Terrain &terrain, Viewport view) {
+    // Sample the same decks regardless of the chosen angle. Measure the
+    // settled shot independently of the planner's visibility score.
+    size_t count = 0, visible = 0, paths = 0, clear = 0;
+    double pitch = 0;
+    auto stride = std::max<size_t>(1, geometry.faces.size() / 800);
+    for (size_t i = 0; i < geometry.faces.size(); i += stride) {
+        const auto &points = geometry.faces[i].points;
+        if (points.empty())
+            continue;
+        Point p{};
+        for (auto v : points)
+            p = add(p, v);
+        auto floor = terrain.below(mul(p, 1.f / float(points.size())), .4f, .6f);
+        if (!floor)
+            continue;
+        auto local = terrain.around(floor, 42, {});
+        if (local.crowding < .45f)
+            continue;
+        auto shot = Planner{}.update(terrain, floor.point, 0, view);
+        auto basis = endfield_map::presentation::iso_basis(orientation(shot));
+        ++count;
+        pitch += shot.pitch / rad;
+        visible += terrain.visible(floor.point, basis.forward);
+        for (auto focus : local.focus)
+            if (length(sub(focus.point, floor.point)) <= 24) {
+                ++paths;
+                clear += terrain.visible(focus.point, basis.forward);
+            }
+    }
+    if (count)
+        std::cout << "Layered viewpoints: " << count << ", mean target pitch (deg) " << pitch / count
+                  << ", feet visible " << visible << "/" << count << ", near paths visible " << clear << "/"
+                  << paths << '\n';
+}
+void compare_walks(const endfield_map::assets::Scene &scene, const Terrain &terrain, Viewport view) {
+    const auto &geometry = scene.geometry;
     using namespace endfield_map;
     struct Reading {
         float complexity, overview, inset;
@@ -107,8 +144,12 @@ void compare_walks(const endfield_map::assets::Geometry &geometry, const Terrain
                 continue;
             Pose pose;
             Planner planner;
-            for (size_t j = 0; j < at; ++j)
-                pose.approach(planner.update(terrain, path[j], double(j) / 15, view), 1.f / 15);
+            for (size_t j = 0; j < at; ++j) {
+                auto shot = planner.update(terrain, path[j], double(j) / 15, view, pose.seed());
+                if (planner.ground())
+                    fit_connections(shot, view, path[j], scene.connections);
+                pose.approach(shot, 1.f / 15);
+            }
             auto complexity = terrain.around(floor, 56, velocity).complexity;
             auto lens = detail_view(inset_rect({0, 0, view.width, view.height}), pose.zoom * view.density,
                                     path.back(), {{1, 0, 0}, {0, .8660254f, .5f}}, pose.detail);
@@ -158,11 +199,14 @@ void replay(const std::filesystem::path &root, const std::string &scene_id) {
     float min_drop = 1000, max_drop = 0, min_zoom = 4, max_zoom = .5f;
     float min_pitch = 90, max_pitch = 0, worst_alignment = 1;
     double solve_ms = 0;
+    double landing_turn = 0, total_turn = 0;
+    size_t landing_frames = 0, visible_landing = 0;
     for (auto &ledge : ledges) {
         Planner planner;
         Pose pose;
         Inspection inspection;
         int step = 0;
+        bool landed = false;
         Point heading = mul(Point{ledge.velocity.x, 0, ledge.velocity.z}, 1.f / 6);
         auto feed = [&](Point point, bool on_surface = true) {
             // Synthetic game camera pans independently of walking and reverses while standing at the landing.
@@ -171,10 +215,22 @@ void replay(const std::filesystem::path &root, const std::string &scene_id) {
             auto game_right =
                 HorizontalDirection::from(heading.z * std::cos(turn) - heading.x * std::sin(turn),
                                           -heading.z * std::sin(turn) - heading.x * std::cos(turn));
+            auto before = pose.seed();
             auto tic = Clock::now();
-            Shot shot = planner.update(terrain, point, double(step++) / 30, view);
+            Shot shot = planner.update(terrain, point, double(step++) / 30, view, before);
+            if (planner.ground())
+                fit_connections(shot, view, point, scene.connections);
             solve_ms += std::chrono::duration<double, std::milli>(Clock::now() - tic).count();
             pose.approach(shot, 1.f / 30);
+            // The landing phase comes from the independent trajectory, not the
+            // planner's contact flag. Measure the displayed pose, not its goal.
+            auto after = pose.seed();
+            float turn_deg =
+                std::hypot(std::remainder(after.yaw - before.yaw, 360 * rad), after.pitch - before.pitch) /
+                rad;
+            total_turn += turn_deg;
+            if (landed)
+                landing_turn += turn_deg;
             inspection.advance(point, 1.f / 30);
             auto basis = presentation::iso_basis(pose.orientation);
             CameraAxes axes{{game_right.x, 0, game_right.z},
@@ -197,7 +253,12 @@ void replay(const std::filesystem::path &root, const std::string &scene_id) {
                 float pitch = std::asin(std::clamp(basis.forward.y, -1.f, 1.f)) / rad;
                 min_pitch = std::min(min_pitch, pitch);
                 max_pitch = std::max(max_pitch, pitch);
-                visible_auto += terrain.visible(point, basis.forward);
+                bool visible = terrain.visible(point, basis.forward);
+                visible_auto += visible;
+                if (landed) {
+                    ++landing_frames;
+                    visible_landing += visible;
+                }
                 visible_default += terrain.visible(point, presentation::iso_basis({}).forward);
             }
         };
@@ -231,6 +292,7 @@ void replay(const std::filesystem::path &root, const std::string &scene_id) {
             lower_prediction |=
                 planner.airborne() && planner.forecast() && planner.forecast().point.y < ledge.start.y - 2;
         }
+        landed = true;
         for (int i = 0; i < 60; ++i)
             feed(ledge.landing.point);
         auto displayed = inspection.display(pose.at(ledge.landing.point));
@@ -256,5 +318,9 @@ void replay(const std::filesystem::path &root, const std::string &scene_id) {
               << "\nDisplayed pitch on surface (degrees): " << min_pitch << ".." << max_pitch
               << " | maximum game/inset side difference (degrees): "
               << std::acos(std::clamp(worst_alignment, -1.f, 1.f)) / rad << '\n';
-    compare_walks(scene.geometry, terrain, view);
+    std::cout << "First 2 s after contact: visible " << visible_landing << "/" << landing_frames
+              << ", mean angular travel per landing (deg) " << landing_turn / ledges.size()
+              << ", full replay angular travel (deg/min) " << total_turn * 1800 / frames << '\n';
+    compare_walks(scene, terrain, view);
+    compare_layers(scene.geometry, terrain, view);
 }

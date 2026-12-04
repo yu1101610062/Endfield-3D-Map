@@ -1,0 +1,626 @@
+#include "planner.hpp"
+#include "worker.hpp"
+#include <iostream>
+#include <cstring>
+#include <thread>
+using namespace endfield_map;
+using namespace endfield_map::navigation;
+namespace {
+void check(bool ok, const char *why) {
+    if (!ok)
+        throw std::runtime_error(why);
+}
+assets::NavigationFace square(float x, float y, float z, float size = 4) {
+    assets::NavigationFace f;
+    f.count = 4;
+    f.points = {Point{x, y, z}, Point{x + size, y, z}, Point{x + size, y, z + size}, Point{x, y, z + size}};
+    return f;
+}
+Scene scene() {
+    Scene s;
+    s.id = "test";
+    s.generation = 1;
+    s.revision = 1;
+    return s;
+}
+TrackingTarget target(float x, float y, float z, bool custom = false, int tier = -1) {
+    TrackingTarget t;
+    t.status = TrackingStatus::tracked;
+    t.x = x;
+    t.y = y;
+    t.z = z;
+    t.custom = custom;
+    t.tier = tier;
+    std::strcpy(t.key, "test-key");
+    std::strcpy(t.scene, "test");
+    return t;
+}
+assets::Json box(int id, int index, float height) {
+    assets::Json shape = {{"shapeType", 1},
+                          {"position", {{"x", 2}, {"y", height + .5f}, {"z", 2}}},
+                          {"rotation", {{"x", 0}, {"y", 0}, {"z", 0}}},
+                          {"size", {{"x", 6}, {"y", 2}, {"z", 6}}}};
+    return {{"mapRegionId", id}, {"tierIndex", index}, {"shapeList", assets::Json::array({shape})}};
+}
+void solid_box(Scene &s, Point low, Point high) {
+    std::array<Point, 8> p{Point{low.x, low.y, low.z},    Point{high.x, low.y, low.z},
+                           Point{high.x, high.y, low.z},  Point{low.x, high.y, low.z},
+                           Point{low.x, low.y, high.z},   Point{high.x, low.y, high.z},
+                           Point{high.x, high.y, high.z}, Point{low.x, high.y, high.z}};
+    std::vector<assets::Vertex> mesh;
+    for (auto face : {std::array{0, 1, 2, 3}, std::array{4, 7, 6, 5}, std::array{0, 4, 5, 1},
+                      std::array{3, 2, 6, 7}, std::array{0, 3, 7, 4}, std::array{1, 5, 6, 2}})
+        for (int i : {face[0], face[1], face[2], face[0], face[2], face[3]})
+            mesh.push_back({p[i], 0});
+    auto surfaces = std::make_shared<traversal::Surfaces>(
+        traversal::Surfaces{{}, 1000, 1000, {}, auto_camera::Terrain({})});
+    surfaces->obstacles = std::make_shared<traversal::Obstacles>(
+        traversal::Obstacles{{}, 1000, 1000, auto_camera::Terrain({}, mesh)});
+    s.surfaces = surfaces;
+}
+void tests() {
+    {
+        auto s = std::make_shared<Scene>(scene());
+        // Expensive disconnected search gives the foreground thread an active
+        // request to cancel, rather than only cancelling an already-ready path.
+        for (int x = 0; x < 30; x++)
+            for (int z = 0; z < 30; z++)
+                s->faces.push_back(square(float(x * 5), float((x + z) % 7) * 5, float(z * 5)));
+        SampleState sample;
+        sample.valid = 1;
+        sample.generation = 1;
+        sample.received_ms = 1;
+        sample.x = 1;
+        sample.z = 1;
+        sample.target = target(146, 10, 146);
+        Worker worker;
+        worker.submit(s, sample, -1);
+        bool active = false;
+        for (int i = 0; i < 200; i++) {
+            auto p = worker.progress_channel()->latest.load();
+            if (p && p->active) {
+                active = true;
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        check(active, "active planning progress must be observable before completion");
+        worker.cancel_current();
+        auto cancelled = worker.progress_channel()->latest.load();
+        check(cancelled && cancelled->cancelled && !cancelled->active,
+              "active planning cancellation published");
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        ++sample.received_ms;
+        check(!worker.submit(s, sample, -1), "in-flight cancelled result cannot leak to the UI");
+        check(worker.progress_channel()->latest.load()->cancelled,
+              "late progress cannot overwrite cancellation");
+    }
+    {
+        auto s = scene();
+        s.faces = {square(0, 0, 0), square(5, 0, 0)};
+        solid_box(s, {4.4f, 0, -10}, {4.6f, .6f, 10});
+        Planner railing(s);
+        auto clear = railing.route({2, 0, 2}, target(7, 0, 2));
+        check(clear.status == Status::ready && clear.needs_check &&
+                  std::any_of(clear.segments.begin(), clear.segments.end(),
+                              [](auto e) { return e.action == Action::jump; }),
+              "normal jump can clear a real low railing without changing jump height");
+        solid_box(s, {3.8f, 0, -10}, {5.2f, 4, 10});
+        Planner cabinet(s);
+        auto denied = cabinet.route({2, 0, 2}, target(7, 0, 2));
+        check(denied.status == Status::no_route && denied.segments.empty(),
+              "a solid high cabinet blocks a jump even when the navigation gap is reachable");
+
+        s.faces[0] = square(0, 8, 0);
+        solid_box(s, {4.4f, -1, -10}, {4.6f, 12, 10});
+        Planner walled_drop(s);
+        denied = walled_drop.route({2, 8, 2}, target(7, 0, 2));
+        check(denied.status == Status::no_route && denied.segments.empty(),
+              "a real wall blocks downward traversal as well as ordinary jumping");
+    }
+    {
+        auto s = scene();
+        s.faces = {square(0, 0, 0), square(5, 0, 0), square(0, 0, 4), square(5, 0, 4)};
+        s.faces[0].neighbours[2] = 2;
+        s.faces[2].neighbours[0] = 0;
+        s.faces[1].neighbours[2] = 3;
+        s.faces[3].neighbours[0] = 1;
+        solid_box(s, {4.4f, -1, -10}, {4.6f, 4, 3.5f});
+        Planner detour(s);
+        auto r = detour.route({2, 0, 2}, target(7, 0, 2));
+        check(r.status == Status::ready &&
+                  std::any_of(r.segments.begin(), r.segments.end(),
+                              [](auto e) { return e.action == Action::jump && (e.a.z > 4 || e.b.z > 4); }),
+              "blocking one launch does not remove a legal route around the wall end");
+    }
+    {
+        auto arena = [](bool filled) {
+            auto s = scene();
+            std::map<std::pair<int, int>, int> ids;
+            for (int z = 0; z <= 5; ++z)
+                for (int x = -3; x <= 0; ++x)
+                    if (filled || x == -3 || x == 0 || z == 5) {
+                        ids[{x, z}] = int(s.faces.size());
+                        s.faces.push_back(square(x * 4.f, 0, z * 4.f));
+                    }
+            constexpr std::array<std::pair<int, int>, 4> neighbours{{{0, -1}, {1, 0}, {0, 1}, {-1, 0}}};
+            for (auto [coord, id] : ids)
+                for (unsigned k = 0; k < neighbours.size(); ++k) {
+                    auto key =
+                        std::pair{coord.first + neighbours[k].first, coord.second + neighbours[k].second};
+                    if (auto it = ids.find(key); it != ids.end())
+                        s.faces[id].neighbours[k] = it->second;
+                }
+            s.faces.push_back(square(5, 0, 0));
+            auto surfaces = std::make_shared<traversal::Surfaces>(
+                traversal::Surfaces{{}, 100, 100, {}, auto_camera::Terrain({})});
+            // A deliberately slower acceleration profile makes the required
+            // continuous run-up cross a gap whose two ends share a U-shaped
+            // walking component. Production movement values stay unchanged.
+            surfaces->motion.run_accel = surfaces->motion.sprint_accel = 1;
+            s.surfaces = surfaces;
+            return s;
+        };
+        auto filled = arena(true);
+        Planner supported(filled);
+        check(supported.route({2, 0, 2}, target(7, 0, 2)).status == Status::ready,
+              "a continuously supported acceleration path permits the jump");
+        auto hollow = arena(false);
+        Planner unsupported(hollow);
+        auto denied = unsupported.route({2, 0, 2}, target(7, 0, 2));
+        check(denied.status == Status::no_route && denied.segments.empty(),
+              "same-component run-up endpoints cannot conceal an unsupported gap between them");
+    }
+    {
+        auto s = scene();
+        s.faces = {square(0, 0, 0), square(30.2f, 6, 11)};
+        assets::Connection bridge{"bridge", 77, 0, {{2, 0, 2}, {32, 6, 13}}};
+        bridge.deck.resize(3);
+        for (auto &f : bridge.deck)
+            f.count = 4;
+        // A bent rising deck, with two diagonal internal portals. The display
+        // endpoints alone cannot describe its walkable route through the gap.
+        bridge.deck[0].points = {Point{4.2f, 0, 1}, Point{14, 2, 1}, Point{12, 2, 3}, Point{4.2f, 0, 3}};
+        bridge.deck[1].points = {Point{14, 2, 1}, Point{14, 4, 12}, Point{12, 4, 14}, Point{12, 2, 3}};
+        bridge.deck[2].points = {Point{14, 4, 12}, Point{30, 6, 12}, Point{30, 6, 14}, Point{12, 4, 14}};
+        bridge.deck[0].neighbours[1] = 1;
+        bridge.deck[1].neighbours[3] = 0;
+        bridge.deck[1].neighbours[1] = 2;
+        bridge.deck[2].neighbours[3] = 1;
+        s.connections.push_back(bridge);
+        Planner p(s);
+        auto r = p.route({2, 0, 2}, target(32, 6, 13));
+        check(r.status == Status::ready && r.needs_check,
+              "authored bent rising bridge deck connects two separated shores conditionally");
+        check(std::any_of(r.segments.begin(), r.segments.end(),
+                          [](auto e) {
+                              return e.action == Action::bridge && e.b.x >= 12 && e.b.x <= 14 && e.b.z > 9;
+                          }),
+              "bridge route follows its bend instead of joining display endpoints directly");
+        for (auto e : r.segments)
+            if (e.action == Action::bridge)
+                check(e.needs_check && e.device == 77,
+                      "bridge shore links and deck walking retain their trigger condition and identity");
+        auto reverse = p.route({32, 6, 13}, target(2, 0, 2));
+        check(reverse.status == Status::ready && reverse.needs_check,
+              "conditional bridge deck is walkable in both directions");
+        auto on_bridge = p.route({13, 3, 7}, target(13, 3.2f, 8));
+        check(on_bridge.status == Status::arrived || on_bridge.status == Status::ready,
+              "tracking and player positions may be on the bridge deck itself");
+        check(!on_bridge.segments.empty() && std::all_of(on_bridge.segments.begin(), on_bridge.segments.end(),
+                                                         [](auto e) {
+                                                             return e.action == Action::bridge &&
+                                                                    e.needs_check && e.device == 77;
+                                                         }),
+              "same-face bridge walking never becomes an unconditional ordinary walk");
+
+        auto barriers = std::make_shared<traversal::Surfaces>(
+            traversal::Surfaces{{}, 100, 100, {}, auto_camera::Terrain({})});
+        barriers->walls.push_back({-100, 7, 100, 7, -10, 100, 1, 1});
+        s.surfaces = barriers;
+        Planner blocked(s);
+        auto denied = blocked.route({2, 0, 2}, target(32, 6, 13));
+        check(denied.status != Status::ready && denied.status != Status::arrived,
+              "known air wall through a bridge prevents a complete traversal");
+        s.surfaces.reset();
+        s.connections[0].deck.clear();
+        Planner no_deck(s);
+        check(no_deck.route({2, 0, 2}, target(32, 6, 13)).status == Status::no_route,
+              "bridge display endpoints without authored deck cannot fabricate a connection");
+        s.connections[0].kind = "unsupported-device";
+        Planner unknown(s);
+        check(unknown.route({2, 0, 2}, target(32, 6, 13)).status == Status::no_route,
+              "unknown device kinds cannot silently become assisted jumps");
+    }
+    {
+        auto s = scene();
+        s.faces = {square(0, 0, 0), square(20.2f, 1.5f, 0), square(1000, 0, 0), square(1005, 0, 0)};
+        assets::Connection bridge{"bridge", 88, 0, {{4.2f, 0, 2}, {20, 0, 2}}};
+        auto deck = square(4.2f, 0, 1);
+        deck.points = {Point{4.2f, 0, 1}, Point{20, 0, 1}, Point{20, 0, 3}, Point{4.2f, 0, 3}};
+        bridge.deck.push_back(deck);
+        s.connections.push_back(bridge);
+        Planner p(s);
+        auto r = p.route({2, 0, 2}, target(22, 1.5f, 2));
+        check(r.status == Status::ready && r.needs_check,
+              "bridge endpoint below its shore can use a physically reachable upward jump");
+        check(std::any_of(r.segments.begin(), r.segments.end(),
+                          [](auto e) {
+                              return e.action == Action::jump && e.b.y - e.a.y > 1.4f && e.device == 88 &&
+                                     e.needs_check;
+                          }),
+              "raised bridge shore is reached by conditional jump, not a stretched walking snap");
+        auto graph = p.debug_graph();
+        check(std::none_of(graph["edges"].begin(), graph["edges"].end(),
+                           [](const auto &e) { return e.at(0) == 2 && e.at(1) == 3; }),
+              "a locally reachable bridge route does not eagerly build unrelated air transitions");
+        auto reverse = p.route({22, 1.5f, 2}, target(2, 0, 2));
+        check(reverse.status == Status::ready && std::any_of(reverse.segments.begin(), reverse.segments.end(),
+                                                             [](auto e) {
+                                                                 return e.action == Action::drop &&
+                                                                        e.a.y - e.b.y > 1.4f &&
+                                                                        e.device == 88 && e.needs_check;
+                                                             }),
+              "reverse bridge access remains a directed conditional descent");
+        auto remote = p.route({1002, 0, 2}, target(1007, 0, 2));
+        check(remote.status == Status::ready && std::any_of(remote.segments.begin(), remote.segments.end(),
+                                                            [](auto e) { return e.action == Action::jump; }),
+              "later targets can still request complete air expansion after a bridge-only query");
+        s.faces[1] = square(20.2f, .75f, 0);
+        Planner step_too_high(s);
+        auto step = step_too_high.route({2, 0, 2}, target(22, .75f, 2));
+        check(step.status == Status::ready && std::any_of(step.segments.begin(), step.segments.end(),
+                                                          [](auto e) {
+                                                              return e.action == Action::jump &&
+                                                                     e.b.y - e.a.y > .7f && e.device == 88;
+                                                          }),
+              "bridge snap search height does not turn a high shore into a walking step");
+        s.faces[1] = square(20.2f, 3, 0);
+        Planner too_high(s);
+        auto denied = too_high.route({2, 0, 2}, target(22, 3, 2));
+        check(denied.status == Status::no_route && denied.segments.empty(),
+              "bridge cannot climb a shore higher than normal jumping permits");
+    }
+    {
+        auto s = scene();
+        // Put the remote pair first in asset order: the first query should still
+        // check its own endpoints first, and retain the remote launches for later.
+        s.faces = {square(10000, 0, 0), square(10005, 0, 0), square(0, 0, 0), square(5, 0, 0)};
+        for (int i = 0; i < 12; ++i)
+            s.faces.push_back(square(100.f + i * 100.f, 0, 0));
+        Planner p(s);
+        auto first = p.route({2, 0, 2}, target(7, 0, 2));
+        check(first.status == Status::ready &&
+                  std::any_of(first.segments.begin(), first.segments.end(),
+                              [](auto e) { return e.action == Action::jump && e.b.x > e.a.x; }),
+              "endpoint-ordered air batches find the first directed jump");
+        auto partial = p.debug_graph();
+        check(std::none_of(partial["edges"].begin(), partial["edges"].end(),
+                           [](const auto &e) { return e.at(0) == 0 && e.at(1) == 1; }),
+              "a complete local route leaves distant ordinary air launches unvisited");
+        auto second = p.route({10002, 0, 2}, target(10007, 0, 2));
+        check(second.status == Status::ready && std::any_of(second.segments.begin(), second.segments.end(),
+                                                            [](auto e) {
+                                                                return e.action == Action::jump &&
+                                                                       e.a.x > 10000 && e.b.x > e.a.x;
+                                                            }),
+              "a later target resumes the retained air cursor and reaches its unvisited jump");
+    }
+    {
+        auto s = scene();
+        s.faces = {square(0, 0, 0), square(20, 0, 0)};
+        s.connections.push_back({"platform", 99, 0, {{7, 0, 2}, {17, 0, 2}}});
+        Planner p(s);
+        auto r = p.route({2, 0, 2}, target(22, 0, 2));
+        check(r.status == Status::ready && r.needs_check,
+              "platform centres use reachable boarding approaches");
+        s.connections[0].points = {{10, 0, 2}, {14, 0, 2}};
+        Planner distant(s);
+        check(distant.route({2, 0, 2}, target(22, 0, 2)).status == Status::no_route,
+              "platform boarding cannot bridge an arbitrary empty gap");
+    }
+    {
+        auto s = scene();
+        s.faces = {square(0, 320, 0, 8), square(10, 0, 0, 8)};
+        Planner p(s);
+        auto r = p.route({4, 320, 4}, target(14, 0, 4));
+        check(r.status == Status::ready && r.needs_check, "hundreds of metres downward candidate");
+        check(std::any_of(r.segments.begin(), r.segments.end(),
+                          [](auto e) { return e.action == Action::drop && e.a.y - e.b.y > 300; }),
+              "full-height search retains directed drop");
+        check(p.route({14, 0, 4}, target(4, 320, 4)).status == Status::no_route,
+              "large drop is never a reverse upward jump");
+        auto barriers = std::make_shared<traversal::Surfaces>(
+            traversal::Surfaces{{}, 500, 500, {}, auto_camera::Terrain({})});
+        barriers->walls.push_back({9, -100, 9, 100, -10, 400, 1, 1});
+        s.surfaces = barriers;
+        Planner walled(s);
+        check(walled.route({4, 320, 4}, target(14, 0, 4)).status == Status::no_route,
+              "long drops still reject known active air walls");
+        s.surfaces.reset();
+        s.faces.push_back(square(-100, 160, -100, 220));
+        Planner obstructed(s);
+        check(obstructed.route({4, 320, 4}, target(14, 0, 4)).status == Status::no_route,
+              "swept fall cannot skip a middle floor");
+    }
+    {
+        auto s = scene();
+        s.faces.push_back(square(0, 320, 0, 8));
+        // The only route begins by descending below the target, follows a long
+        // connected corridor, then ascends at its far end. Neither a local
+        // player/target radius nor searching only above the goal can find it.
+        constexpr int tiles = 64;
+        for (int i = 0; i < tiles; ++i) {
+            auto f = square(10.f + i * 8, 0, 0, 8);
+            if (i + 1 < tiles)
+                f.neighbours[1] = i + 2;
+            if (i > 0)
+                f.neighbours[3] = i;
+            s.faces.push_back(f);
+        }
+        s.faces.push_back(square(514, 100, 0, 8));
+        assets::Connection lift{"lift", 42, 0, {{518, 0, 4}, {518, 100, 4}}};
+        lift.buttons = {{43, {518, 0, 4}, 0, false}, {44, {518, 100, 4}, 1, false}};
+        s.connections.push_back(lift);
+        Planner p(s);
+        auto r = p.route({4, 320, 4}, target(518, 100, 4));
+        check(r.status == Status::ready && r.needs_check,
+              "route can descend far below the goal before a distant horizontal detour and ascent");
+        auto first_action = std::find_if(r.segments.begin(), r.segments.end(),
+                                         [](auto e) { return e.action != Action::walk; });
+        auto ascent = std::find_if(r.segments.begin(), r.segments.end(),
+                                   [](auto e) { return e.action == Action::lift; });
+        check(first_action != r.segments.end() && first_action->action == Action::drop &&
+                  first_action->a.y - first_action->b.y > 300 && ascent != r.segments.end() &&
+                  ascent > first_action && ascent->b.y - ascent->a.y > 99,
+              "long descent precedes the lift ascent instead of fabricating an upward jump");
+        float walking = 0;
+        for (auto e : r.segments)
+            if (e.action == Action::walk)
+                walking += std::hypot(e.b.x - e.a.x, e.b.z - e.a.z);
+        check(walking > 450, "route retains the distant connected corridor between descent and ascent");
+
+        auto barriers = std::make_shared<traversal::Surfaces>(
+            traversal::Surfaces{{}, 1000, 500, {}, auto_camera::Terrain({})});
+        // This separates the initial platform from all landings, but does not
+        // cross either the far lift or the corridor that follows the landing.
+        barriers->walls.push_back({9, -100, 9, 100, -10, 400, 1, 1});
+        s.surfaces = barriers;
+        Planner blocked(s);
+        auto denied = blocked.route({4, 320, 4}, target(518, 100, 4));
+        check(denied.status == Status::no_route && denied.segments.empty(),
+              "a distant detour cannot bypass the air wall blocking its required initial descent");
+    }
+    {
+        auto s = scene();
+        s.faces = {square(0, 320, 0, 8), square(38, 0, 0, 8)};
+        Planner p(s);
+        auto r = p.route({4, 320, 4}, target(42, 0, 4));
+        check(r.status == Status::ready && r.needs_check,
+              "long fall includes horizontal reach beyond the initial eight metre scan");
+        check(std::any_of(r.segments.begin(), r.segments.end(),
+                          [](auto e) {
+                              return e.action == Action::drop && e.a.y - e.b.y > 300 && e.sprint &&
+                                     std::hypot(e.b.x - e.a.x, e.b.z - e.a.z) > 30;
+                          }),
+              "long horizontal fall records its downward direction and required sprint");
+
+        s.faces[1] = square(80, 0, 0, 8);
+        Planner too_far(s);
+        auto denied = too_far.route({4, 320, 4}, target(84, 0, 4));
+        check(denied.status == Status::no_route && denied.segments.empty(),
+              "expanding search does not permit a fall beyond the horizontal movement envelope");
+    }
+    {
+        auto s = scene();
+        s.faces = {square(40, 0, 0, 8), square(0, 320, 0, 8), square(10, 0, 0, 8)};
+        Planner missing_approach(s);
+        auto partial = missing_approach.route({44, 0, 4}, target(14, 0, 4));
+        check(partial.status == Status::approach_only && partial.approach_face >= 0 &&
+                  !partial.segments.empty() && partial.segments.front().a.y > 300,
+              "unreachable upper approach shows only its final leg, never a false complete route");
+        assets::Connection lift{"lift", 42, 0, {{44, 0, 4}, {4, 320, 4}}};
+        lift.buttons = {{43, {44, 0, 4}, 0, false}, {44, {4, 320, 4}, 1, false}};
+        s.connections.push_back(lift);
+        Planner p(s);
+        auto r = p.route({44, 0, 4}, target(14, 0, 4));
+        check(r.status == Status::ready, "reverse search finds an upper approach reachable by lift");
+        check(std::any_of(r.segments.begin(), r.segments.end(),
+                          [](auto e) { return e.action == Action::lift; }) &&
+                  std::any_of(r.segments.begin(), r.segments.end(),
+                              [](auto e) { return e.action == Action::drop; }),
+              "route ascends before descending toward target");
+    }
+    {
+        auto s = scene();
+        s.faces = {square(0, 320, 0, 8), square(10, 0, 0, 8)};
+        // More than one work batch of goal-connected faces are close to the
+        // player in 3D but above normal jump height. The useful landing is much
+        // lower and must still be examined after the first 64-face batch yields.
+        constexpr int width = 8, rows = 9, first = 2;
+        for (int z = 0; z < rows; ++z)
+            for (int x = 0; x < width; ++x) {
+                auto f = square(x * 4.f, 325, z * 4.f);
+                int index = first + z * width + x;
+                if (z > 0)
+                    f.neighbours[0] = index - width;
+                if (x + 1 < width)
+                    f.neighbours[1] = index + 1;
+                if (z + 1 < rows)
+                    f.neighbours[2] = index + width;
+                if (x > 0)
+                    f.neighbours[3] = index - 1;
+                s.faces.push_back(f);
+            }
+        assets::Connection lift{"lift", 42, 0, {{2, 325, 2}, {14, 0, 4}}};
+        lift.buttons = {{43, {2, 325, 2}, 0, false}, {44, {14, 0, 4}, 1, false}};
+        s.connections.push_back(lift);
+        Planner p(s);
+        auto r = p.route({4, 320, 4}, target(14, 0, 4));
+        check(r.status == Status::ready &&
+                  std::any_of(r.segments.begin(), r.segments.end(),
+                              [](auto e) { return e.action == Action::drop && e.a.y - e.b.y > 300; }),
+              "upper work batches retain the distant lower landing beyond the initial 64 faces");
+        check(p.debug_stats().at("air_pairs").get<std::uint64_t>() > 0,
+              "ordinary air expansion receives a turn before the remaining upper work resumes");
+    }
+    {
+        auto s = scene();
+        s.faces = {square(0, 0, 0), square(4, 0, 0)};
+        s.faces[0].neighbours[1] = 1;
+        s.faces[1].neighbours[3] = 0;
+        Planner p(s);
+        auto r = p.route({1, 0, 1}, target(7, 0, 2));
+        check(r.status == Status::ready && r.distance > 5, "shared portal walking");
+        auto t = target(7, 0, 2);
+        t.status = TrackingStatus::none;
+        check(p.route({1, 0, 1}, t).segments.empty(), "cancel clears route");
+        t.status = TrackingStatus::unavailable;
+        check(p.route({1, 0, 1}, t).status == Status::unavailable, "unknown is not cancelled");
+        t = target(7, 0, 2);
+        std::strcpy(t.scene, "elsewhere");
+        check(p.route({1, 0, 1}, t).status == Status::other_scene, "cross-scene target");
+        check(p.route({1, 5, 1}, target(7, 0, 2)).status == Status::airborne,
+              "airborne does not snap to lower level");
+    }
+    {
+        auto s = scene();
+        s.faces = {square(0, 10, 0), square(0, 30, 0)};
+        s.floors = {box(100, 1, 10), box(200, 2, 30)};
+        Planner p(s);
+        auto t = target(2, 0, 2, true, 200);
+        auto r = p.route({1, 30, 1}, t);
+        check(r.selected == 1 && r.destination.y == 30, "zero-height custom uses its target floor");
+        check(select_layer(r, -1) == 0, "Alt minus selects the preceding surface");
+        check(p.route({1, 10, 1}, t, 0).destination.y == 10, "manual lower physical surface");
+        t.tier = 999;
+        r = p.route({1, 30, 1}, t);
+        check(r.status == Status::choose_floor && r.segments.empty(), "wrong tier requires manual selection");
+        check(p.route({1, 10, 1}, t, 0).destination.y == 10, "manual confirm first candidate");
+        r.target.tier_index = 2;
+        check(select_layer(r, 1) == 1 && select_layer(r, -1) == 0,
+              "missing floor switches around recorded tier");
+        r = p.route({1, 30, 1}, t, 1);
+        check(select_layer(r, -1) == 0 && select_layer(r, 1) == 1,
+              "manual up-down does not return to ambiguous auto");
+        check(p.route({1, 30, 1}, target(2, 30, 2, true)).destination.y == 30,
+              "nonzero custom height preserved");
+    }
+    {
+        auto s = scene();
+        s.faces = {square(0, 0, 0), square(30, 15, 0)};
+        s.connections.push_back({"jump", 42, 0, {{2, 0, 2}, {32, 15, 2}}});
+        Planner p(s);
+        auto r = p.route({1, 0, 1}, target(33, 15, 2));
+        check(r.status == Status::ready && r.needs_check, "authored jump included as conditional");
+        check(p.route({33, 15, 2}, target(1, 0, 1)).status == Status::no_route,
+              "authored jump remains one-way");
+    }
+    {
+        auto s = scene();
+        s.faces = {square(0, 0, 0), square(30, 15, 0)};
+        s.connections.push_back({"control", 42, 0, {{2, 0, 2}, {32, 15, 2}}});
+        Planner p(s);
+        check(p.route({1, 0, 1}, target(33, 15, 2)).status == Status::no_route,
+              "switch wires are not walking routes");
+    }
+    {
+        auto s = scene();
+        s.faces = {square(0, 0, 0), square(4, .2f, 0)};
+        s.faces[0].neighbours[1] = -2;
+        s.faces[1].neighbours[3] = -6;
+        Planner p(s);
+        auto r = p.route({1, 0, 2}, target(7, .2f, 2));
+        check(r.status == Status::ready && !r.needs_check, "matching external tile portals");
+        s.faces[1].neighbours[3] = -2;
+        Planner blocked(s);
+        // Same-facing tile boundaries must not become an ordinary walking edge.
+        r = blocked.route({1, 0, 2}, target(7, .2f, 2));
+        check(r.status != Status::ready || r.needs_check, "reject same-facing portals");
+    }
+    {
+        auto s = scene();
+        s.faces = {square(0, 8, 0), square(5, 0, 0)};
+        Planner p(s);
+        auto r = p.route({2, 8, 2}, target(7, 0, 2));
+        if (r.status != Status::ready || !r.needs_check)
+            std::cerr << "drop edges=" << p.edge_count() << " status=" << int(r.status)
+                      << " check=" << r.needs_check << '\n';
+        check(r.status == Status::ready && r.needs_check, "downward traversal candidate");
+        check(p.route({7, 0, 2}, target(2, 8, 2)).status == Status::no_route, "no reverse high jump");
+        check(std::any_of(r.segments.begin(), r.segments.end(),
+                          [](auto e) { return e.action == Action::drop && e.b.y < e.a.y; }),
+              "drop direction recorded");
+        check(p.route({7, 0, 2}, target(7, 0, 2)).status == Status::arrived,
+              "landing on another level replans from the new position");
+    }
+    {
+        auto s = scene();
+        s.faces = {square(0, 0, 0), square(5, 0, 0)};
+        auto surfaces = std::make_shared<traversal::Surfaces>(
+            traversal::Surfaces{{}, 100, 100, {}, auto_camera::Terrain({})});
+        surfaces->walls.push_back({4.5f, -10, 4.5f, 10, -5, 20, 1, 1});
+        s.surfaces = surfaces;
+        Planner p(s);
+        check(p.route({2, 0, 2}, target(7, 0, 2)).status == Status::no_route,
+              "known active air wall blocks jumping");
+    }
+    {
+        auto s = std::make_shared<Scene>(scene());
+        s->faces = {square(0, 0, 0)};
+        Worker w;
+        SampleState sample;
+        sample.valid = 1;
+        sample.generation = 1;
+        sample.target = target(3, 0, 2);
+        sample.received_ms = 1;
+        sample.x = 1;
+        sample.z = 1;
+        std::shared_ptr<const Route> r;
+        for (int i = 0; i < 100 && !r; ++i) {
+            r = w.submit(s, sample, 0);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        check(r && r->status == Status::ready, "background live input integration");
+        w.cancel_current();
+        auto progress = w.progress_channel()->latest.load();
+        check(progress && progress->cancelled && !progress->active, "manual cancel publishes terminal state");
+        for (int i = 0; i < 5; i++) {
+            ++sample.received_ms;
+            sample.x += .01f;
+            check(!w.submit(s, sample, 0), "movement must not restart a manually cancelled plan");
+        }
+        check(w.progress_channel()->latest.load()->cancelled, "cancel remains sticky on position updates");
+        sample.target.x = 2;
+        ++sample.received_ms;
+        r.reset();
+        for (int i = 0; i < 100 && !r; i++) {
+            r = w.submit(s, sample, 0);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        check(r && r->status == Status::ready, "new tracking target resumes planning after cancel");
+        sample.target.status = TrackingStatus::none;
+        ++sample.received_ms;
+        check(!w.submit(s, sample, 0), "cancel rejects old worker result synchronously");
+        w.reset();
+    }
+    {
+        SampleState s;
+        s.valid = 1;
+        s.target = target(1, 0, 1);
+        check(valid_sample(s), "fixed snapshot accepted");
+        s.target.x = INFINITY;
+        check(!valid_sample(s), "invalid target rejected");
+    }
+}
+} // namespace
+int main() {
+    try {
+        tests();
+        std::cout << "Navigation tests passed\n";
+        return 0;
+    } catch (const std::exception &e) {
+        std::cerr << e.what() << '\n';
+        return 1;
+    }
+}

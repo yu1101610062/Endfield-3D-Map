@@ -11,14 +11,48 @@
 #include <fstream>
 #include <numbers>
 #include <optional>
+#include <sstream>
 
 using namespace endfield_map;
 using Microsoft::WRL::ComPtr;
 namespace {
 bool motion = false;
+bool stacked = false;
+std::uint64_t device_id = 0;
+float vertical_speed = 0;
 std::optional<float> fixed_facing;
 float fixed_yaw = 0;
 assets::Point motion_origin{};
+assets::Json navigation_request;
+bool navigation_progress_only = false;
+bool navigation_follow = false;
+unsigned follow_frames = 0;
+std::uint64_t follow_queries = 0;
+std::optional<SampleState> follow_base;
+assets::Point follow_anchor{};
+float follow_original_distance = 0;
+struct RecordedPoint {
+    unsigned frame;
+    assets::Point position;
+};
+std::vector<RecordedPoint> recording;
+void read_recording(const std::filesystem::path &file) {
+    std::ifstream input(file);
+    std::string line;
+    assets::require(std::getline(input, line) && line == "frame,x,y,z", "Expected 60 Hz frame,x,y,z CSV");
+    while (std::getline(input, line)) {
+        std::replace(line.begin(), line.end(), ',', ' ');
+        std::istringstream row(line);
+        RecordedPoint r{};
+        auto &p = r.position;
+        assets::require((row >> r.frame >> p.x >> p.y >> p.z) && (row >> std::ws).eof() &&
+                            std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z) &&
+                            (recording.empty() || r.frame > recording.back().frame),
+                        "Invalid or unordered recording");
+        recording.push_back(r);
+    }
+    assets::require(!recording.empty(), "Empty recording");
+}
 void hr(HRESULT r) {
     if (FAILED(r))
         throw std::runtime_error("Test DX11 failure " + std::to_string(unsigned(r)));
@@ -45,6 +79,52 @@ HWND window(unsigned w, unsigned h) {
 }
 void sample(unsigned frame) {
     auto s = presentation::state().read_sample();
+    if (!recording.empty()) {
+        const auto &r = recording[std::min<size_t>(frame, recording.size() - 1)];
+        s.game_time = r.frame / 60.;
+        s.x = r.position.x;
+        s.y = r.position.y;
+        s.z = r.position.z;
+        Sleep(12);
+    }
+    if (stacked || device_id || !navigation_request.is_null())
+        Sleep(8);
+    if (navigation_follow) {
+        auto &state=presentation::state();
+        if (!follow_base) {
+            auto route=state.diagnostic_route.load();
+            if(route && route->status==navigation::Status::ready && !route->updating) {
+                assets::require(route->segments.size()>4,"Follow fixture needs a nontrivial route");
+                follow_base=s; follow_original_distance=route->distance;
+                auto index=route->segments.size()/4;
+                while(index+1<route->segments.size() && route->segments[index].action!=navigation::Action::walk) ++index;
+                const auto &segment=route->segments[index];
+                follow_anchor=presentation::mul(presentation::add(segment.a,segment.b),.5f);
+                follow_anchor.y+=.1f;
+                auto channel=state.navigation_progress.load();
+                auto progress=channel?channel->latest.load():nullptr;
+                assets::require(bool(progress),"Follow fixture needs query diagnostics");
+                follow_queries=progress->queries;
+            }
+        }
+        if(follow_base) {
+            s=*follow_base; ++follow_frames;
+            if(follow_frames<=30) {s.valid=0; s.target={};}
+            else if(follow_frames<=60) s.main_hud=0;
+            else {s.main_hud=1; s.x=follow_anchor.x; s.y=follow_anchor.y; s.z=follow_anchor.z;}
+        }
+    }
+    if (vertical_speed) {
+        // Pace this diagnostic so the background planner sees elapsed time
+        // and the render thread can settle before the midpoint capture.
+        static ULONGLONG start = 0;
+        if (!frame) {
+            start = GetTickCount64();
+            motion_origin.y = s.y;
+        }
+        Sleep(12);
+        s.y = motion_origin.y + vertical_speed * float(GetTickCount64() - start) / 1000.f;
+    }
     if (motion) {
         if (!frame)
             motion_origin = {s.x, s.y, s.z};
@@ -73,7 +153,15 @@ void model(const std::filesystem::path &root, unsigned repetitions, const std::s
     auto data = std::make_shared<presentation::SceneData>();
     data->generation = data->revision = 1;
     data->metadata = assets::scene_metadata(scene);
+    data->surfaces = traversal::load_window(win32::self_path().parent_path() / L"traversal.bin", data->metadata);
+    data->connections = scene.connections;
     data->mesh = assets::make_mesh(scene.geometry);
+    if(!navigation_request.is_null()) {
+        auto nav=std::make_shared<navigation::Scene>();nav->id=scene.id;nav->generation=nav->revision=1;
+        nav->faces=assets::navigation_faces(scene.geometry);nav->triangles=scene.geometry.triangles;
+        nav->owners=scene.geometry.triangle_faces;nav->connections=scene.connections;nav->floors=scene.floor_regions;
+        nav->surfaces=data->surfaces;data->navigation=std::move(nav);
+    }
     assets::require(repetitions >= 1 && repetitions <= 10, "Invalid GPU stress repetition count");
     for (auto *vertices : {&data->mesh.triangles, &data->mesh.lines, &data->mesh.sides}) {
         auto original = *vertices;
@@ -108,10 +196,31 @@ void model(const std::filesystem::path &root, unsigned repetitions, const std::s
         s.y = (data->mesh.low.y + data->mesh.high.y) * .5f;
         s.z = (data->mesh.low.z + data->mesh.high.z) * .5f;
     }
-    if (fixed_facing) {
+    if (state.diagnostic_overview) {
+        assets::require(!data->connections.empty(), "No paths for the overview test");
+        auto low = data->connections.front().points.front(), high = low;
+        for (auto &link : data->connections) {
+            for (auto p : link.points) {
+                low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+                high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+            }
+        }
+        s.x = (low.x + high.x) * .5f;
+        s.y = (low.y + high.y) * .5f;
+        s.z = (low.z + high.z) * .5f;
+    } else if (device_id) {
+        auto found = std::find_if(data->connections.begin(), data->connections.end(),
+                                  [](const auto &link) { return link.source == device_id; });
+        assets::require(found != data->connections.end(), "Device not found in this scene");
+        auto p = found->buttons.empty() ? found->points.front() : found->buttons.front().position;
+        s.x = p.x + 2;
+        s.y = p.y;
+        s.z = p.z + 2;
+    } else if (fixed_facing) {
         // A bounding-box centre can be in midair. Put the stationary turn on a real walkable face.
         assets::Point centre{s.x, s.y, s.z};
         float nearest = std::numeric_limits<float>::max();
+        int best_layers = 0;
         const auto &points = scene.geometry.triangles;
         auto_camera::Terrain terrain(data->mesh.triangles);
         size_t stride = 3 * std::max<size_t>(1, points.size() / 6000);
@@ -120,6 +229,18 @@ void model(const std::filesystem::path &root, unsigned repetitions, const std::s
                 presentation::add(presentation::add(points[i - 2], points[i - 1]), points[i]), 1.f / 3);
             auto delta = presentation::sub(p, centre);
             float distance = presentation::dot(delta, delta);
+            if (stacked) {
+                int layers = 0;
+                for (auto hit : terrain.floor_column(p).crossings)
+                    if (std::abs(hit.y - p.y) <= 24 && std::abs(hit.y - p.y) >= 1.6f)
+                        ++layers;
+                if (layers < best_layers)
+                    continue;
+                if (layers > best_layers) {
+                    best_layers = layers;
+                    nearest = std::numeric_limits<float>::max();
+                }
+            }
             if (distance >= nearest)
                 continue;
             // Prefer a representative interior junction to the edge of a large hole.
@@ -135,8 +256,20 @@ void model(const std::filesystem::path &root, unsigned repetitions, const std::s
                 s.z = p.z;
             }
         }
+        if (stacked) {
+            assets::require(best_layers >= 2, "No multi-storey crossing in the sampled mesh");
+            std::cerr << "Storeys within 24 m of sample: " << best_layers + 1 << "\n";
+        }
     }
     std::strcpy(s.scene, scene_id.c_str());
+    if(!navigation_request.is_null()) {
+        auto p=navigation_request.at("player").get<std::array<float,3>>();s.x=p[0];s.y=p[1];s.z=p[2];
+        const auto &t=navigation_request.at("target");p=t.at("position").get<std::array<float,3>>();
+        s.target.status=TrackingStatus::tracked;s.target.x=p[0];s.target.y=p[1];s.target.z=p[2];
+        s.target.custom=t.value("custom",false);s.target.tier=t.value("tier",-1);s.target.tier_index=t.value("tier_index",-1);
+        std::strcpy(s.target.scene,scene_id.c_str());std::strcpy(s.target.key,"gpu-navigation-fixture");
+        fixed_facing=45.f;
+    }
     std::cerr << "Publishing sample\n";
     state.publish(s);
     state.enabled = true;
@@ -413,7 +546,9 @@ int wmain(int argc, wchar_t **argv) {
     try {
         if (argc < 5) {
             std::cerr << "map_gpu_host dx11|vulkan <game root> <output.rgba> <frames> [scale] [geometry "
-                         "repetitions] [scene id] [--motion | --lifecycle | --facing <degrees>]\n";
+                         "repetitions] [scene id] [--motion | --stacked | --overview | --device <id> | "
+                         "--vertical <m/s> | --lifecycle | --traversal <csv> | --facing "
+                         "<degrees>]\n";
             return 2;
         }
         auto &s = presentation::state();
@@ -422,6 +557,35 @@ int wmain(int argc, wchar_t **argv) {
         s.diagnostic_background = true;
         const bool lifecycle = argc >= 9 && std::wstring_view(argv[8]) == L"--lifecycle";
         motion = argc >= 9 && std::wstring_view(argv[8]) == L"--motion";
+        stacked = argc >= 9 && std::wstring_view(argv[8]) == L"--stacked";
+        if (argc >= 9 && std::wstring_view(argv[8]) == L"--traversal") {
+            assets::require(argc == 10, "--traversal expects a CSV file");
+            read_recording(argv[9]);
+            s.diagnostic_replay = true;
+            fixed_facing = 45.f;
+        }
+        s.diagnostic_overview = argc >= 9 && std::wstring_view(argv[8]) == L"--overview";
+        if(argc>=9&&(std::wstring_view(argv[8])==L"--navigation" || std::wstring_view(argv[8])==L"--navigation-progress" || std::wstring_view(argv[8])==L"--navigation-follow")) {
+            assets::require(argc==10,"--navigation expects a request JSON");
+            navigation_request=assets::Json::parse(assets::read_file(argv[9]));
+            navigation_progress_only=std::wstring_view(argv[8])==L"--navigation-progress";
+            navigation_follow=std::wstring_view(argv[8])==L"--navigation-follow";
+        }
+        if (s.diagnostic_overview)
+            fixed_facing = 45.f;
+        if (argc >= 9 && std::wstring_view(argv[8]) == L"--device") {
+            assets::require(argc == 10, "--device expects a source entity id");
+            device_id = std::stoull(argv[9]);
+            fixed_facing = 45.f;
+        }
+        if (stacked)
+            fixed_facing = 45.f;
+        if (argc >= 9 && std::wstring_view(argv[8]) == L"--vertical") {
+            assets::require(argc == 10, "--vertical expects a signed speed in m/s");
+            vertical_speed = std::stof(argv[9]);
+            assets::require(std::isfinite(vertical_speed) && vertical_speed != 0, "Invalid vertical speed");
+            fixed_facing = 0.f;
+        }
         if (argc >= 9 && std::wstring_view(argv[8]) == L"--facing") {
             assets::require(argc == 10 || (argc == 12 && std::wstring_view(argv[10]) == L"--camera-yaw"),
                             "--facing expects degrees and optional --camera-yaw degrees");
@@ -460,7 +624,10 @@ int wmain(int argc, wchar_t **argv) {
             {"scene", s.scene.load()->metadata.at("scene_id")},
             {"lifecycle", lifecycle},
             {"motion", motion},
+            {"vertical_speed", vertical_speed},
             {"navigation_faces", s.scene.load()->metadata.at("faces")},
+            {"connections", s.scene.load()->connections.size()},
+            {"drawn_connections", {s.drawn_connections[0].load(), s.drawn_connections[1].load()}},
             {"width", image->width},
             {"height", image->height},
             {"frames", s.drawn_frames.load()},
@@ -480,6 +647,51 @@ int wmain(int argc, wchar_t **argv) {
             {"elapsed_ms",
              std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()},
             {"error", error}};
+        if (s.diagnostic_replay) {
+            auto path = s.diagnostic_crossing.load();
+            assets::require(bool(path), "Replay did not reach the map UI");
+            auto &report = info["traversal"];
+            report["collision_window"] = bool(s.scene.load()->surfaces);
+            report["nearby_container"] = s.diagnostic_nearby.load();
+            report["suggest_previous_crossing"] = s.diagnostic_suggestion.load();
+            if (auto assist = s.diagnostic_assist.load()) {
+                auto a = assist->cap, b = assist->landing;
+                report["candidate_cap"] = {a.x, a.y, a.z};
+                report["candidate_landing"] = {b.x, b.y, b.z};
+                report["air_wall_segments"] = s.scene.load()->surfaces->walls.size();
+                report["check_walls"] = assist->needs_check;
+                for (auto jump : {assist->first, assist->second})
+                    report["jumps"].push_back({{"gait", jump.gait == traversal::Gait::sprint ? "sprint" : "run"},
+                                                {"distance", jump.distance}, {"estimated_reach", jump.reach},
+                                                {"air_seconds", jump.seconds}});
+            }
+            report["contacts"] = assets::Json::array();
+            for (unsigned i = 0; i < path->count; ++i) {
+                auto [p, support, ms] = path->contacts[i];
+                constexpr const char *names[] = {"unknown", "unmatched", "surface", "container", "mushroom"};
+                report["contacts"].push_back({{"xyz", {p.x, p.y, p.z}}, {"detected_ms", ms},
+                                              {"support", names[static_cast<unsigned>(support)]}});
+            }
+        }
+        if(!navigation_request.is_null()) {
+            if(auto channel=s.navigation_progress.load()) if(auto p=channel->latest.load()) info["planning"]=navigation::progress_json(*p);
+            auto r=s.diagnostic_route.load();
+            assets::require(bool(r) || (navigation_progress_only && info.contains("planning")),"No navigation result/progress reached the UI");
+            if(r) info["route"]={{"status",int(r->status)},{"selected",r->selected},{"candidates",r->candidates.size()},
+                {"segments",r->segments.size()},{"drawn_segments",s.drawn_route_segments.load()},
+                {"distance",r->distance},{"needs_check",r->needs_check},{"error",r->error}};
+            if(navigation_follow) {
+                assets::require(follow_frames>90 && r && r->status==navigation::Status::ready && !r->updating,
+                    "Route did not survive actor/menu hiding and progress along corridor");
+                assets::require(info.at("planning").at("queries")==follow_queries &&
+                    info.at("planning").at("follow_updates").get<std::uint64_t>()>0,
+                    "Following through hidden frames triggered unnecessary replanning");
+                assets::require(r->distance<follow_original_distance && s.drawn_route_segments.load()>0,
+                    "Remaining route was not trimmed and drawn");
+                info["following"]={{"frames",follow_frames},{"initial_distance",follow_original_distance},
+                    {"queries_before",follow_queries},{"menu_and_invalid_frames",60}};
+            }
+        }
         if (fixed_facing) {
             info["facing_degrees"] = *fixed_facing;
             info["camera_yaw_degrees"] = fixed_yaw;

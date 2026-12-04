@@ -1,4 +1,5 @@
 #include "presentation/view.hpp"
+#include "presentation/structure.hpp"
 #include <iostream>
 using namespace endfield_map::presentation;
 void check(bool b) {
@@ -42,9 +43,35 @@ void headings() {
               close(coords[1], target.y + (1 - clip_y) * .5f * target.h));
     }
 }
+void structure_axes() {
+    for (auto orientation : {Quaternion{}, drag_rotation({}, 380, 140, 530, 370)}) {
+        Point feet{-1737.6f, 258, -1649.1f};
+        View view{{15, 30, 500, 340}, iso_basis(orientation), feet, 2};
+        auto points = project_axes(view, feet);
+        check(points[0] == view.project({}) && points[7] == view.project(feet));
+        check(points[1] == view.project({feet.x, 0, 0}) && points[2] == view.project({0, feet.y, 0}) &&
+              points[4] == view.project({0, 0, feet.z}));
+        for (int i : {1, 2, 4}) {
+            auto a = points[7 - i], b = points[7];
+            check(clip_guide(view.rect, a, b) && b == points[7]);
+            check(a[0] >= 14.99f && a[0] <= 515.01f && a[1] >= 29.99f && a[1] <= 370.01f);
+        }
+        auto inset = view.matrix(view.rect, .8f, 3);
+        check(view.matrix(view.rect, .8f)[15] == 0);
+        view.main_floor = feet.y;
+        view.pan(100, -50);
+        auto transform = view.matrix(view.rect, .8f);
+        check(transform[14] == feet.y && transform[15] > 0);
+        check(view.matrix(view.rect, .8f, 3)[15] == inset[15]);
+        check(project_axes(view, feet)[7] == view.project(feet));
+    }
+    ScreenPoint a{-15, 20}, b{-15, 60};
+    check(!clip_guide({0, 0, 100, 100}, a, b));
+}
 int main() {
     try {
         headings();
+        structure_axes();
         View view{{100, 50, 500, 400}, iso_basis({}), {15, 8, -20}, 2, 1000};
         float x = 480, y = 170;
         auto anchor =

@@ -22,6 +22,9 @@ Json mesh_packet(const Scene &scene, const Cancel &cancel) {
                     {"lines", binary_vector(mesh.lines)},
                     {"sides", binary_vector(mesh.sides)},
                     {"bounds", {mesh.low.x, mesh.low.y, mesh.low.z, mesh.high.x, mesh.high.y, mesh.high.z}}};
+    meta["navigation"] = {{"faces", binary_vector(navigation_faces(scene.geometry))},
+                           {"triangles", binary_vector(scene.geometry.triangles)},
+                           {"owners", binary_vector(scene.geometry.triangle_faces)}};
     return meta;
 }
 } // namespace

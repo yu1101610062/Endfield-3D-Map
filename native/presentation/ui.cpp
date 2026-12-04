@@ -1,4 +1,5 @@
 #include "ui.hpp"
+#include "auto_camera/connections.hpp"
 #include <cfloat>
 #include <cstdio>
 
@@ -15,6 +16,29 @@ ImVec2 vec(std::array<float, 2> p) {
 }
 void outline(ImDrawList *d, Rect r, ImU32 c) {
     d->AddRect({r.x, r.y}, {r.x + r.w, r.y + r.h}, c, 0, 0, 1);
+}
+void vertical_hint(Rect rect, const auto_camera::DetailFrame &frame, float height) {
+    if (!frame.vertical_direction || rect.w < 54 || rect.h < 66)
+        return;
+    // Nearby surfaces may be on the opposite side from the direction of travel.
+    std::string line = frame.vertical_direction > 0 ? "上行" : "下行";
+    auto append_level = [&](auto_camera::Hit level, int side) {
+        if (!level || side * (level.point.y - height) < .5f)
+            return;
+        char gap[24];
+        float dy = level.point.y - height;
+        std::snprintf(gap, sizeof(gap), "  %s %.0fm", dy > 0 ? "上方" : "下方", std::abs(dy));
+        if (ImGui::CalcTextSize((line + gap).c_str()).x < rect.w - 17)
+            line += gap;
+    };
+    append_level(frame.levels.above, 1);
+    append_level(frame.levels.below, -1);
+    auto *draw = ImGui::GetWindowDrawList();
+    auto size = ImGui::CalcTextSize(line.c_str());
+    ImVec2 pos{rect.x + 8, rect.y + rect.h - size.y - 7};
+    draw->AddRectFilled({pos.x - 4, pos.y - 3}, {pos.x + size.x + 4, pos.y + size.y + 3},
+                        IM_COL32(10, 20, 25, 224), 3);
+    draw->AddText(pos, ink(), line.c_str());
 }
 void player_marker(ImDrawList *draw, const View &view, const SampleState &sample) {
     auto center = vec(view.project({sample.x, sample.y, sample.z}));
@@ -101,6 +125,12 @@ Ui::Ui(HWND hwnd) : window(hwnd) {
         opacity = .85f;
         views = 7;
         locked = true;
+        if (state().diagnostic_overview) {
+            views = 2;
+            automatic = false;
+            orbit.orientation = {};
+            orbit.zoom = .65f;
+        }
         bounds = {};
     }
     camera_pose = auto_camera::Pose::start(orbit.orientation, orbit.zoom);
@@ -118,6 +148,61 @@ void Ui::activate() {
 void Ui::map_callback(const ImDrawList *, const ImDrawCmd *command) {
     auto *ui = static_cast<Ui *>(ImGui::GetIO().UserData);
     ui->gpu->draw_map(*static_cast<const DrawPass *>(command->UserCallbackData));
+}
+void Ui::draw_crossing(ImDrawList *draw, const View &view, int mode) {
+    auto *hint_path = detector.suggestion();
+    const auto &path = hint_path ? *hint_path : detector.result();
+    const auto accent = IM_COL32(97, 249, 217, 255), hint = IM_COL32(255, 202, 94, 255);
+    const auto shadow = IM_COL32(5, 19, 24, 230);
+    const char *caption = nullptr;
+    if (auto assist = detector.assist(); assist && !path.count) {
+        auto a = vec(view.project(assist->cap)), b = vec(view.project(assist->landing));
+        draw->AddLine(a, b, shadow, 4);
+        for (int i = 0; i < 5; i += 2) {
+            auto point = [&](float t) { return ImVec2{a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t}; };
+            draw->AddLine(point(i / 5.f), point((i + 1) / 5.f), hint, 2);
+        }
+        draw->AddCircleFilled(b, 4, shadow);
+        draw->AddCircleFilled(b, 2.5f, accent);
+        draw->AddCircle(a, 7, shadow, 16, 5);
+        draw->AddCircle(a, 7, hint, 16, 2);
+        draw->AddCircleFilled(a, 2, hint);
+        const bool first_sprint = assist->first.gait == traversal::Gait::sprint;
+        const bool second_sprint = assist->second.gait == traversal::Gait::sprint;
+        caption = assist->needs_check ? "蘑菇借力 · 空气墙待核实" :
+                  first_sprint ? (second_sprint ? "蘑菇借力 · 两跳冲刺" : "蘑菇借力 · 首跳冲刺") :
+                                 (second_sprint ? "蘑菇借力 · 次跳冲刺" : "蘑菇借力 · 跑跳候选");
+    } else if (auto top = detector.nearby(); top && path.count < 3) {
+        auto p = vec(view.project(*top));
+        draw->AddCircle(p, 8, shadow, 16, 4);
+        draw->AddCircle(p, 8, hint, 16, 2);
+        caption = "附近箱顶 · 待验证";
+    }
+    if (path.count >= 2) {
+        bool box = path.contacts[2].support == traversal::Support::container;
+        const bool mushroom = path.contacts[1].support == traversal::Support::mushroom;
+        caption = hint_path ? "上次借力点 · 仅顺向" : path.count == 2 ? (mushroom ? "蘑菇落脚 · 轨迹吻合" : "落脚点 · 轨迹推断") :
+                  path.count == 3 ? (box ? "已落到箱顶" : "已到上层") :
+                                    (box ? "已翻过箱体" : "已越过高台");
+        ImVec2 previous_point{};
+        for (unsigned i = 0; i < path.count; ++i) {
+            auto p = vec(view.project(path.contacts[i].position));
+            if (i) {
+                draw->AddLine(previous_point, p, shadow, 4);
+                draw->AddLine(previous_point, p, hint_path ? hint : accent, 2);
+            }
+            draw->AddCircleFilled(p, 5, shadow);
+            draw->AddCircleFilled(p, 3, i == 1 ? hint : accent);
+            previous_point = p;
+        }
+    }
+    if (mode == 0 && caption) {
+        auto r = view.rect;
+        ImVec2 pos{r.x + 9, r.y + 10 + ImGui::GetFontSize()};
+        auto size = ImGui::CalcTextSize(caption);
+        draw->AddRectFilled({pos.x - 3, pos.y - 1}, {pos.x + size.x + 3, pos.y + size.y + 1}, shadow, 3);
+        draw->AddText(pos, !hint_path && path.count >= 3 ? accent : hint, caption);
+    }
 }
 void Ui::panel(const char *title, Rect rect, const View &view, int mode,
                std::shared_ptr<const SceneData> scene, const SampleState &sample, ImTextureID texture) {
@@ -140,8 +225,15 @@ void Ui::panel(const char *title, Rect rect, const View &view, int mode,
         draw->AddCallback(map_callback, &pass);
         draw->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
     }
+    if (mode == 0)
+        structure_guides(draw, view, {sample.x, sample.y, sample.z});
+    if (mode == 0 || mode == 3)
+        draw_connections(draw, view, mode, *scene, {sample.x, sample.y, sample.z});
     if (mode != 3)
         markers(draw, view, mode, *scene, sample);
+    if (mode == 0 || mode == 3)
+        draw_crossing(draw, view, mode);
+    draw_navigation(draw, view, mode, *scene);
     player_marker(draw, view, sample);
     draw->PopClipRect();
     outline(draw, rect, ink(.28f));
@@ -155,6 +247,7 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
     activate();
     gpu = &renderer;
     auto &shared = state();
+    shared.navigation_progress.store(navigation_worker.progress_channel());
     auto sample = shared.read_sample();
     auto scene = shared.scene.load();
     auto plan = shared.plan.load();
@@ -165,13 +258,30 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
     io.DeltaTime = std::clamp(std::chrono::duration<float>(now - previous).count(), .001f, .1f);
     previous = now;
     const bool foreground = GetForegroundWindow() == window || shared.diagnostic_background;
+    if (sample.valid && !same_target(navigation_target, sample.target)) {
+        navigation_target = sample.target;
+        target_floor_selection = -1;
+        route.reset();
+    }
+    const bool alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+    bool up = alt && ((GetAsyncKeyState(VK_ADD) | GetAsyncKeyState(VK_OEM_PLUS)) & 0x8000);
+    bool down_floor = alt && ((GetAsyncKeyState(VK_SUBTRACT) | GetAsyncKeyState(VK_OEM_MINUS)) & 0x8000);
+    if(foreground && sample.target.status == TrackingStatus::tracked && sample.target.unresolved_height()) {
+        int step = (up && !floor_up_held ? 1 : 0) - (down_floor && !floor_down_held ? 1 : 0);
+        if(route && step){auto selected=navigation::select_layer(*route,step);
+            if(selected>=0 && selected!=route->selected){target_floor_selection=selected;route.reset();}}
+    }
+    floor_up_held=up;floor_down_held=down_floor;
     for (unsigned i = 0; i < 3; ++i) {
         int key = i == 0 ? VK_DIVIDE : i == 1 ? VK_ADD : VK_SUBTRACT;
         bool down = (GetAsyncKeyState(key) & 0x8000) != 0;
         if (foreground && down && !keys[i]) {
-            if (!i)
-                hidden = !hidden;
-            else
+            if (!i) {
+                auto p=navigation_worker.progress_channel()->latest.load();
+                if(p && p->active) { navigation_worker.cancel_current(); route.reset(); shared.diagnostic_route.store({}); }
+                else hidden = !hidden;
+            }
+            else if (!alt)
                 opacity = std::clamp(opacity + (i == 1 ? .05f : -.05f), .25f, 1.f);
         }
         keys[i] = down;
@@ -192,6 +302,9 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
     Frame result;
     result.scene = scene;
     if (!shown) {
+        detector.interrupt();
+        // Menus, loss of focus and the reader's one invalid actor-switch sample
+        // hide presentation only; they do not discard the route or cached graph.
         if (camera_active) {
             camera_worker.reset();
             camera_active = false;
@@ -206,9 +319,14 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
         shared.marker_glyphs[i] = 0;
         shared.marker_labels[i] = 0;
     }
+    for (auto &count : shared.drawn_connections)
+        count = 0;
     if (scene && scene->generation != sample.generation)
         scene.reset();
     if (generation != sample.generation || scene_id != sample.scene) {
+        detector.reset();
+        navigation_worker.reset();route.reset();
+        if(scene_id!=sample.scene)target_floor_selection=-1;
         generation = sample.generation;
         scene_id = sample.scene;
         orbit.initialized = false;
@@ -223,6 +341,30 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
         }
     }
     Point player{sample.x, sample.y, sample.z};
+    auto devices = shared.mechanisms.load();
+    const auto devices_now = GetTickCount64();
+    if (!devices || devices->generation != sample.generation || devices->scene != sample.scene ||
+        devices_now < devices->received_ms || devices_now - devices->received_ms > 6500) {
+        auto unknown = std::make_shared<mechanisms::Snapshot>();
+        unknown->scene = sample.scene; unknown->generation = sample.generation;
+        unknown->revision = devices ? devices->revision : 0;
+        unknown->stale = true;
+        devices = std::move(unknown);
+    }
+    route = navigation_worker.submit(scene ? scene->navigation : nullptr, sample, target_floor_selection, devices);
+    shared.drawn_route_segments = 0;
+    shared.diagnostic_route.store(route);
+    const bool replay = shared.diagnostic_background && shared.diagnostic_replay;
+    detector.observe(player, replay ? std::uint64_t(std::llround(sample.game_time * 1000)) : sample.received_ms,
+                     scene ? scene->surfaces.get() : nullptr);
+    if (replay) {
+        auto assist = detector.assist();
+        shared.diagnostic_assist.store(assist ? std::make_shared<traversal::Assist>(*assist) : nullptr);
+        shared.diagnostic_suggestion = detector.suggestion() != nullptr;
+        if (detector.nearby())
+            shared.diagnostic_nearby = true;
+        shared.diagnostic_crossing.store(std::make_shared<traversal::Crossing>(detector.result()));
+    }
     orbit.observe(player);
     float w = std::min(float(width) - 20, 900 * scale), h = std::min(float(height) - 20, 610 * scale);
     w = std::max(320.f, w);
@@ -325,13 +467,25 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
     }
     const float density = std::sqrt(std::max(320.f, w) / 900.f) * 1.3f;
     const Rect model = rects[1];
+    bool waiting_for_terrain = false;
     if (scene && (active & 2) && !scene->mesh.triangles.empty()) {
         auto mesh = std::shared_ptr<const assets::RenderMesh>(scene, &scene->mesh);
-        auto goal = camera_worker.submit(std::move(mesh), player, sample.received_ms,
-                                         {model.w, model.h, density}, camera_pose.seed());
-        camera_pose.approach(goal, io.DeltaTime);
+        auto_camera::Viewport viewport{model.w, model.h, density};
+        if (!camera_active && automatic)
+            camera_pose.zoom = auto_camera::initial_zoom(viewport);
+        auto goal = camera_worker.submit(std::move(mesh), player, sample.received_ms, viewport, camera_pose.seed());
+        waiting_for_terrain = !goal;
+        floor_patch = goal ? goal->floor : nullptr;
+        floor_column = goal ? goal->column : nullptr;
+        if (floor_patch && std::abs(floor_patch->origin.y - player.y) > 2.25f)
+            floor_patch.reset();
+        if (goal && floor_patch)
+            auto_camera::fit_connections(goal->shot, viewport, player, scene->connections);
+        camera_pose.approach(goal ? std::optional{goal->shot} : std::nullopt, io.DeltaTime);
         camera_active = true;
     } else if (camera_active) {
+        floor_patch.reset();
+        floor_column.reset();
         camera_worker.reset();
         camera_active = false;
     }
@@ -413,15 +567,21 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
         if (active & 1)
             panel("俯视", rects[0], top, 1, scene, sample, texture);
         if (active & 2) {
+            if (floor_patch)
+                iso.main_floor = floor_patch->origin.y;
+            else if (waiting_for_terrain)
+                iso.main_floor = player.y;
             panel("立体结构", rects[1], iso, 0, scene, sample, 0);
             auto lens = auto_camera::detail_view(inset, iso.scale, player, sample.camera, camera_pose.detail);
             if (lens && GetTickCount64() - sample.camera_ms <= 150) {
-                lens->scale = std::max(iso.scale * 1.25f, lens->scale * inset_zoom.display(neutral).zoom);
+                float minimum = iso.scale * auto_camera::min_detail_ratio;
+                lens->scale = std::max(minimum, lens->scale * inset_zoom.display(neutral).zoom);
                 lens->depth = std::clamp(2 * inset.w / lens->scale, 32.f, 120.f);
                 detail_follow.track(*lens, player, io.DeltaTime);
                 char title[48];
                 std::snprintf(title, sizeof(title), "局部 %.1f×", lens->scale / iso.scale);
                 panel(inset.w >= 70 ? title : "局部", inset, *lens, 3, scene, sample, 0);
+                vertical_hint(inset, camera_pose.detail, player.y);
             } else {
                 detail_follow = {};
                 auto *draw = ImGui::GetWindowDrawList();

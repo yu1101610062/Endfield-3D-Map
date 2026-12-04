@@ -262,6 +262,8 @@ void run() {
                             auto b = mesh.at("bounds").get<std::array<float, 6>>();
                             next->mesh.low = {b[0], b[1], b[2]};
                             next->mesh.high = {b[3], b[4], b[5]};
+                            if (data.contains("connections"))
+                                data.at("connections").get_to(next->connections);
                             for (auto &mark : data.at("mechanisms")) {
                                 auto p = mark.at("position").get<std::array<float, 3>>();
                                 Marker m;
@@ -273,6 +275,20 @@ void run() {
                                 next->markers.push_back(std::move(m));
                             }
                             data.erase("mesh");
+                            next->surfaces = traversal::load_window(
+                                win32::self_path().parent_path() / L"traversal.bin", data);
+                            if(data.contains("navigation")) {
+                                auto nav=std::make_shared<navigation::Scene>();
+                                nav->id=scene_id;nav->generation=generation;nav->revision=next->revision;
+                                const auto &packet=data.at("navigation");
+                                nav->faces=unpack_vector<NavigationFace>(packet.at("faces"));
+                                nav->triangles=unpack_vector<Point>(packet.at("triangles"));
+                                nav->owners=unpack_vector<unsigned>(packet.at("owners"));
+                                nav->connections=next->connections;nav->surfaces=next->surfaces;
+                                nav->floors=data.value("floor_regions",Json::array());
+                                next->navigation=std::move(nav);data.erase("navigation");
+                            }
+                            next->mechanism_queries = mechanisms::query_plan(data, generation);
                             next->metadata = std::move(data);
                             s.scene.store(next);
                             scene_done = true;

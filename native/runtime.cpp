@@ -11,8 +11,10 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <exception>
+#include <fstream>
 #include <mutex>
 #include <string>
 
@@ -40,6 +42,158 @@ void* hook_address = nullptr;
 std::chrono::steady_clock::time_point next_sample;
 std::string sample_error;
 std::atomic<endfield_map::cooldown::ExitStamp*> exit_stamp{nullptr};
+
+// Only this main-thread sampler touches managed objects. Requests are prepared
+// by the resource worker; geometry/search never runs in this callback.
+void sample_mechanisms(const endfield_map::SampleState &sample) {
+    using namespace endfield_map;
+    static std::shared_ptr<const mechanisms::QueryPlan> owner;
+    static std::vector<mechanisms::Observation> rows;
+    static std::size_t cursor = 0;
+    static ULONGLONG next = 0;
+    auto &shared = presentation::state();
+    auto scene = shared.scene.load();
+    const auto now = GetTickCount64();
+    if (!sample.valid) return; // transient actor replacement does not erase fresh observations
+    if (!scene || scene->generation != sample.generation ||
+        !scene->mechanism_queries || scene->mechanism_queries->scene != sample.scene) {
+        owner.reset(); rows.clear(); cursor = 0; next = 0;
+        shared.mechanisms.store({}); shared.mechanism_observations.store({});
+        return;
+    }
+    if (owner != scene->mechanism_queries) {
+        owner = scene->mechanism_queries;
+        rows.assign(owner->requests.size(), {});
+        cursor = 0; next = 0;
+        shared.mechanisms.store(mechanisms::interpret(*owner, rows, now));
+    }
+    if (now < next || owner->requests.empty()) return;
+    next = now + 50;
+    auto batch = reader.read_mechanisms(std::span(owner->requests).subspan(cursor), 8);
+    if (batch.empty()) {
+        rows[cursor] = {}; rows[cursor].id = owner->requests[cursor].id;
+        rows[cursor++].sampled_ms = now;
+    } else {
+        for (auto &row : batch) {
+            if (cursor >= rows.size()) break;
+            if (row.id != owner->requests[cursor].id) {
+                rows[cursor] = {}; rows[cursor].id = owner->requests[cursor].id;
+                rows[cursor].sampled_ms = now;
+                rows[cursor].error = "sample-id-mismatch";
+            } else rows[cursor] = std::move(row);
+            ++cursor;
+        }
+    }
+    if (cursor == rows.size()) {
+        auto previous = shared.mechanisms.load();
+        const auto completed = GetTickCount64();
+        shared.mechanisms.store(mechanisms::interpret(*owner, rows, completed, previous.get()));
+        shared.mechanism_observations.store(std::make_shared<const std::vector<mechanisms::Observation>>(rows));
+        cursor = 0;
+        next = completed + 250;
+    }
+}
+
+// A local snapshot of the Mod's existing reads. Written from this maintenance
+// thread, never the Unity sampler/render thread; no additional game calls.
+void write_navigation_diagnostics() noexcept {
+    static ULONGLONG next = 0;
+    const auto now = GetTickCount64();
+    if (now < next) return;
+    next = now + 1000;
+    try {
+        auto& state = endfield_map::presentation::state();
+        auto sample = state.read_sample();
+        auto route = state.diagnostic_route.load();
+        auto scene = state.scene.load();
+        const auto& t = sample.target;
+        using Json = endfield_map::assets::Json;
+        Json data = {{"pid", GetCurrentProcessId()}, {"heartbeat_ms", now},
+            {"build", __DATE__ " " __TIME__}, {"scene", sample.scene},
+            {"generation", sample.generation}, {"sample_ms", sample.received_ms},
+            {"valid", sample.valid}, {"main_hud", sample.main_hud},
+            {"player", {sample.x, sample.y, sample.z}},
+            {"tier", sample.tier}, {"tier_index", sample.tier_index},
+            {"target", {{"status", int(t.status)}, {"key", t.key}, {"scene", t.scene},
+                {"custom", bool(t.custom)}, {"position", {t.x, t.y, t.z}},
+                {"tier", t.tier}, {"tier_index", t.tier_index}, {"error", t.error}}},
+            {"route", nullptr}};
+        data["planning"] = nullptr;
+        data["recent_queries"] = Json::array();
+        if (auto channel = state.navigation_progress.load())
+            if (auto history = channel->history.load()) data["recent_queries"] = *history;
+        data["mechanisms"] = nullptr;
+        if (auto devices = state.mechanisms.load()) {
+            Json report = {{"scene", devices->scene}, {"generation", devices->generation},
+                {"revision", devices->revision}, {"sample_ms", devices->received_ms},
+                {"devices", Json::array()}, {"controls", Json::array()}};
+            for (const auto &d : devices->devices) report["devices"].push_back({
+                {"id", d.id}, {"availability", int(d.availability)}, {"can_activate", int(d.can_activate)},
+                {"permanent", d.permanent_unlock}, {"raw_state", d.raw_state}, {"evidence", d.evidence}});
+            for (const auto &c : devices->controls) report["controls"].push_back({
+                {"id", c.id}, {"target", c.target}, {"position", {c.position.x, c.position.y, c.position.z}},
+                {"can_activate", int(c.can_activate)}, {"permanent", c.permanent_unlock}});
+            if (auto observations = state.mechanism_observations.load()) {
+                report["observations"] = Json::array();
+                for (const auto &o : *observations) report["observations"].push_back({
+                    {"id", o.id}, {"sample_ms", o.sampled_ms}, {"template", o.actual_template},
+                    {"component", o.component_type}, {"entity_loaded", o.entity_loaded ? Json(*o.entity_loaded) : Json()},
+                    {"server_state", o.server_state ? Json(*o.server_state) : Json()},
+                    {"logic_state", o.logic_state ? Json(*o.logic_state) : Json()}, {"error", o.error}});
+            }
+            data["mechanisms"] = std::move(report);
+        }
+        if(auto channel=state.navigation_progress.load())
+            if(auto p=channel->latest.load(); p && p->generation==sample.generation && endfield_map::same_target(p->target,t))
+                data["planning"]=endfield_map::navigation::progress_json(*p);
+        data["static_collision"] = nullptr;
+        if (scene && scene->surfaces && scene->surfaces->obstacles) {
+            const auto& o = *scene->surfaces->obstacles;
+            data["static_collision"] = {{"center", {o.center.x,o.center.y,o.center.z}},
+                {"radius", o.radius}, {"half_height", o.half_height}, {"complete", false}};
+        }
+        if (route && endfield_map::same_target(route->target, t)) {
+            auto& r = *route;
+            data["route"] = {{"status", int(r.status)}, {"error", r.error},
+                {"updating", r.updating},
+                {"mechanisms_pending", r.mechanisms_pending},
+                {"origin", {r.origin.x, r.origin.y, r.origin.z}},
+                {"destination", {r.destination.x, r.destination.y, r.destination.z}},
+                {"selected", r.selected}, {"floor_selection", r.floor_selection},
+                {"start_face", r.start_face}, {"goal_face", r.goal_face},
+                {"approach_face", r.approach_face}, {"approach", {r.approach.x,r.approach.y,r.approach.z}},
+                {"distance", r.distance}, {"segments", r.segments.size()},
+                {"needs_check", r.needs_check}, {"candidates", Json::array()}};
+            for (auto c : r.candidates)
+                data["route"]["candidates"].push_back({{"position", {c.point.x, c.point.y, c.point.z}},
+                    {"face", c.face}, {"tier", c.tier}, {"tier_index", c.tier_index}});
+            data["route"]["first_action"] = nullptr;
+            float approach_distance = 0;
+            for (const auto& e : r.segments) {
+                if (e.action != endfield_map::navigation::Action::walk) {
+                    data["route"]["first_action"] = {
+                        {"action", endfield_map::navigation::action_name(e.action)},
+                        {"a", {e.a.x,e.a.y,e.a.z}}, {"b", {e.b.x,e.b.y,e.b.z}},
+                        {"approach_distance", approach_distance},
+                        {"device", e.device}, {"sprint", e.sprint}, {"needs_check", e.needs_check}};
+                    break;
+                }
+                const auto dx = e.b.x-e.a.x, dy = e.b.y-e.a.y, dz = e.b.z-e.a.z;
+                approach_distance += std::sqrt(dx*dx+dy*dy+dz*dz);
+            }
+        }
+        auto directory = endfield_map::presentation::settings_path().parent_path();
+        std::filesystem::create_directories(directory);
+        auto path = directory / (L"navigation-" + std::to_wstring(GetCurrentProcessId()) + L".json");
+        auto temporary = path;
+        temporary += L".tmp";
+        { std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+          file << data.dump(2); file.flush(); if (!file) return; }
+        MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+    } catch (...) {
+        // Diagnostics must never interrupt the overlay or retry the game reader.
+    }
+}
 
 void status(RuntimeState state, const std::string& message) {
     InterlockedIncrement(&control->sequence);
@@ -110,6 +264,7 @@ void on_execute_tasks(const void* method) {
     next_sample = now + std::chrono::microseconds(33334);
     try {
         auto sample = reader.sample_state();
+        sample_mechanisms(sample);
         track_camera = sample.valid && sample.main_hud != 0;
         endfield_map::presentation::publish(sample);
         sample_count.fetch_add(1, std::memory_order_relaxed);
@@ -249,6 +404,7 @@ DWORD WINAPI run(void* module) {
                 status(healthy ? RuntimeState::Running : RuntimeState::Failed,
                        healthy ? (sample_error.empty() ? native_status : sample_error) : "Recovering native map");
             }
+            write_navigation_diagnostics();
             Sleep(100);
         }
     } catch (const std::exception& error) {

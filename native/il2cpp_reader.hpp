@@ -7,8 +7,11 @@
 #endif
 #include <windows.h>
 #include <memory>
+#include <span>
 #include <string>
+#include <vector>
 #include "sample_state.hpp"
+#include "mechanisms/reader_types.hpp"
 
 namespace endfield_map {
 
@@ -32,6 +35,10 @@ public:
 
     // Native snapshot; unavailable optional state remains explicitly unknown.
     SampleState sample_state();
+    // Unity main thread only. Reads a bounded request prefix, never creates or
+    // activates entities. The caller advances its cursor by the returned count.
+    std::vector<mechanisms::Observation> read_mechanisms(std::span<const mechanisms::Request>,
+                                                       std::size_t max_records = 8);
     CameraAxes camera_axes();
     std::string last_error() const;
 

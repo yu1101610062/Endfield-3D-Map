@@ -13,6 +13,25 @@ inline void cancellation(const Cancel &test) {
 struct Point {
     float x = 0, y = 0, z = 0;
 };
+struct LiftButton {
+    std::uint64_t id;
+    Point position;
+    size_t stop;
+    bool inferred;
+};
+struct NavigationFace;
+struct Connection {
+    std::string kind; // jump, lift, rope, platform, bridge or control (not a walkable edge)
+    std::uint64_t source = 0, target = 0;
+    std::vector<Point> points;
+    std::vector<LiftButton> buttons;
+    // Authored, transformed dynamic bridge navigation. These are conditional
+    // surfaces, never inserted into the permanent scene geometry.
+    std::vector<NavigationFace> deck;
+    Point snap_extent{.5f, 1.f, .5f};
+};
+void to_json(Json &, const Connection &);
+void from_json(const Json &, Connection &);
 struct Vertex {
     Point position;
     std::uint32_t color = 0;
@@ -21,13 +40,25 @@ static_assert(sizeof(Vertex) == 16);
 struct Face {
     std::vector<Point> points;
     unsigned area = 0;
+    // Global polygon index, -1 boundary, or -2-side for an external tile portal.
+    std::array<std::int32_t, 6> neighbours{-1, -1, -1, -1, -1, -1};
 };
+struct NavigationFace {
+    std::array<Point, 6> points{};
+    std::array<std::int32_t, 6> neighbours{-1, -1, -1, -1, -1, -1};
+    std::uint32_t count = 0, area = 0;
+};
+struct Geometry;
+std::vector<NavigationFace> navigation_faces(const Geometry &);
 struct Geometry {
     std::vector<Face> faces;
     std::vector<Point> triangles;
     std::vector<unsigned> triangle_faces;
     size_t chunks = 0, tiles = 0;
 };
+// Decode raw local navigation vertices. Dynamic surfaces apply their own TRS;
+// their bake m_Position/m_Rotation must not be applied a second time.
+Geometry navigation_tiles(const Json &);
 struct RenderMesh {
     std::vector<Vertex> triangles, lines, sides;
     Point low, high;
@@ -48,6 +79,8 @@ struct Scene {
     std::string id, name, geometry_kind = "navigation";
     std::uint32_t version = 0;
     Json config = Json::object(), tier_names = Json::object(), mechanisms = Json::array();
+    Json floor_regions = Json::array();
+    std::vector<Connection> connections;
     std::vector<std::string> warnings;
     bool has_plan = false;
     Geometry geometry;
@@ -56,6 +89,8 @@ class Installation {
     std::filesystem::path data;
     std::map<std::string, std::filesystem::path> indexes;
     std::map<std::string, FileEntry> files;
+    std::map<std::string, FileEntry> connection_files;
+    std::map<std::string, std::string> dynamic_navigation_assets;
     std::map<std::string, Level> levels;
     std::map<std::string, Chunks> nav;
     std::map<std::string, std::map<std::uint64_t, Chunks>> partitions;
@@ -64,6 +99,7 @@ class Installation {
     Json configs = Json::object(), names = Json::object(), tier_names = Json::object();
     std::set<std::string> shared_worlds;
     Json mechanism_scenes = Json::object();
+    Json map_regions;
     std::vector<std::string> mechanism_warnings;
     void manifest(View);
     void labels();

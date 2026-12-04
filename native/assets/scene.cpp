@@ -1,4 +1,5 @@
 #include "scene.hpp"
+#include "connections.hpp"
 #include <regex>
 #include <cmath>
 #include <numeric>
@@ -63,6 +64,7 @@ void tile_geometry(View bytes, Point origin, Geometry &out) {
     e.seek(detail_at + nd * 12);
     auto extras = points(e, extra);
     auto tri_at = e.pos;
+    const auto base_face = static_cast<std::int32_t>(out.faces.size());
     for (size_t i = 0; i < n; ++i) {
         r.seek(poly_at + i * 32);
         std::array<unsigned short, 12> idx;
@@ -76,6 +78,10 @@ void tile_geometry(View bytes, Point origin, Geometry &out) {
         for (unsigned j = 0; j < count; ++j) {
             require(idx[j] < corners.size(), "Invalid navigation vertex index");
             face.points.push_back(corners[idx[j]]);
+            auto neighbour = idx[j + 6];
+            require(!neighbour || neighbour >= 0x8000 || neighbour <= n, "Invalid navigation neighbour");
+            face.neighbours[j] = !neighbour ? -1 : neighbour >= 0x8000 ? -2 - (neighbour & 7)
+                                                                         : base_face + neighbour - 1;
         }
         r.seek(detail_at + i * 12);
         auto vb = r.get<unsigned>(), tb = r.get<unsigned>();
@@ -101,6 +107,9 @@ void append_geometry(Geometry &dest, Geometry &&source) {
     const auto first = unsigned(dest.faces.size());
     for (auto f : source.triangle_faces)
         dest.triangle_faces.push_back(f + first);
+    for (auto &face : source.faces)
+        for (auto &n : face.neighbours)
+            if (n >= 0) n += static_cast<int>(first);
     dest.faces.insert(dest.faces.end(), std::make_move_iterator(source.faces.begin()),
                       std::make_move_iterator(source.faces.end()));
     dest.triangles.insert(dest.triangles.end(), source.triangles.begin(), source.triangles.end());
@@ -108,6 +117,29 @@ void append_geometry(Geometry &dest, Geometry &&source) {
     dest.tiles += source.tiles;
 }
 } // namespace
+Geometry navigation_tiles(const Json &tree) {
+    Geometry result;
+    for (const auto &tile : tree.at("m_NavMeshTiles")) {
+        const auto &bytes = tile.at("m_MeshData");
+        require(bytes.is_binary(), "Invalid navigation tile bytes");
+        tile_geometry(bytes.get_binary(), {}, result);
+        ++result.tiles;
+    }
+    result.chunks = 1;
+    return result;
+}
+std::vector<NavigationFace> navigation_faces(const Geometry &g) {
+    std::vector<NavigationFace> result;
+    result.reserve(g.faces.size());
+    for (const auto &f : g.faces) {
+        require(f.points.size() >= 3 && f.points.size() <= 6, "Invalid navigation polygon size");
+        NavigationFace n;
+        n.count = static_cast<unsigned>(f.points.size()); n.area = f.area; n.neighbours = f.neighbours;
+        std::copy(f.points.begin(), f.points.end(), n.points.begin());
+        result.push_back(n);
+    }
+    return result;
+}
 Json plan_rectangles(const Json &config, int tier) {
     for (auto [prefix, key] : {std::pair{"h_", "highChunks"}, {"m_", "mediumChunks"}, {"l_", "lowChunks"}}) {
         Json result = Json::object();
@@ -169,11 +201,17 @@ void Installation::manifest(View payload) {
         a.seek(start + i * stride + 8);
         auto path = text_at(a.get<unsigned>(), true);
         auto bundle = a.get<unsigned>();
-        if (path.find("/navmeshchunks/") == path.npos && path.find("/levelmap/") == path.npos)
+        bool dynamic = path.find("/gameplay/ai/navmesh/moveablesurface/") != path.npos ||
+                       path.find("/gameplay/interactives/postmodels/int_rainbow_mushroom") != path.npos;
+        if (path.find("/navmeshchunks/") == path.npos && path.find("/levelmap/") == path.npos && !dynamic)
             continue;
         require(bundle < bundles, "Invalid manifest bundle index");
         b.seek(4 + bundle * bs + 4);
         auto filename = "Data/Bundles/Windows/" + text_at(b.get<unsigned>(), false);
+        if (dynamic) {
+            dynamic_navigation_assets.emplace(path, filename);
+            continue;
+        }
         std::smatch match;
         if (std::regex_match(path, match, chunk)) {
             auto id = std::stoull(match[3].str());
@@ -240,11 +278,18 @@ void Installation::labels() {
 Installation::Installation(const std::filesystem::path &game, const Cancel &cancel)
     : data(game / L"Endfield_Data"), indexes(catalog_paths(data)) {
     auto cat = read_catalog(data, indexes.at("775A31D1"), [](const auto &n) {
-        return (n.starts_with(level_dir) || n.starts_with(ui_dir)) && n.ends_with(".json");
+        return ((n.starts_with(level_dir) || n.starts_with(ui_dir) || n.starts_with("Data/Json/LevelData/")) &&
+                n.ends_with(".json")) || (n.starts_with("Data/Json/StringPool/StringPool") && n.ends_with(".byte")) ||
+               n == "Data/Json/Interactive/InteractiveTable.json" ||
+               n.starts_with("Data/Json/Interactive/InteractiveData/data_int_rainbow_mushroom");
     });
     version = cat.version;
     for (auto &[name, file] : cat.files) {
         cancellation(cancel);
+        if (!name.starts_with(level_dir) && !name.starts_with(ui_dir)) {
+            connection_files.emplace(name, file);
+            continue;
+        }
         auto scene = std::filesystem::path(name).stem().string();
         auto bytes = file.read();
         if (name.starts_with(level_dir)) {
@@ -260,6 +305,8 @@ Installation::Installation(const std::filesystem::path &game, const Cancel &canc
     require(mc.version == version, "Inconsistent resource manifest version");
     manifest(mc.files.at(manifest_path).read());
     std::set<std::string> required;
+    for (const auto &[asset, bundle] : dynamic_navigation_assets)
+        required.insert(bundle);
     for (auto &[scene, rows] : nav)
         for (auto &[coord, path] : rows)
             required.insert(path);
@@ -362,6 +409,15 @@ Scene Installation::load(const std::string &id, const Cancel &cancel) {
     out.name = names.value(id, id);
     out.config = configs.value(id, Json::object());
     out.tier_names = tier_names.value(id, Json::object());
+    try {
+        if (map_regions.is_null()) map_regions = config_json("Data/Json/GameplayConfig/MapRegionTable.json");
+        for (const auto &group : map_regions)
+            if (group.is_array()) for (const auto &region : group)
+                if (region.value("levelId", "") == id && region.value("mapRegionType", 0) == 3)
+                    out.floor_regions.push_back(region);
+    } catch (const std::exception &e) {
+        out.warnings.push_back(std::string("Floor regions unavailable: ") + e.what());
+    }
     auto rects = plan_rectangles(out.config);
     std::set<std::string> available;
     for (auto &[path, bundle] : scene_artwork[id])
@@ -421,6 +477,16 @@ Scene Installation::load(const std::string &id, const Cancel &cancel) {
     }
     require(!out.geometry.faces.empty() || out.has_plan, "No native plan or readable scene-owned geometry");
     out.mechanisms = mechanism_scenes.value(id, Json::array());
+    load_connections(out, connection_files, cancel, [&](const std::string &asset) {
+        auto key = asset;
+        std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        auto it = dynamic_navigation_assets.find(key);
+        require(it != dynamic_navigation_assets.end(), "Dynamic navigation asset missing from manifest");
+        auto file = files.find(it->second);
+        require(file != files.end(), "Dynamic navigation bundle not installed");
+        cancellation(cancel);
+        return unpack_vfs(file->second.read());
+    });
     out.warnings.insert(out.warnings.end(), mechanism_warnings.begin(), mechanism_warnings.end());
     return out;
 }
@@ -476,9 +542,11 @@ Json scene_metadata(const Scene &s) {
             {"resource_version", s.version},
             {"config", s.config},
             {"tier_names", s.tier_names},
+            {"floor_regions", s.floor_regions},
             {"has_plan", s.has_plan},
             {"geometry_kind", s.geometry_kind},
             {"mechanisms", s.mechanisms},
+            {"connections", s.connections},
             {"warnings", s.warnings},
             {"chunks", s.geometry.chunks},
             {"tiles", s.geometry.tiles},

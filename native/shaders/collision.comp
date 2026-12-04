@@ -1,0 +1,47 @@
+#version 450
+layout(local_size_x=64) in;
+struct Node { vec3 lo; uint skip; vec3 hi; uint begin; uint count; uint p0; uint p1; uint p2; };
+struct Triangle { vec4 a; vec4 b; vec4 c; };
+struct Ray { vec4 a; vec4 b; };
+layout(std430,binding=0) readonly buffer Nodes { Node nodes[]; };
+layout(std430,binding=1) readonly buffer Triangles { Triangle triangles[]; };
+layout(std430,binding=2) readonly buffer Rays { Ray rays[]; };
+layout(std430,binding=3) writeonly buffer Results { uint hits[]; };
+layout(push_constant) uniform Params { uint count; uint node_count; } params;
+void main() {
+    uint id=gl_GlobalInvocationID.x;
+    if(id>=params.count) return;
+    hits[id]=0;
+    precise vec3 origin=rays[id].a.xyz;
+    precise vec3 delta=rays[id].b.xyz-origin;
+    precise float limit=length(delta);
+    if(limit<=0.0001) return;
+    precise vec3 direction=delta*(1.0/limit);
+    precise vec3 inv=vec3(direction.x==0?0:1/direction.x,direction.y==0?0:1/direction.y,direction.z==0?0:1/direction.z);
+    uint index=0;
+    while(index<params.node_count) {
+        Node n=nodes[index];
+        precise float near_t=0,far_t=limit;
+        for(int k=0;k<3;k++) {
+            precise float lo=n.lo[k]-0.001,hi=n.hi[k]+0.001;
+            if(inv[k]==0) { if(origin[k]<lo||origin[k]>hi) { far_t=-1; break; } }
+            else {
+                precise float a=(lo-origin[k])*inv[k],b=(hi-origin[k])*inv[k];
+                near_t=max(near_t,min(a,b)); far_t=min(far_t,max(a,b));
+            }
+        }
+        if(near_t>far_t) { index=n.skip; continue; }
+        if(n.count==0) { index++; continue; }
+        for(uint i=n.begin;i<n.begin+n.count;i++) {
+            Triangle t=triangles[i];
+            precise vec3 e1=t.b.xyz-t.a.xyz,e2=t.c.xyz-t.a.xyz,h=cross(direction,e2);
+            precise float det=dot(e1,h);
+            if(abs(det)<0.000001) continue;
+            precise vec3 s=origin-t.a.xyz,q=cross(s,e1);
+            precise float u=dot(s,h)/det,v=dot(direction,q)/det,d=dot(e2,q)/det;
+            if(u< -0.00002||v< -0.00002||u+v>1.00002||d<0||d>limit) continue;
+            hits[id]=1; return;
+        }
+        index=n.skip;
+    }
+}

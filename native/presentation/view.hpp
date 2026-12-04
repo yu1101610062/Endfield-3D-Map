@@ -3,6 +3,7 @@
 #include "directions.hpp"
 #include <cmath>
 #include <algorithm>
+#include <optional>
 
 namespace endfield_map::presentation {
 using assets::Point;
@@ -94,6 +95,7 @@ struct View {
     Basis basis;
     Point center;
     float scale = 1, depth = 1000, height_band = 80;
+    std::optional<float> main_floor{};
     std::array<float, 2> project(Point p) const {
         auto d = sub(p, center);
         return {rect.x + rect.w * .5f + dot(basis.right, d) * scale,
@@ -124,8 +126,8 @@ struct View {
                 .5f - dot(c, center),
                 opacity,
                 float(mode),
-                mode == 3 ? center.y : center.z,
-                mode == 3 ? height_band : 80.f};
+                mode == 0 ? main_floor.value_or(0.f) : mode == 3 ? center.y : center.z,
+                mode == 0 ? (main_floor ? 2.25f : 0.f) : mode == 3 ? height_band : 80.f};
     }
 };
 struct Orbit {

@@ -1,11 +1,15 @@
 #include "il2cpp_reader.hpp"
+#include "scene_epoch.hpp"
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <iomanip>
 #include <limits>
 #include <locale>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <sstream>
@@ -31,6 +35,8 @@ struct Api {
     Class (*class_from_name)(Pointer, const char*, const char*);
     Class (*class_get_parent)(Class);
     Class (*class_from_type)(Type);
+    Type (*class_get_type)(Class);
+    Pointer (*type_get_object)(Type);
     bool (*class_is_valuetype)(Class);
     Method (*class_get_methods)(Class, Pointer*);
     Field (*class_get_fields)(Class, Pointer*);
@@ -51,6 +57,7 @@ struct Api {
     void (*free)(Pointer);
     const wchar_t* (*string_chars)(Pointer);
     std::int32_t (*string_length)(Pointer);
+    Pointer (*string_new)(const char*);
     Pointer (*thread_current)();
     Pointer (*thread_attach)(Pointer);
     void (*thread_detach)(Pointer);
@@ -68,6 +75,8 @@ struct Api {
         MAP_LINK(class_from_name);
         MAP_LINK(class_get_parent);
         MAP_LINK(class_from_type);
+        MAP_LINK(class_get_type);
+        MAP_LINK(type_get_object);
         MAP_LINK(class_is_valuetype);
         MAP_LINK(class_get_methods);
         MAP_LINK(class_get_fields);
@@ -88,6 +97,7 @@ struct Api {
         MAP_LINK(free);
         MAP_LINK(string_chars);
         MAP_LINK(string_length);
+        MAP_LINK(string_new);
         MAP_LINK(thread_current);
         MAP_LINK(thread_attach);
         MAP_LINK(thread_detach);
@@ -182,6 +192,7 @@ struct Sample {
     std::optional<Vector> logic, root, facing;
     CameraAxes camera{};
     std::optional<bool> main_hud;
+    TrackingTarget target;
     std::string reason = "read-error";
 
     SampleState snapshot() const {
@@ -195,7 +206,7 @@ struct Sample {
         s.main_hud=main_hud?(*main_hud?1:0):-1;
         s.tier=tier?static_cast<std::int32_t>(*tier):-1;s.tier_index=tier_index?static_cast<std::int32_t>(*tier_index):-1;
         auto copy=[](auto& target,const std::string& text){std::memcpy(target,text.data(),(std::min)(text.size(),sizeof(target)-1));};
-        copy(s.scene,level.empty()?scene_name:level);copy(s.map,map);return s;
+        copy(s.scene,level.empty()?scene_name:level);copy(s.map,map);s.target=target;return s;
     }
 };
 
@@ -216,7 +227,12 @@ struct Reader::Impl {
     Pointer callback = nullptr;
     std::unordered_map<MethodKey, ResolvedMethod, MethodHash> methods;
     std::unordered_map<MethodKey, Field, MethodHash> fields;
+    std::unordered_map<Class, ResolvedMethod> target_methods;
+    std::map<std::pair<Class, std::string>, ResolvedMethod> exact_methods;
+    std::map<std::string, Class> mechanism_classes;
+    Class custom_mark_class = nullptr;
     std::uint64_t sequence = 0, generation = 0;
+    SceneEpoch scene_epoch;
     std::uintptr_t last_actor = 0;
     std::string last_scene;
     mutable std::mutex error_lock;
@@ -316,10 +332,10 @@ struct Reader::Impl {
         return invoke(roots, object_method(object, name, Result::Object), object);
     }
 
-    Pointer entity_field(Roots& roots, Pointer object, const char* name) {
+    Pointer entity_field(Roots& roots, Pointer object, const char* name, Result expected = Result::Object) {
         if (!object) return nullptr;
         Class type = api.object_get_class(object);
-        MethodKey key{type, name, Result::Object, false, false};
+        MethodKey key{type, name, expected, false, false};
         Field selected = nullptr;
         if (auto found = fields.find(key); found != fields.end()) selected = found->second;
         else {
@@ -332,7 +348,7 @@ struct Reader::Impl {
                     if (std::strcmp(api.field_get_name(field), name) != 0 ||
                         (api.field_get_flags(field) & static_flag)) continue;
                     Type field_type = api.field_get_type(field);
-                    if (matches(field_type, api.type_name(field_type), Result::Object)) selected = field;
+                    if (matches(field_type, api.type_name(field_type), expected)) selected = field;
                     break;
                 }
             }
@@ -434,6 +450,79 @@ struct Reader::Impl {
                ? value : std::nullopt;
     }
 
+    template <size_t N> void target_string(char (&dest)[N], Pointer str) {
+        if (!str) throw std::runtime_error("Missing target string");
+        const auto n = api.string_length(str);
+        if (n < 0 || n >= int(N)) throw std::runtime_error("Target string too long");
+        if (!n) return;
+        int count = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, api.string_chars(str), n,
+                                       dest, int(N - 1), nullptr, nullptr);
+        if (count <= 0) throw std::runtime_error("Invalid target string");
+        dest[count] = 0;
+    }
+    TrackingTarget read_target(Roots &roots) {
+        TrackingTarget t;
+        auto player = invoke(roots, method(instance_class, "get_player", Result::Reference, true));
+        auto manager = entity_field(roots, player, "mapManager");
+        if (!manager) { std::strcpy(t.error,"map-manager"); return t; }
+        auto key = invoke(roots, object_method(manager, "get_trackingMarkInstId", Result::String), manager);
+        target_string(t.key, key);
+        if (!t.key[0]) { t.status = TrackingStatus::none; return t; }
+        Class c = api.object_get_class(manager);
+        auto [entry, fresh] = target_methods.try_emplace(c);
+        if (fresh) {
+            Pointer it = nullptr;
+            size_t count = 0;
+            while (auto m = api.class_get_methods(c, &it)) {
+                if (++count > 32768) throw std::runtime_error("Invalid target methods");
+                if (std::strcmp(api.method_get_name(m), "GetMarkInstRuntimeData") ||
+                    api.method_get_param_count(m) != 2) continue;
+                std::uint32_t flags = 0;
+                if (api.method_get_flags(m, &flags) & static_flag) continue;
+                if (api.type_name(api.method_get_return_type(m)) != "System.Boolean" ||
+                    api.type_name(api.method_get_param(m, 0)) != "System.String" ||
+                    api.type_name(api.method_get_param(m, 1)) != "Beyond.Gameplay.MarkInstRuntimeData&") continue;
+                if (entry->second.method) throw std::runtime_error("Ambiguous target getter");
+                entry->second = {m, "System.Boolean", {}};
+            }
+        }
+        if (!entry->second.method) { std::strcpy(t.error,"runtime-data-signature"); return t; }
+        Pointer data = nullptr;
+        Pointer args[]{key, &data};
+        auto found = invoke(roots, entry->second, manager, args);
+        roots.keep(data);
+        if (!found || !*static_cast<const bool *>(api.object_unbox(found)) || !data) {
+            t.status = TrackingStatus::pending; return t;
+        }
+        char id[256]{};
+        target_string(id, entity_field(roots, data, "instId", Result::String));
+        auto active = entity_field(roots, data, "m_isTracking", Result::Boolean);
+        if (std::strcmp(t.key, id) || !active || !*static_cast<const bool *>(api.object_unbox(active))) {
+            t.status = TrackingStatus::pending; return t;
+        }
+        auto pos = entity_field(roots, data, "position", Result::Vector);
+        if (!pos) return t;
+        Vector p{};
+        std::memcpy(p.data(), api.object_unbox(pos), sizeof(p));
+        t.x = p[0]; t.y = p[1]; t.z = p[2];
+        target_string(t.scene, entity_field(roots, data, "levelId", Result::String));
+        target_string(t.map, entity_field(roots, data, "mapId", Result::String));
+        auto integer = [&](const char *name) {
+            auto value = entity_field(roots, data, name, Result::Number);
+            auto field = fields.at({api.object_get_class(data), name, Result::Number, false, false});
+            auto v = field ? region_id(scalar_value(value, api.type_name(api.field_get_type(field)))) : std::nullopt;
+            return v ? static_cast<int>(*v) : -1;
+        };
+        t.tier = integer("tierId"); t.tier_index = integer("tierIndex");
+        for (auto type = api.object_get_class(data); type; type = api.class_get_parent(type))
+            if (type == custom_mark_class) { t.custom = 1; break; }
+        auto label = t.custom ? entity_field(roots, data, "note", Result::String) : nullptr;
+        // A user note is optional and can exceed the fixed snapshot budget.
+        if (label) { try { target_string(t.label, label); } catch (...) { t.label[0] = 0; } }
+        t.status = TrackingStatus::tracked;
+        return valid_target(t) ? t : TrackingTarget{};
+    }
+
     void read_scene(Roots& roots, Pointer transform, Sample& sample) {
         Pointer object = reference(roots, transform, "get_gameObject");
         Pointer scene = invoke(roots, object_method(object, "get_scene", Result::Scene), object);
@@ -453,11 +542,308 @@ struct Reader::Impl {
         sample.tier = (*region == 0 || sample.tier_index == 0) ? 0 : region;
     }
 
+    static std::string canonical_type(std::string name) {
+        // IL2CPP versions render nested type separators as '+' or '.'. This
+        // normalization does not relax the namespace, type or by-ref contract.
+        std::replace(name.begin(), name.end(), '+', '.');
+        std::replace(name.begin(), name.end(), '/', '.');
+        return name;
+    }
+    std::string object_type(Pointer object) {
+        return object ? api.type_name(api.class_get_type(api.object_get_class(object))) : std::string{};
+    }
+    ResolvedMethod exact_method(Class type, const char *name, const char *result,
+                                 std::initializer_list<const char *> arguments) {
+        std::string signature = std::string(name) + "->" + result;
+        for (const auto *argument : arguments) signature += "|" + std::string(argument);
+        auto key = std::make_pair(type, signature);
+        if (auto it = exact_methods.find(key); it != exact_methods.end()) return it->second;
+        ResolvedMethod selected;
+        std::size_t depth = 0;
+        for (auto current = type; current && depth++ < 48; current = api.class_get_parent(current)) {
+            Pointer iterator = nullptr;
+            std::size_t count = 0;
+            while (auto candidate = api.class_get_methods(current, &iterator)) {
+                if (++count > 32768) throw std::runtime_error("Invalid mechanism method enumeration");
+                if (std::strcmp(api.method_get_name(candidate), name) ||
+                    api.method_get_param_count(candidate) != arguments.size()) continue;
+                std::uint32_t implementation = 0;
+                if ((api.method_get_flags(candidate, &implementation) & static_flag) ||
+                    canonical_type(api.type_name(api.method_get_return_type(candidate))) != canonical_type(result))
+                    continue;
+                bool match = true;
+                std::uint32_t i = 0;
+                for (const char *argument : arguments)
+                    match &= canonical_type(api.type_name(api.method_get_param(candidate, i++))) ==
+                             canonical_type(argument);
+                if (!match) continue;
+                if (selected.method) throw std::runtime_error(std::string("Ambiguous mechanism read: ") + name);
+                selected = {candidate, result, {}};
+            }
+            if (selected.method) break;
+        }
+        exact_methods.emplace(std::move(key), selected);
+        return selected;
+    }
+    Pointer out_reference(Roots &roots, Pointer object, const char *name, std::uint64_t id,
+                           const char *out_type, std::optional<bool> &found) {
+        if (!object) return nullptr;
+        auto getter = exact_method(api.object_get_class(object), name, "System.Boolean",
+                                  {"System.UInt64", out_type});
+        if (!getter.method) return nullptr;
+        Pointer value = nullptr;
+        Pointer args[]{&id, &value};
+        auto result = invoke(roots, getter, object, args);
+        // Retain the out-reference even if a malformed call returned false.
+        roots.keep(value);
+        if (!result) return nullptr;
+        found = *static_cast<const std::uint8_t *>(api.object_unbox(result)) != 0;
+        return *found ? value : nullptr;
+    }
+    std::optional<std::int32_t> integer_value(Pointer object) {
+        if (!object) return {};
+        auto value = scalar_value(object, object_type(object));
+        if (!value || std::floor(*value) != *value || *value < INT32_MIN || *value > INT32_MAX) return {};
+        return static_cast<std::int32_t>(*value);
+    }
+    Pointer property_value(Roots &roots, Pointer properties, const char *name) {
+        if (!properties) return nullptr;
+        auto getter = exact_method(api.object_get_class(properties), "TryGetVariable", "System.Boolean",
+                                   {"System.String", "Beyond.Gameplay.ParamVariable&", "System.Boolean"});
+        if (!getter.method) return nullptr;
+        auto key = roots.keep(api.string_new(name));
+        Pointer variable = nullptr;
+        std::uint8_t show_warning = 0;
+        Pointer args[]{key, &variable, &show_warning};
+        auto found = invoke(roots, getter, properties, args);
+        roots.keep(variable);
+        if (!found || !*static_cast<const std::uint8_t *>(api.object_unbox(found)) || !variable) return nullptr;
+        // rawValue is System.Object: decode its actual boxed primitive type,
+        // never a presumed ParamValue/ParamVariable layout.
+        return reference(roots, variable, "get_rawValue");
+    }
+    std::optional<std::int32_t> state_property(Roots &roots, Pointer properties) {
+        return integer_value(property_value(roots, properties, "state"));
+    }
+    std::optional<bool> boolean_property(Roots &roots, Pointer properties, const char *name) {
+        auto value = property_value(roots, properties, name);
+        if (!value || object_type(value) != "System.Boolean") return {};
+        return *static_cast<const std::uint8_t *>(api.object_unbox(value)) != 0;
+    }
+    std::optional<std::vector<std::int32_t>> integer_list_property(Roots &roots, Pointer properties,
+                                                                 const char *name) {
+        auto list = property_value(roots, properties, name);
+        if (!list) return {};
+        const auto type_name = object_type(list);
+        if (!type_name.starts_with("System.Collections.Generic.List<") &&
+            !type_name.starts_with("System.Collections.Generic.List`1")) return {};
+        auto count = scalar(roots, list, "get_Count");
+        if (!count || *count < 0 || *count > 64 || std::floor(*count) != *count) return {};
+        auto item = object_method(list, "get_Item", Result::Boolean, true);
+        bool booleans = item.method != nullptr;
+        if (!item.method) item = object_method(list, "get_Item", Result::Number, true);
+        if (!item.method || (!booleans && item.result_type != "System.Int32" &&
+                             item.result_type != "System.UInt32")) return {};
+        std::vector<std::int32_t> values;
+        values.reserve(static_cast<std::size_t>(*count));
+        for (std::int32_t index = 0; index < *count; ++index) {
+            Pointer args[]{&index};
+            auto value = invoke(roots, item, list, args);
+            if (!value) return {};
+            if (booleans) values.push_back(*static_cast<const std::uint8_t *>(api.object_unbox(value)) ? 1 : 0);
+            else {
+                auto integer = integer_value(value);
+                if (!integer) return {};
+                values.push_back(*integer);
+            }
+        }
+        return values;
+    }
+    Class mechanism_class(const std::string &name) {
+        if (auto it = mechanism_classes.find(name); it != mechanism_classes.end()) return it->second;
+        Class value = nullptr;
+        try { value = klass("Gameplay.Beyond.dll", "Beyond.Gameplay.Core", name.c_str()); }
+        catch (const std::exception &) {}
+        mechanism_classes.emplace(name, value);
+        return value;
+    }
+    Pointer component(Roots &roots, Pointer entity, const char *name) {
+        if (!entity) return nullptr;
+        auto type = mechanism_class(name);
+        if (!type) return nullptr;
+        auto getter = exact_method(api.object_get_class(entity), "TryGetComponent", "System.Boolean",
+                                  {"System.Type", "Beyond.Gameplay.Core.BaseComponent&", "System.Boolean"});
+        if (!getter.method) return nullptr;
+        auto type_object = roots.keep(api.type_get_object(api.class_get_type(type)));
+        Pointer value = nullptr;
+        std::uint8_t initialize = 0;
+        Pointer args[]{type_object, &value, &initialize};
+        auto found = invoke(roots, getter, entity, args);
+        roots.keep(value);
+        return found && *static_cast<const std::uint8_t *>(api.object_unbox(found)) ? value : nullptr;
+    }
+    std::optional<bool> locked_by_type(Roots &roots, Pointer root, std::int32_t flag) {
+        if (!root) return {};
+        auto getter = exact_method(api.object_get_class(root), "IsLockedByType", "System.Boolean",
+                                  {"Beyond.Gameplay.Core.InteractiveRootComponent.EInteractiveLockType"});
+        if (!getter.method) return {};
+        Pointer args[]{&flag};
+        auto boxed = invoke(roots, getter, root, args);
+        return boxed ? std::optional<bool>(*static_cast<const std::uint8_t *>(api.object_unbox(boxed)) != 0)
+                     : std::nullopt;
+    }
+    std::optional<bool> boolean_field(Roots &roots, Pointer object, const char *name) {
+        auto value = entity_field(roots, object, name, Result::Boolean);
+        return value ? std::optional<bool>(*static_cast<const std::uint8_t *>(api.object_unbox(value)) != 0)
+                     : std::nullopt;
+    }
+    std::optional<double> numeric_field(Roots &roots, Pointer object, const char *name) {
+        return object ? [&]() {
+            auto value = entity_field(roots, object, name, Result::Number);
+            return value ? scalar_value(value, object_type(value)) : std::optional<double>{};
+        }() : std::optional<double>{};
+    }
+    std::string mechanism_string(Roots &roots, Pointer object, const char *name) {
+        auto value = invoke(roots, object_method(object, name, Result::String), object);
+        if (!value) return {};
+        char text[256]{};
+        target_string(text, value);
+        return text;
+    }
+    mechanisms::Observation read_mechanism(const mechanisms::Request &request) {
+        mechanisms::Observation out;
+        out.id = request.id;
+        out.sampled_ms = GetTickCount64();
+        auto attempt = [&](auto &&call) {
+            try { call(); }
+            catch (const std::exception &e) {
+                if (out.error.size() < 384) {
+                    if (!out.error.empty()) out.error += "; ";
+                    out.error += e.what();
+                }
+            }
+        };
+        if (!callback || !request.id) { out.error = "reader-not-ready-or-invalid-id"; return out; }
+        Roots roots(api);
+        auto manager = static_reference(roots, world_class, "entityManager");
+        if (!manager) { out.error = "entity-manager-unavailable"; return out; }
+        Pointer data = nullptr, node = nullptr, entity = nullptr, root = nullptr, core = nullptr, logic = nullptr;
+        attempt([&] { data = out_reference(roots, manager, "TryGetEntityData", request.id,
+                                           "Beyond.Gameplay.Core.BaseEntityData&", out.data_found); });
+        attempt([&] { node = out_reference(roots, manager, "_TryGetNodeById", request.id,
+                                           "Beyond.Gameplay.Core.EntityManager.EntityNode&", out.node_found); });
+        if (node) {
+            attempt([&] { entity = entity_field(roots, node, "<entity>k__BackingField", Result::Reference);
+                            out.entity_loaded = entity != nullptr; });
+            if (!data) attempt([&] { data = reference(roots, node, "get_data"); });
+        }
+        if (data) {
+            attempt([&] { out.data_valid = boolean(roots, data, "get_isValid"); });
+            attempt([&] { out.server_destroyed = boolean(roots, data, "get_isServerDestroyed"); });
+            attempt([&] { out.actual_template = mechanism_string(roots, data, "get_templateId"); });
+            attempt([&] { out.info_locked_gameplay = boolean(roots, data, "IsLockedByGameplay"); });
+            attempt([&] {
+                auto level_data = reference(roots, data, "get_inLevelData");
+                if (!level_data) return;
+                auto condition = entity_field(roots, level_data, "progressLockCondition", Result::Reference);
+                auto field_key = MethodKey{api.object_get_class(level_data), "progressLockCondition", Result::Reference, false, false};
+                if (fields.at(field_key)) out.progress_condition_present = condition != nullptr;
+                if (condition) out.progress_condition_passes = boolean(roots, condition, "GetResultWithoutListening");
+            });
+            attempt([&] {
+                auto server = reference(roots, data, "get_serverData");
+                auto properties = reference(roots, server, "get_properties");
+                out.server_state = state_property(roots, properties);
+                out.server_is_locked = boolean_property(roots, properties, "is_locked");
+                if (request.kind == "lift") out.server_available_list = integer_list_property(roots, properties, "available_list");
+            });
+        }
+        if (!entity) return out;
+        attempt([&] { out.entity_disabled = boolean(roots, entity, "get_isDisabled"); });
+        attempt([&] { out.entity_released = boolean(roots, entity, "get_markReleased"); });
+        attempt([&] {
+            auto properties = reference(roots, entity, "get_properties");
+            out.entity_property_state = state_property(roots, properties);
+            out.entity_is_locked = boolean_property(roots, properties, "is_locked");
+            if (request.kind == "lift") out.available_list = integer_list_property(roots, properties, "available_list");
+        });
+        attempt([&] { root = reference(roots, entity, "get_interactive"); });
+        if (root) {
+            attempt([&] { out.root_locked_gameplay = boolean(roots, root, "get_isLockedByGameplay"); });
+            attempt([&] { out.root_locked_progress = locked_by_type(roots, root, 2); });
+            attempt([&] { out.root_original_locked = boolean(roots, root, "get_isOriginalInteractLocked"); });
+            attempt([&] { out.root_completely_uninteractable = boolean(roots, root, "get_completelyUnInteractable"); });
+        }
+        attempt([&] { core = reference(roots, entity, "get_interactiveCoreCom"); out.core_type = object_type(core); });
+        if (core) attempt([&] { out.logic_interactable = boolean(roots, core, "get_isInteractable"); });
+        static const std::map<std::string_view, std::vector<const char *>> known{
+            {"bridge", {"RainbowMushroomTimeLimited", "RainbowMushroomComponent"}},
+            {"rope", {"InteractiveVerticalRopeComponent"}},
+            {"lift", {"LifterCoreComponent"}},
+            {"platform", {"ManualMovePlatformComponent", "InteractiveMovingPlatformComponent"}},
+            {"jump", {"JumpMushroomComponent", "SpringJumpMachineComponent", "SporeMushroomComponent"}},
+            {"switch", {"SwitchMushroomComponent", "InteractiveLifterButtonComponent",
+                         "InteractiveSwitchCommonNoElectricComponent", "InteractiveSwitchAttackComponent",
+                         "InteractiveSwitchMultiStateComponent"}}};
+        if (auto kinds = known.find(request.kind); kinds != known.end())
+            for (const char *name : kinds->second) {
+                attempt([&] { logic = component(roots, entity, name); });
+                if (logic) break;
+            }
+        if (!logic) logic = core;
+        if (logic) {
+            out.component_type = object_type(logic);
+            attempt([&] { out.logic_state = integer_value(invoke(roots, object_method(logic, "get_propertyState", Result::Number), logic)); });
+            attempt([&] { out.logic_can_interact = boolean(roots, logic, "CanInteract"); });
+            attempt([&] { out.logic_pass_show_options = boolean(roots, logic, "get_logicPassShowInteractOptions"); });
+            attempt([&] { out.can_trigger_by_button = boolean(roots, logic, "get_canBeTriggeredByButton"); });
+            attempt([&] { out.expanded = boolean_field(roots, logic, "m_isExpanded"); });
+            attempt([&] { out.countdown = numeric_field(roots, logic, "m_countdownTime"); });
+            attempt([&] { out.has_electric_power = boolean_field(roots, logic, "m_haveEnoughElectricPower"); });
+            attempt([&] { out.logic_initialized = boolean(roots, logic, "get_isInitialized"); });
+            attempt([&] { out.logic_started = boolean(roots, logic, "get_isStarted"); });
+            attempt([&] { out.logic_released = boolean(roots, logic, "get_isReleased"); });
+            attempt([&] { out.logic_hidden = boolean(roots, logic, "get_isHidden"); });
+            attempt([&] { out.logic_paused = boolean(roots, logic, "get_isPaused"); });
+            attempt([&] { out.logic_enabled = boolean(roots, logic, "get_enabled"); });
+            if (request.kind == "lift") {
+                attempt([&] { out.lift_max_floor = integer_value(entity_field(roots, logic, "m_maxFloor", Result::Number)); });
+                attempt([&] { out.lift_moving = boolean_field(roots, logic, "m_moving"); });
+            }
+            if (request.kind == "platform") {
+                attempt([&] { out.platform_current_index = integer_value(entity_field(roots, logic, "m_currentIndex", Result::Number)); });
+                attempt([&] { out.platform_target_index = integer_value(entity_field(roots, logic, "m_targetIndex", Result::Number)); });
+            }
+        }
+        return out;
+    }
+    std::vector<mechanisms::Observation> read_mechanisms(std::span<const mechanisms::Request> requests,
+                                                        std::size_t maximum) {
+        std::vector<mechanisms::Observation> observations;
+        const auto count = (std::min)({requests.size(), maximum, std::size_t(32)});
+        observations.reserve(count);
+        const auto started = std::chrono::steady_clock::now();
+        for (std::size_t i = 0; i < count; ++i) {
+            try { observations.push_back(read_mechanism(requests[i])); }
+            catch (const std::exception &e) {
+                mechanisms::Observation failure;
+                failure.id = requests[i].id; failure.sampled_ms = GetTickCount64(); failure.error = e.what();
+                observations.push_back(std::move(failure));
+            }
+            // Soft budget between complete entities; a managed getter cannot
+            // safely be interrupted mid-call. No scene/entity enumeration.
+            if (std::chrono::steady_clock::now() - started >= std::chrono::milliseconds(3)) break;
+        }
+        return observations;
+    }
+
     void connect(HMODULE module) {
         api.load(module);
         if (!api.domain_get()) throw std::runtime_error("IL2CPP domain is not ready");
         Attachment thread(api);
         instance_class = klass("Gameplay.Beyond.dll", "Beyond.Gameplay", "GameInstance");
+        try { custom_mark_class = klass("Gameplay.Beyond.dll", "Beyond.Gameplay", "CustomMarkInstRuntimeData"); }
+        catch (const std::exception&) { custom_mark_class = nullptr; }
         world_class = klass("Gameplay.Beyond.dll", "Beyond.Gameplay.Core", "GameWorld");
         time_class = klass("UnityEngine.CoreModule.dll", "UnityEngine", "Time");
         try { camera_class = klass("UnityEngine.CoreModule.dll", "UnityEngine", "Camera"); }
@@ -546,7 +932,9 @@ struct Reader::Impl {
             std::string scene = sample.level.empty() ? number(sample.level_number) : sample.level;
             scene += "/" + sample.map;
             bool changed = last_actor && (last_actor != identity || last_scene != scene);
-            if (!last_actor || changed) ++generation;
+            // Actor replacement (party switch, transient absence or same-map
+            // respawn) invalidates one sample, not the whole static map cache.
+            generation = scene_epoch.observe(scene);
             sample.generation = generation;
             last_actor = identity;
             last_scene = std::move(scene);
@@ -565,6 +953,10 @@ struct Reader::Impl {
             try { sample.facing = vector(roots, transform, "get_forward"); } catch (const std::exception&) {}
             sample.camera = camera_axes();
             try { read_tier(roots, sample); } catch (const std::exception&) {}
+            // Optional tracking failure must not suppress valid player coordinates.
+            try { sample.target = read_target(roots); } catch (const std::exception& e) {
+                std::strncpy(sample.target.error,e.what(),sizeof(sample.target.error)-1);
+            }
             if (!sample.frame || !sample.time) {
                 sample.logic.reset();
                 sample.root.reset();
@@ -597,6 +989,8 @@ bool Reader::connect(HMODULE module) {
         impl_->callback = nullptr;
         impl_->methods.clear();
         impl_->fields.clear();
+        impl_->exact_methods.clear();
+        impl_->mechanism_classes.clear();
         impl_->set_error(exception.what());
         return false;
     }
@@ -604,6 +998,10 @@ bool Reader::connect(HMODULE module) {
 
 void* Reader::frame_callback() const { return impl_->callback; }
 SampleState Reader::sample_state() { return impl_->read().snapshot(); }
+std::vector<mechanisms::Observation> Reader::read_mechanisms(std::span<const mechanisms::Request> requests,
+                                                            std::size_t maximum) {
+    return impl_->read_mechanisms(requests, maximum);
+}
 CameraAxes Reader::camera_axes() { return impl_->camera_axes(); }
 std::string Reader::last_error() const {
     std::lock_guard lock(impl_->error_lock);

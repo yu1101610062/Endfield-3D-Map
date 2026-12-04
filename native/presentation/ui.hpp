@@ -35,7 +35,17 @@ class Ui {
     Rect bounds;
     Orbit orbit;
     auto_camera::Worker camera_worker;
+    traversal::Detector detector;
+    navigation::Worker navigation_worker;
+    std::shared_ptr<const navigation::Route> route;
+    TrackingTarget navigation_target;
+    int target_floor_selection = -1;
+    bool floor_up_held = false, floor_down_held = false;
+    void draw_navigation(ImDrawList *, const View &, int mode, const SceneData &);
+    void draw_crossing(ImDrawList *, const View &, int mode);
     auto_camera::Pose camera_pose;
+    std::shared_ptr<const auto_camera::FloorPatch> floor_patch;
+    std::shared_ptr<const auto_camera::FloorColumn> floor_column;
     auto_camera::Inspection inspection, inset_zoom;
     auto_camera::DetailFollow detail_follow;
     bool automatic = true, camera_active = false;
@@ -49,6 +59,7 @@ class Ui {
     float last_width = 0, last_height = 0;
     std::array<DrawPass, 4> passes;
     std::array<MarkerLayout, 3> marker_layouts;
+    std::vector<Rect> guide_labels;
     struct MarkerLabel {
         Rect rect;
         std::string text;
@@ -61,6 +72,8 @@ class Ui {
     void panel(const char *, Rect, const View &, int, std::shared_ptr<const SceneData>, const SampleState &,
                ImTextureID);
     void markers(ImDrawList *, const View &, int, const SceneData &, const SampleState &);
+    void structure_guides(ImDrawList *, const View &, Point player);
+    void draw_connections(ImDrawList *, const View &, int mode, const SceneData &, Point player);
 
   public:
     explicit Ui(HWND);

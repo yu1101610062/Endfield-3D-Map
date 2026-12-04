@@ -24,6 +24,8 @@
 
 ## 验证记录
 
+当前开发版新增 `native/navigation/`。Unity 主线程通过 `GameInstance.get_player()`、`mapManager.get_trackingMarkInstId()` 和 `GetMarkInstRuntimeData()` 读取固定宽度的追踪快照。后台保留导航多边形的原始邻接、跨瓦片入口和细节高度，通过目标反向最短路缓存持续重规划。零高度自建点用 `MapRegionTable` 的楼层体积筛选可站立面，快捷键只调整本工具内的目标层。[导航实现](../native/navigation/README.md)
+
 2026-12-02，用户完成最终验收：独立 Vulkan、独立 DX11、XXMI / EFMI 共存、地图操作、自动切图与楼层、机关显示、HDR、Vulkan 4 倍帧生成和 NVIDIA 游戏录制均确认正常。游戏微卡反馈已由用户复验关闭。
 
 七项 CTest 覆盖资源解析、视角操作、机关布局、启动初始化、重启间隔、同一 EXE 的后台模式和双视图自动取景。真实资源检查覆盖地图切换、底图、机关完整性和资源进程退出。[验证记录](VALIDATION.md)

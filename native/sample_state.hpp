@@ -1,5 +1,6 @@
 #pragma once
 #include "directions.hpp"
+#include "tracking.hpp"
 #include <cstdint>
 #include <cstring>
 #include <cmath>
@@ -18,11 +19,12 @@ struct SampleState {
     std::int8_t main_hud = -1;
     std::uint8_t valid = 0, source = 0, reserved = 0;
     char scene[64]{}, map[64]{};
+    TrackingTarget target{};
 };
 static_assert(std::is_trivially_copyable_v<SampleState>);
 inline bool valid_sample(const SampleState &s) {
     return s.valid <= 1 && s.main_hud >= -1 && s.main_hud <= 1 && s.tier >= -1 && std::isfinite(s.x) &&
            std::isfinite(s.y) && std::isfinite(s.z) && std::memchr(s.scene, 0, sizeof(s.scene)) &&
-           std::memchr(s.map, 0, sizeof(s.map));
+           std::memchr(s.map, 0, sizeof(s.map)) && valid_target(s.target);
 }
 } // namespace endfield_map

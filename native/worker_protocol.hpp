@@ -13,7 +13,7 @@
 #include <vector>
 
 namespace endfield_map::ipc {
-constexpr std::uint32_t magic = 0x324d4645, version = 4;
+constexpr std::uint32_t magic = 0x324d4645, version = 5;
 constexpr size_t roi_capacity = 480 * 430 * 4, bulk_capacity = 128u * 1024 * 1024;
 enum class Kind : std::uint32_t { none, scene, plan, visual_tier };
 struct Request {

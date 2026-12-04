@@ -3,6 +3,9 @@
 #include "sample_state.hpp"
 #include "metrics.hpp"
 #include "marker_layout.hpp"
+#include "traversal/detector.hpp"
+#include "navigation/worker.hpp"
+#include "mechanisms/policy.hpp"
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -14,6 +17,10 @@ struct SceneData {
     assets::Json metadata;
     assets::RenderMesh mesh;
     std::vector<Marker> markers;
+    std::vector<assets::Connection> connections;
+    std::shared_ptr<const traversal::Surfaces> surfaces;
+    std::shared_ptr<const navigation::Scene> navigation;
+    std::shared_ptr<const mechanisms::QueryPlan> mechanism_queries;
 };
 struct PlanData {
     std::uint64_t generation = 0, revision = 0;
@@ -41,7 +48,18 @@ struct SharedState {
     std::atomic<std::uint64_t> seen_frames{0}, busy_frames{0}, contended_frames{0}, hidden_frames{0};
     std::atomic<unsigned> backend{0}, worker_pid{0};
     std::array<std::atomic<unsigned>, 3> marker_glyphs{}, marker_labels{};
+    std::array<std::atomic<unsigned>, 2> drawn_connections{}; // main and detail
     float diagnostic_scale = 1;
+    bool diagnostic_overview = false;
+    bool diagnostic_replay = false;
+    std::atomic<std::shared_ptr<const traversal::Crossing>> diagnostic_crossing;
+    std::atomic<std::shared_ptr<const traversal::Assist>> diagnostic_assist;
+    std::atomic<bool> diagnostic_nearby{false}, diagnostic_suggestion{false};
+    std::atomic<std::shared_ptr<const navigation::Route>> diagnostic_route;
+    std::atomic<std::shared_ptr<const mechanisms::Snapshot>> mechanisms;
+    std::atomic<std::shared_ptr<const std::vector<mechanisms::Observation>>> mechanism_observations;
+    std::atomic<std::shared_ptr<navigation::ProgressChannel>> navigation_progress;
+    std::atomic<unsigned> drawn_route_segments{0};
     TimingSeries cpu, gpu, cpu_context, cpu_ui;
     std::mutex sample_lock, error_lock;
     SampleState sample;

@@ -1,0 +1,37 @@
+#pragma once
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace endfield_map::mechanisms {
+struct Position {
+    float x = 0, y = 0, z = 0;
+};
+enum class Availability : std::uint8_t { unknown, closed, open, blocked };
+enum class TriState : std::int8_t { unknown = -1, no = 0, yes = 1 };
+struct DeviceState {
+    std::uint64_t id = 0;
+    Availability availability = Availability::unknown;
+    TriState can_activate = TriState::unknown;
+    bool permanent_unlock = false;
+    int raw_state = -1;
+    std::string evidence; // diagnostic only; not part of semantic revision
+};
+struct Control {
+    std::uint64_t id = 0, target = 0;
+    Position position{}; // verified physical interaction point, not a remote target
+    TriState can_activate = TriState::unknown;
+    bool permanent_unlock = false;
+};
+// Immutable, scene-scoped observations. Missing entries remain unknown. A null
+// snapshot is reserved for offline geometry-only diagnostics and legacy tests;
+// production supplies a non-null snapshot even before the first successful read.
+// revision changes on semantic changes, never just because another poll ran.
+struct Snapshot {
+    std::string scene;
+    std::uint64_t generation = 0, revision = 0, received_ms = 0;
+    bool stale = false; // expiry fallback is distinct from a fresh semantic revision
+    std::vector<DeviceState> devices;
+    std::vector<Control> controls;
+};
+} // namespace endfield_map::mechanisms

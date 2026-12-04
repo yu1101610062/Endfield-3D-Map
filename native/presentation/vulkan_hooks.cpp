@@ -1,6 +1,7 @@
 #include "vulkan_device.hpp"
 #include "graphics.hpp"
 #include "state.hpp"
+#include "navigation/gpu_collision.hpp"
 #include "MinHook.h"
 #include <cstring>
 
@@ -355,8 +356,13 @@ bool install() {
     if (!patch("vkGetDeviceProcAddr", reinterpret_cast<void *>(&get_device_proc),
                reinterpret_cast<void **>(&device_proc)))
         return false;
-    return patch("vkCreateInstance", reinterpret_cast<void *>(&create_instance),
-                 reinterpret_cast<void **>(&original_create_instance));
+    const bool installed = patch("vkCreateInstance", reinterpret_cast<void *>(&create_instance),
+                                 reinterpret_cast<void **>(&original_create_instance));
+    if (installed)
+        navigation::set_gpu_vulkan_loader(reinterpret_cast<void *>(instance_proc),
+                                         reinterpret_cast<void *>(device_proc),
+                                         reinterpret_cast<void *>(original_create_instance));
+    return installed;
 }
 } // namespace endfield_map::presentation::vk
 namespace endfield_map::presentation {
