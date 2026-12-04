@@ -40,6 +40,8 @@ struct Surfaces {
 };
 // Optional, version-bound offline collision window. Never required for motion recognition.
 std::shared_ptr<const Surfaces> load_window(const std::filesystem::path &, const assets::Json &metadata);
+// Prefer traversal/<resource version>/<scene>.bin, then the legacy single-scene file.
+std::shared_ptr<const Surfaces> load_scene(const std::filesystem::path &directory, const assets::Json &metadata);
 
 struct Contact {
     Point position{};

@@ -5,6 +5,41 @@
 #include <unordered_map>
 
 namespace endfield_map::assets {
+unsigned interactive_model_reference(View bytes, unsigned root, unsigned id) {
+    Cursor r(bytes);
+    require(r.get<std::uint8_t>() == 26 && r.get<unsigned>() == root, "Unsupported interactive model layout");
+    r.skip(4);
+    require(r.get<unsigned>() == root, "Interactive base template mismatch");
+    unsigned model = 0;
+    if (id == root) {
+        // The prefix contains an authored hash list. Its length varies by
+        // template (e.g. Wuling bridges carry three entries, rainbow zero).
+        r.seek(13);
+        auto hashes = checked_size(r.get<unsigned>(), 4096);
+        r.seek(32 + 4 * hashes);
+        model = r.get<unsigned>();
+    } else {
+        // Known optional model-override record, validated on both field
+        // tags and its referenced template. Unsupported variants are omitted.
+        for (size_t i = 13; i + 92 <= bytes.size(); ++i) {
+            Cursor v(View(bytes).subspan(i, 92));
+            if (v.get<unsigned>() != id || v.get<unsigned>() != 14)
+                continue;
+            v.seek(70);
+            if (v.get<std::uint8_t>() != 2 || v.get<std::uint8_t>() != 1)
+                continue;
+            auto candidate = v.get<unsigned>();
+            // The next optional field starts with tag 2, followed by its
+            // own presence/value bytes; it is not a UInt32 constant 2.
+            if (v.get<std::uint8_t>() != 2)
+                continue;
+            require(!model, "Ambiguous interactive model override");
+            model = candidate;
+        }
+    }
+    require(model, "Interactive model not resolved");
+    return model;
+}
 namespace {
 using Id = std::uint64_t;
 bool valid(Point p) {
@@ -101,35 +136,11 @@ struct BridgeModels {
         if (fresh)
             it->second = files.at(paths.at(root)).read();
         auto &bytes = it->second;
-        Cursor r(bytes);
-        require(r.get<std::uint8_t>() == 26 && r.get<unsigned>() == root,
-                "Unsupported interactive model layout");
-        r.skip(4);
-        require(r.get<unsigned>() == root, "Interactive base template mismatch");
-        unsigned model = 0;
-        if (id == root) {
-            r.seek(32);
-            model = r.get<unsigned>();
-        } else {
-            // Known optional model-override record, validated on both field
-            // tags and its referenced template. Unsupported variants are omitted.
-            for (size_t i = 13; i + 92 <= bytes.size(); ++i) {
-                Cursor v(View(bytes).subspan(i, 92));
-                if (v.get<unsigned>() != id || v.get<unsigned>() != 14)
-                    continue;
-                v.seek(70);
-                if (v.get<std::uint8_t>() != 2 || v.get<std::uint8_t>() != 1)
-                    continue;
-                auto candidate = v.get<unsigned>();
-                if (v.get<unsigned>() != 2)
-                    continue;
-                require(!model, "Ambiguous interactive model override");
-                model = candidate;
-            }
-        }
-        require(model, "Interactive model not resolved");
+        auto model = interactive_model_reference(bytes, root, id);
         auto result = names.lookup(model);
-        require(result.starts_with("int_rainbow_mushroom") && result.ends_with("_postmodel"),
+        require(result.starts_with("int_") && result.ends_with("_postmodel") &&
+                    result.find_first_not_of(
+                        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == result.npos,
                 "Unsupported dynamic bridge model");
         return "assets/beyond/dynamicassets/gameplay/interactives/postmodels/" + result + ".prefab";
     }

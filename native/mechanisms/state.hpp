@@ -1,4 +1,6 @@
 #pragma once
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -16,7 +18,15 @@ struct DeviceState {
     bool permanent_unlock = false;
     int raw_state = -1;
     std::string evidence; // diagnostic only; not part of semantic revision
+    std::vector<int> available_stops; // validated lift floor mask; empty means no per-floor observation
 };
+inline bool stops_open(const DeviceState &state, const std::array<int, 2> &stops) {
+    if (state.available_stops.empty()) return true;
+    for (int stop : stops)
+        if (stop < 0 || std::size_t(stop) >= state.available_stops.size() || state.available_stops[stop] != 1)
+            return false;
+    return true;
+}
 struct Control {
     std::uint64_t id = 0, target = 0;
     Position position{}; // verified physical interaction point, not a remote target

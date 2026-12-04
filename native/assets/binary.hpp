@@ -80,7 +80,7 @@ class Cursor {
     }
 };
 Bytes read_file(const std::filesystem::path &, size_t limit = allocation_limit);
-Bytes read_range(const std::filesystem::path &, std::uint64_t offset, std::uint64_t length);
+Bytes read_range(const std::filesystem::path &, std::uint64_t offset, std::uint64_t length, size_t limit = allocation_limit);
 void write_file(const std::filesystem::path &, View);
 std::string utf8(const std::filesystem::path &);
 std::string utf16(View);

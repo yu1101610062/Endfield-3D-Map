@@ -13,6 +13,12 @@ void save_json(const std::filesystem::path &path, const Json &value) {
 } // namespace
 int wmain(int argc, wchar_t **argv) {
     try {
+        if (argc == 5 && std::wstring_view(argv[1]) == L"--collision-cache") {
+            Installation installed(argv[2]);
+            save_json(std::filesystem::path(argv[4]).wstring()+L".json",
+                      installed.collision_cache(utf8(argv[3]),argv[4]));
+            return 0;
+        }
         if (argc == 4 && std::wstring_view(argv[1]) == L"--scenes") {
             Installation installed(argv[2]);
             save_json(argv[3], installed.scenes());

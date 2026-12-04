@@ -23,7 +23,8 @@ inline RouteState refresh_route_state(Route &route, const mechanisms::Snapshot *
     if (current) for (const auto &s : snapshot->devices) {
         const auto [it, fresh] = states.emplace(s.id, s);
         if (!fresh && (it->second.availability != s.availability ||
-                       it->second.permanent_unlock != s.permanent_unlock))
+                       it->second.permanent_unlock != s.permanent_unlock ||
+                       it->second.available_stops != s.available_stops))
             it->second.availability = mechanisms::Availability::unknown;
     }
     auto state = [&](std::uint64_t id) {
@@ -72,6 +73,11 @@ inline RouteState refresh_route_state(Route &route, const mechanisms::Snapshot *
             for (auto id : {segment.device, segment.support_devices[0], segment.support_devices[1]}) {
                 if (!id) continue;
                 const auto d = state(id);
+                if (id == segment.device && segment.action == Action::lift &&
+                    d.availability == mechanisms::Availability::open && !mechanisms::stops_open(d, segment.stops)) {
+                    mark(RouteAvailability::blocked, id);
+                    continue;
+                }
                 if (d.availability == mechanisms::Availability::open ||
                     (d.availability == mechanisms::Availability::closed && d.permanent_unlock && unlocked.contains(id)))
                     continue;

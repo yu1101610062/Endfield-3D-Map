@@ -12,7 +12,7 @@ struct FileEntry {
     std::filesystem::path chunk;
     std::uint64_t offset = 0, length = 0;
     std::optional<std::uint64_t> iv;
-    Bytes read() const;
+    Bytes read(size_t limit = allocation_limit) const;
 };
 struct Catalog {
     std::uint32_t version = 0;

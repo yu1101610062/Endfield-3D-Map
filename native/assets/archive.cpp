@@ -41,8 +41,8 @@ Bytes chacha20(View source, std::span<const std::uint8_t, 32> key, std::span<con
     }
     return out;
 }
-Bytes FileEntry::read() const {
-    auto bytes = read_range(chunk, offset, length);
+Bytes FileEntry::read(size_t limit) const {
+    auto bytes = read_range(chunk, offset, length, limit);
     if (!iv)
         return bytes;
     std::array<std::uint8_t, 12> nonce{};

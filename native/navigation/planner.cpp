@@ -90,6 +90,7 @@ struct Planner::Impl {
         // 0 validated, 1 optimistic air candidate, 2 blocked. Pending edges
         // participate only in internal searches, never in a published route.
         unsigned validation = 0;
+        std::array<int, 2> stops{-1, -1};
     };
     struct Node {
         assets::NavigationFace face;
@@ -184,7 +185,8 @@ struct Planner::Impl {
                 // Conflicting duplicate observations never grant access.
                 auto [it, fresh] = mechanism_states.emplace(state.id, state);
                 if (!fresh && (it->second.availability != state.availability ||
-                               it->second.permanent_unlock != state.permanent_unlock))
+                               it->second.permanent_unlock != state.permanent_unlock ||
+                               it->second.available_stops != state.available_stops))
                     it->second.availability = mechanisms::Availability::unknown;
             }
         cached_goal = -1;
@@ -204,6 +206,11 @@ struct Planner::Impl {
         return nodes[node].bridge < 0 || device_open(bridges[nodes[node].bridge].device, unlocked);
     }
     bool edge_open(const Edge &edge, const Unlocks &unlocked) const {
+        if (mechanism_snapshot && edge.action == Action::lift) {
+            const auto state = mechanism_states.find(edge.device);
+            if (state == mechanism_states.end() || !mechanisms::stops_open(state->second, edge.stops))
+                return false;
+        }
         // A jump between two distinct dynamic decks requires BOTH decks, even
         // though its historical display device field names only one of them.
         return edge.validation != 2 && device_open(edge.device, unlocked) &&
@@ -429,7 +436,7 @@ struct Planner::Impl {
         return result;
     }
     void edge(int u, int v, Point a, Point b, Action action, bool check = false, bool sprint = false,
-              std::uint64_t device = 0) {
+              std::uint64_t device = 0, std::array<int, 2> stops = {-1, -1}) {
         if (u == v || nodes[u].face.area || nodes[v].face.area)
             return;
         int w = std::max(wall(nodes[u].center, a), wall(b, nodes[v].center));
@@ -451,7 +458,7 @@ struct Planner::Impl {
             defer_validation && options.lazy_validation && (action == Action::jump || action == Action::drop);
         for (int id : nodes[u].out) {
             auto &e = edges[id];
-            if (e.to != v || e.action != action || e.device != device)
+            if (e.to != v || e.action != action || e.device != device || e.stops != stops)
                 continue;
             if (e.validation == 0 && e.cost <= cost)
                 return;
@@ -462,7 +469,7 @@ struct Planner::Impl {
         }
         int id = int(edges.size());
         edges.push_back({u, v, a, b, action, check || w == 1 || nodes[u].auxiliary || nodes[v].auxiliary,
-                         sprint, device, std::max(cost, .001f), pending ? 1u : 0u});
+                         sprint, device, std::max(cost, .001f), pending ? 1u : 0u, stops});
         nodes[u].out.push_back(id);
         nodes[v].in.push_back(id);
     }
@@ -608,7 +615,8 @@ struct Planner::Impl {
                         continue;
                     if (action == Action::platform && (wall(u.point, a) == 2 || wall(v.point, b) == 2))
                         continue;
-                    edge(u.face, v.face, u.point, v.point, action, true, false, link.source);
+                    edge(u.face, v.face, u.point, v.point, action, true, false, link.source,
+                         action == Action::lift ? std::array{int(i), int(j)} : std::array{-1, -1});
                 }
         }
     }
@@ -1673,12 +1681,12 @@ struct Planner::Impl {
         bool blocked = false;
         auto append = [&](Point a, Point b, Action action, bool check, bool sprint,
                           std::uint64_t device, std::uint64_t control = 0,
-                          std::array<std::uint64_t, 2> supports = {}) {
+                          std::array<std::uint64_t, 2> supports = {}, std::array<int, 2> stops = {-1, -1}) {
             if (distance(a, b) < .01f && action != Action::activate && action != Action::jump && action != Action::drop)
                 return;
             out.distance += distance(a, b);
             out.needs_check |= check;
-            out.segments.push_back({a, b, action, check, sprint, device, control, supports});
+            out.segments.push_back({a, b, action, check, sprint, device, control, supports, stops});
         };
         auto walk_line = [&](Point a, Point b, bool check) {
             int bridge = nodes[node].bridge;
@@ -1727,7 +1735,7 @@ struct Planner::Impl {
                 return nodes[face].bridge >= 0 ? bridges[nodes[face].bridge].device : 0;
             };
             append(edge.a, edge.b, edge.action, edge.check, edge.sprint, edge.device, 0,
-                   {deck_device(edge.from), deck_device(edge.to)});
+                   {deck_device(edge.from), deck_device(edge.to)}, edge.stops);
             node = edge.to;
             point = edge.b;
         }

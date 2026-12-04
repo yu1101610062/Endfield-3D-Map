@@ -1,5 +1,7 @@
 #include "assets/archive.hpp"
 #include "assets/connections.hpp"
+#include "assets/collision.hpp"
+#include <cmath>
 #include <iostream>
 using namespace endfield_map::assets;
 void check(bool ok, const char *message) {
@@ -17,6 +19,23 @@ template <class F> void rejects(F action) {
 }
 int main() {
     try {
+        // Retained installed LevelData wall record (resource 29286495), with
+        // the enclosing list count narrowed to this one complete group.
+        const std::string wall_hex="2b0100000008028819e7c47232b743264af0c4c0794b420000d0410094b03f0200000000ff000000000000000000010000000a028819e7c47232b743264af0c4c07947420000c8410050c23e000172f2b0437272bd43ffffffff02000000a1fbe3c41344f0c46f37eac43850f0c4000000400000a0400200000072f2b04372f2b643feffffff2d3451d309000000925f0100";
+        Bytes wall_bytes;
+        for(size_t i=0;i<wall_hex.size();i+=2)wall_bytes.push_back(std::uint8_t(std::stoul(wall_hex.substr(i,2),nullptr,16)));
+        auto walls=collision_walls(wall_bytes);
+        check(walls.size()==1 && walls[0].id==90002 && walls[0].flags==2 &&
+              std::abs(walls[0].low-353.8941f)<.001f && std::abs(walls[0].x0+1823.8634f)<.001f,
+              "Authored air wall lost its shape or scripted condition");
+        wall_bytes.pop_back();rejects([&]{collision_walls(wall_bytes);});
+        Json collision_counts=Json::object();rejects([&]{collision_shapes(Bytes(16),Bytes(16),29286495,collision_counts);});
+        const std::string bridge_hex="1ab6aa030004000000b6aa030003000000d9691509cdf46366971a3f5d050000009700fa4c01040000803f00c6aa0300";
+        Bytes bridge_bytes;
+        for(size_t i=0;i<bridge_hex.size();i+=2)bridge_bytes.push_back(std::uint8_t(std::stoul(bridge_hex.substr(i,2),nullptr,16)));
+        check(interactive_model_reference(bridge_bytes,240310,240310)==240326,
+              "Variable template prefix displaced authored Wuling bridge model");
+        bridge_bytes.pop_back();rejects([&]{interactive_model_reference(bridge_bytes,240310,240310);});
         std::array<std::uint8_t, 32> key{};
         for (unsigned i = 0; i < 32; ++i)
             key[i] = static_cast<std::uint8_t>(i);

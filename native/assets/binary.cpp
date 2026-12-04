@@ -6,10 +6,10 @@
 #include <windows.h>
 
 namespace endfield_map::assets {
-Bytes read_range(const std::filesystem::path &path, std::uint64_t offset, std::uint64_t length) {
+Bytes read_range(const std::filesystem::path &path, std::uint64_t offset, std::uint64_t length, size_t limit) {
     const auto size = std::filesystem::file_size(path);
     require(offset <= size && length <= size - offset, "File slice is out of bounds");
-    Bytes result(checked_size(length));
+    Bytes result(checked_size(length, limit));
     std::ifstream input(path, std::ios::binary);
     require(input.good(), "Cannot open resource");
     input.seekg(static_cast<std::streamoff>(offset));
@@ -20,7 +20,7 @@ Bytes read_range(const std::filesystem::path &path, std::uint64_t offset, std::u
 }
 Bytes read_file(const std::filesystem::path &path, size_t limit) {
     auto size = checked_size(std::filesystem::file_size(path), limit);
-    return read_range(path, 0, size);
+    return read_range(path, 0, size, limit);
 }
 void write_file(const std::filesystem::path &path, View bytes) {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);

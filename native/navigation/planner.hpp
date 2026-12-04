@@ -55,6 +55,7 @@ struct Segment {
     std::uint64_t device = 0;
     std::uint64_t control = 0;
     std::array<std::uint64_t, 2> support_devices{}; // both decks of a jump, including hidden endpoint dependencies
+    std::array<int, 2> stops{-1, -1}; // authored lift floor indices, not nearest height ranks
 };
 struct Route {
     Status status = Status::none;

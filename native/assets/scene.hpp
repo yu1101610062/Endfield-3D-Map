@@ -91,6 +91,7 @@ class Installation {
     std::map<std::string, FileEntry> files;
     std::map<std::string, FileEntry> connection_files;
     std::map<std::string, std::string> dynamic_navigation_assets;
+    std::map<std::string, std::string> collision_assets;
     std::map<std::string, Level> levels;
     std::map<std::string, Chunks> nav;
     std::map<std::string, std::map<std::uint64_t, Chunks>> partitions;
@@ -112,6 +113,7 @@ class Installation {
     Json config_json(const std::string &);
     Json scenes() const;
     Scene load(const std::string &, const Cancel & = {});
+    Json collision_cache(const std::string &, const std::filesystem::path &output, const Cancel & = {});
     Image plan(const Scene &, int tier = -1, const Cancel & = {});
     Image patch(const Scene &, int tier, std::array<int, 4> box, unsigned atlas = 1500, const Cancel & = {});
 };

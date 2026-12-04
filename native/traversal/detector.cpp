@@ -35,7 +35,7 @@ std::shared_ptr<const Surfaces> load_window(const std::filesystem::path &file, c
         h.scene[63] || !meta.contains("scene_id") || meta.at("scene_id") != h.scene ||
         !meta.contains("resource_version") || meta.at("resource_version") != h.version || !valid(h.center) ||
         !(h.radius > 0 && h.radius <= 2000 && h.half_height > 0 && h.half_height <= 2000) || h.boxes > 8192 ||
-        !h.triangles || h.triangles > 400000)
+        (!h.triangles && magic != "EFWALK04") || h.triangles > 400000)
         return {};
     std::vector<Box> boxes(h.boxes);
     if (h.boxes && !in.read(reinterpret_cast<char *>(boxes.data()), sizeof(Box) * h.boxes))
@@ -82,7 +82,7 @@ std::shared_ptr<const Surfaces> load_window(const std::filesystem::path &file, c
         static_assert(sizeof(ObstacleHeader) == 24);
         if (!in.read(reinterpret_cast<char *>(&o), sizeof(o)) || !valid(o.center) ||
             !(o.radius > 0 && o.radius <= 2000 && o.half_height > 0 && o.half_height <= 2000) ||
-            !o.triangles || o.triangles > 6000000)
+            !o.triangles || o.triangles > 32000000)
             return {};
         // Reject a truncated payload before allocating its declared mesh.
         const auto begin = in.tellg();
@@ -115,6 +115,24 @@ std::shared_ptr<const Surfaces> load_window(const std::filesystem::path &file, c
     return std::make_shared<Surfaces>(h.center, h.radius, h.half_height, std::move(boxes),
                                       auto_camera::Terrain(vertices), std::move(caps), std::move(walls),
                                       Movement{}, std::move(obstacles));
+}
+
+std::shared_ptr<const Surfaces> load_scene(const std::filesystem::path &directory, const assets::Json &meta) {
+    if (!meta.contains("scene_id") || !meta.at("scene_id").is_string() ||
+        !meta.contains("resource_version") || !meta.at("resource_version").is_number_integer() ||
+        meta.at("resource_version") < 0) return {};
+    const auto scene = meta.at("scene_id").get<std::string>();
+    if (scene.empty() || scene.size() >= 64 ||
+        scene.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != scene.npos)
+        return {};
+    const auto version = meta.at("resource_version").get<std::uint64_t>();
+    if (version > UINT32_MAX) return {};
+    const auto path = directory / L"traversal" / std::to_string(version) / (scene + ".bin");
+    // A present but invalid override must not silently restore older geometry.
+    std::error_code error;
+    if (std::filesystem::exists(path, error)) return load_window(path, meta);
+    if (error) return {};
+    return load_window(directory / L"traversal.bin", meta);
 }
 
 std::optional<Assist> Surfaces::candidate(Point feet) const {

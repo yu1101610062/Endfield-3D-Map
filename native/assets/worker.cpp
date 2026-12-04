@@ -1,6 +1,8 @@
 #include "worker.hpp"
 #include "scene.hpp"
 #include "worker_protocol.hpp"
+#include "win32_raii.hpp"
+#include "collision.hpp"
 #include <memory>
 #include <deque>
 #include <limits>
@@ -11,6 +13,33 @@
 
 namespace endfield_map::assets {
 namespace {
+void prepare_collision(Installation &installed, Scene &scene, const Cancel &cancel) {
+    // Runs in the asset worker process, never in a gameplay callback. The
+    // runtime builds its immutable BVH on its own background loader afterwards.
+    const auto directory = win32::self_path().parent_path();
+    const auto path = directory / L"traversal" / std::to_string(scene.version) / (scene.id + ".bin");
+    try {
+        auto sidecar = path;
+        sidecar += L".json";
+        if (collision_cache_matches(path, scene.id, scene.version)) {
+            try {
+                auto saved = Json::parse(read_file(sidecar, 1024 * 1024));
+                if (saved.value("generator_revision", 0u) == collision_generator_revision &&
+                    saved.value("scene", "") == scene.id && saved.value("version", 0u) == scene.version)
+                    return;
+            } catch (const std::exception &) {
+            }
+        }
+        if (!std::filesystem::exists(path) &&
+            collision_cache_matches(directory / L"traversal.bin", scene.id, scene.version))
+            return;
+        auto report = installed.collision_cache(scene.id, path, cancel).dump(2);
+        write_file(sidecar, View(reinterpret_cast<const std::uint8_t *>(report.data()), report.size()));
+    } catch (const std::exception &e) {
+        cancellation(cancel);
+        scene.warnings.push_back(std::string("Static collision cache unavailable: ") + e.what());
+    }
+}
 template <class T> Json binary_vector(const std::vector<T> &v) {
     const auto *p = reinterpret_cast<const std::uint8_t *>(v.data());
     return Json::binary(Bytes(p, p + v.size() * sizeof(T)));
@@ -23,8 +52,8 @@ Json mesh_packet(const Scene &scene, const Cancel &cancel) {
                     {"sides", binary_vector(mesh.sides)},
                     {"bounds", {mesh.low.x, mesh.low.y, mesh.low.z, mesh.high.x, mesh.high.y, mesh.high.z}}};
     meta["navigation"] = {{"faces", binary_vector(navigation_faces(scene.geometry))},
-                           {"triangles", binary_vector(scene.geometry.triangles)},
-                           {"owners", binary_vector(scene.geometry.triangle_faces)}};
+                          {"triangles", binary_vector(scene.geometry.triangles)},
+                          {"owners", binary_vector(scene.geometry.triangle_faces)}};
     return meta;
 }
 } // namespace
@@ -129,9 +158,10 @@ int run_worker(std::uintptr_t map_value, std::uintptr_t command_value, std::uint
             if (!scene || scene->id != request.scene)
                 scene = std::make_unique<Scene>(installed->load(request.scene, cancelled));
             Json packet;
-            if (request.kind == ipc::Kind::scene)
+            if (request.kind == ipc::Kind::scene) {
+                prepare_collision(*installed, *scene, cancelled);
                 packet = mesh_packet(*scene, cancelled);
-            else if (request.kind == ipc::Kind::plan) {
+            } else if (request.kind == ipc::Kind::plan) {
                 auto hit = std::find_if(plans.begin(), plans.end(), [&](const auto &p) {
                     return p.scene == scene->id && p.tier == request.tier;
                 });

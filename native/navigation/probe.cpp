@@ -32,7 +32,7 @@ int wmain(int argc, wchar_t **argv) {
             std::erase_if(s.connections, [](const auto &link) { return link.kind == "bridge"; });
         s.floors = loaded.floor_regions;
         auto collision_start = std::chrono::steady_clock::now();
-        s.surfaces = traversal::load_window(std::filesystem::path(argv[0]).parent_path() / L"traversal.bin",
+        s.surfaces = traversal::load_scene(std::filesystem::path(argv[0]).parent_path(),
                                             assets::scene_metadata(loaded));
         double collision_ms =
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - collision_start)

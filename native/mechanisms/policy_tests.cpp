@@ -60,7 +60,12 @@ int main() {
         check(travelling.availability==Availability::open && travelling.can_activate==stopped.can_activate,
               "Lift motion or unavailable current-floor interaction must not change connectivity");
         l.available_list={{1,0}};
-        check(classify(lift,l,29286495,1100).availability==Availability::unknown,"Unavailable floor accepted");
+        auto partial=classify(lift,l,29286495,1100);
+        check(partial.availability==Availability::open && !stops_open(partial,{0,1}),"Unavailable floor accepted");
+        l.lift_max_floor=3; l.available_list={{1,1,0}};
+        partial=classify(lift,l,29286495,1100);
+        check(stops_open(partial,{0,1}) && !stops_open(partial,{0,2}),"Unrelated locked floor disabled usable lift journey");
+        l.lift_max_floor=2;
         l.available_list={{1,1}}; l.server_available_list={{0,1}};
         check(classify(lift,l,29286495,1100).availability==Availability::unknown,"Conflicting lift floors accepted");
         l.server_available_list.reset(); l.available_list.reset();

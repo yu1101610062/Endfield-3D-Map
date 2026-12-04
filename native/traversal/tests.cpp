@@ -1,4 +1,5 @@
 #include "detector.hpp"
+#include "assets/collision.hpp"
 #include <iostream>
 #include <stdexcept>
 #include <fstream>
@@ -56,6 +57,7 @@ void cache_tests() {
     };
     assets::Json meta = {{"scene_id", "test"}, {"resource_version", 7}};
     write(bytes);
+    check(assets::collision_cache_matches(path,"test",7), "cache worker rejected complete file");
     auto loaded = load_window(path, meta);
     check(loaded && loaded->obstacles, "v4 retains obstacle mesh with no air-wall section");
     check(loaded->obstacles->terrain.intersects_segment({0, 1, 0}, {2, 1, 0}), "vertical solid retained");
@@ -63,19 +65,51 @@ void cache_tests() {
           "wrong collision scene rejected");
     check(!load_window(path, {{"scene_id", "test"}, {"resource_version", 8}}),
           "wrong collision version rejected");
+    // A collision-only map has no fabricated support surfaces.
+    auto solids_only=bytes;
+    solids_only.erase(solids_only.begin()+sizeof(h),solids_only.begin()+support_end);
+    auto empty_support=h;empty_support.triangles=0;
+    std::memcpy(solids_only.data(),&empty_support,sizeof(h));
+    write(solids_only);
+    loaded=load_window(path,meta);
+    check(loaded && loaded->obstacles && loaded->caps.empty(), "collision-only cache rejected");
     auto broken = bytes;
     broken.pop_back();
     write(broken);
     check(!load_window(path, meta), "truncated collision mesh rejected");
+    check(!assets::collision_cache_matches(path,"test",7), "cache worker accepted truncated file");
     broken = bytes;
     broken.push_back(0);
     write(broken);
     check(!load_window(path, meta), "trailing collision bytes rejected");
     broken = bytes;
-    const std::uint32_t excessive = 6000001;
+    const std::uint32_t excessive = 32000001;
     std::memcpy(broken.data() + support_end + 8 + 20, &excessive, 4);
     write(broken);
     check(!load_window(path, meta), "excessive collision count rejected");
+    // Scene-specific caches take priority and never leak geometry across maps.
+    auto directory=path.parent_path()/"endfield-traversal-scene-test";
+    auto named=directory/"traversal"/"7"/"test.bin";
+    std::filesystem::create_directories(named.parent_path());
+    auto save=[&](const auto &file,const auto &data) {
+        std::ofstream out(file,std::ios::binary|std::ios::trunc);out.write(data.data(),data.size());
+        check(bool(out),"scene cache fixture write");
+    };
+    save(directory/"traversal.bin",bytes);save(named,solids_only);
+    check(load_scene(directory,meta)!=nullptr,"scene-specific collision cache not selected");
+    check(!load_scene(directory,{{"scene_id","other"},{"resource_version",7}}),"cross-map fallback leaked collision");
+    check(!load_scene(directory,{{"scene_id","test"},{"resource_version",8}}),"cross-version collision accepted");
+    check(!load_scene(directory,{{"scene_id","../test"},{"resource_version",7}}),"scene path escaped cache directory");
+    save(named,std::vector<char>{});
+    check(!load_scene(directory,meta),"invalid named cache silently fell back to older geometry");
+    std::filesystem::remove(named);
+    check(load_scene(directory,meta)!=nullptr,"legacy matching scene cache was lost");
+    std::filesystem::remove(directory/"traversal.bin");
+    std::filesystem::remove(named.parent_path());std::filesystem::remove(directory/"traversal");std::filesystem::remove(directory);
+    assets::write_collision_cache(path,"test",7,{{1,0,-2},{1,4,-2},{1,0,2}},{{0,-1,0,1,0,4,9,2}});
+    loaded=load_window(path,meta);
+    check(loaded && loaded->obstacles && loaded->walls.size()==1 && loaded->walls[0].flags==2 &&
+        loaded->obstacles->terrain.intersects_segment({0,1,0},{2,1,0}),"native exporter/loader collision round trip failed");
     auto legacy = bytes;
     legacy.resize(support_end);
     std::memcpy(legacy.data(), "EFWALK01", 8);

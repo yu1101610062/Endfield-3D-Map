@@ -49,7 +49,7 @@ target_include_directories(map_texture_decoder PUBLIC ${texturedecoder_SOURCE_DI
 add_library(map_assets STATIC
   native/assets/binary.cpp native/assets/archive.cpp native/assets/vfs.cpp native/assets/unity.cpp
   native/assets/scene.cpp native/assets/texture.cpp native/assets/mechanisms.cpp native/assets/connections.cpp native/assets/bridges.cpp
-  native/assets/regions.cpp native/assets/patch.cpp)
+  native/assets/regions.cpp native/assets/patch.cpp native/assets/collision.cpp)
 target_include_directories(map_assets PUBLIC native ${brotli_SOURCE_DIR}/c/include)
 target_link_libraries(map_assets PUBLIC nlohmann_json::nlohmann_json brotlidec map_texture_decoder)
 add_executable(map_assets_tool native/assets/main.cpp)

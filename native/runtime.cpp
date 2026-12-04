@@ -129,7 +129,7 @@ void write_navigation_diagnostics() noexcept {
                 {"devices", Json::array()}, {"controls", Json::array()}};
             for (const auto &d : devices->devices) report["devices"].push_back({
                 {"id", d.id}, {"availability", int(d.availability)}, {"can_activate", int(d.can_activate)},
-                {"permanent", d.permanent_unlock}, {"raw_state", d.raw_state}, {"evidence", d.evidence}});
+                {"permanent", d.permanent_unlock}, {"raw_state", d.raw_state}, {"evidence", d.evidence}, {"available_stops", d.available_stops}});
             for (const auto &c : devices->controls) report["controls"].push_back({
                 {"id", c.id}, {"target", c.target}, {"position", {c.position.x, c.position.y, c.position.z}},
                 {"can_activate", int(c.can_activate)}, {"permanent", c.permanent_unlock}});

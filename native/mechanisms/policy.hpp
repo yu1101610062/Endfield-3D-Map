@@ -100,16 +100,17 @@ inline DeviceState classify(const Definition &d, const Observation &o, std::uint
     // These states are floors/positions, not a Boolean open flag. A confirmed
     // callable device remains usable at floor zero; never use state!=0 here.
     if (d.request.kind == "lift" && type == "Beyond.Gameplay.Core.LifterCoreComponent") {
-        // Floor restrictions must be known. Until per-floor edges are encoded,
-        // a partially enabled lift is not promised as an all-floor connection.
+        // A floor mask constrains each boarding/alighting pair separately.
         const auto &floors = o.available_list ? o.available_list : o.server_available_list;
         const bool consistent = !o.available_list || !o.server_available_list ||
                                  *o.available_list == *o.server_available_list;
         if (consistent && floors && o.lift_max_floor && *o.lift_max_floor > 1 &&
             floors->size() == static_cast<std::size_t>(*o.lift_max_floor) &&
-            std::all_of(floors->begin(), floors->end(), [](int enabled) { return enabled == 1; }) &&
-            o.logic_state && *o.logic_state >= 0 && *o.logic_state < *o.lift_max_floor)
+            std::all_of(floors->begin(), floors->end(), [](int enabled) { return enabled == 0 || enabled == 1; }) &&
+            o.logic_state && *o.logic_state >= 0 && *o.logic_state < *o.lift_max_floor) {
             result.availability = Availability::open;
+            result.available_stops = *floors;
+        }
     } else if (d.request.kind == "platform" && type == "Beyond.Gameplay.Core.ManualMovePlatformComponent") {
         if (o.logic_state && *o.logic_state >= 0 && o.platform_current_index &&
             *o.platform_current_index >= 0 && o.platform_target_index && *o.platform_target_index >= 0)
@@ -132,7 +133,7 @@ inline bool same_semantics(const Snapshot &a, const Snapshot &b) {
     for (std::size_t i = 0; i < a.devices.size(); ++i) {
         const auto &x = a.devices[i]; const auto &y = b.devices[i];
         if (x.id != y.id || x.availability != y.availability || x.can_activate != y.can_activate ||
-            x.permanent_unlock != y.permanent_unlock) return false;
+            x.permanent_unlock != y.permanent_unlock || x.available_stops != y.available_stops) return false;
     }
     for (std::size_t i = 0; i < a.controls.size(); ++i) {
         const auto &x = a.controls[i]; const auto &y = b.controls[i];

@@ -1,5 +1,6 @@
 #include "scene.hpp"
 #include "connections.hpp"
+#include "collision.hpp"
 #include <regex>
 #include <cmath>
 #include <numeric>
@@ -80,8 +81,9 @@ void tile_geometry(View bytes, Point origin, Geometry &out) {
             face.points.push_back(corners[idx[j]]);
             auto neighbour = idx[j + 6];
             require(!neighbour || neighbour >= 0x8000 || neighbour <= n, "Invalid navigation neighbour");
-            face.neighbours[j] = !neighbour ? -1 : neighbour >= 0x8000 ? -2 - (neighbour & 7)
-                                                                         : base_face + neighbour - 1;
+            face.neighbours[j] = !neighbour            ? -1
+                                 : neighbour >= 0x8000 ? -2 - (neighbour & 7)
+                                                       : base_face + neighbour - 1;
         }
         r.seek(detail_at + i * 12);
         auto vb = r.get<unsigned>(), tb = r.get<unsigned>();
@@ -109,7 +111,8 @@ void append_geometry(Geometry &dest, Geometry &&source) {
         dest.triangle_faces.push_back(f + first);
     for (auto &face : source.faces)
         for (auto &n : face.neighbours)
-            if (n >= 0) n += static_cast<int>(first);
+            if (n >= 0)
+                n += static_cast<int>(first);
     dest.faces.insert(dest.faces.end(), std::make_move_iterator(source.faces.begin()),
                       std::make_move_iterator(source.faces.end()));
     dest.triangles.insert(dest.triangles.end(), source.triangles.begin(), source.triangles.end());
@@ -134,7 +137,9 @@ std::vector<NavigationFace> navigation_faces(const Geometry &g) {
     for (const auto &f : g.faces) {
         require(f.points.size() >= 3 && f.points.size() <= 6, "Invalid navigation polygon size");
         NavigationFace n;
-        n.count = static_cast<unsigned>(f.points.size()); n.area = f.area; n.neighbours = f.neighbours;
+        n.count = static_cast<unsigned>(f.points.size());
+        n.area = f.area;
+        n.neighbours = f.neighbours;
         std::copy(f.points.begin(), f.points.end(), n.points.begin());
         result.push_back(n);
     }
@@ -202,12 +207,18 @@ void Installation::manifest(View payload) {
         auto path = text_at(a.get<unsigned>(), true);
         auto bundle = a.get<unsigned>();
         bool dynamic = path.find("/gameplay/ai/navmesh/moveablesurface/") != path.npos ||
-                       path.find("/gameplay/interactives/postmodels/int_rainbow_mushroom") != path.npos;
-        if (path.find("/navmeshchunks/") == path.npos && path.find("/levelmap/") == path.npos && !dynamic)
+                       path.find("/gameplay/interactives/postmodels/") != path.npos;
+        bool collision = path.find(".fbx##") != path.npos;
+        if (path.find("/navmeshchunks/") == path.npos && path.find("/levelmap/") == path.npos && !dynamic &&
+            !collision)
             continue;
         require(bundle < bundles, "Invalid manifest bundle index");
         b.seek(4 + bundle * bs + 4);
         auto filename = "Data/Bundles/Windows/" + text_at(b.get<unsigned>(), false);
+        if (collision) {
+            collision_assets.emplace(path, filename);
+            continue;
+        }
         if (dynamic) {
             dynamic_navigation_assets.emplace(path, filename);
             continue;
@@ -278,10 +289,12 @@ void Installation::labels() {
 Installation::Installation(const std::filesystem::path &game, const Cancel &cancel)
     : data(game / L"Endfield_Data"), indexes(catalog_paths(data)) {
     auto cat = read_catalog(data, indexes.at("775A31D1"), [](const auto &n) {
-        return ((n.starts_with(level_dir) || n.starts_with(ui_dir) || n.starts_with("Data/Json/LevelData/")) &&
-                n.ends_with(".json")) || (n.starts_with("Data/Json/StringPool/StringPool") && n.ends_with(".byte")) ||
+        return ((n.starts_with(level_dir) || n.starts_with(ui_dir) ||
+                 n.starts_with("Data/Json/LevelData/")) &&
+                n.ends_with(".json")) ||
+               (n.starts_with("Data/Json/StringPool/StringPool") && n.ends_with(".byte")) ||
                n == "Data/Json/Interactive/InteractiveTable.json" ||
-               n.starts_with("Data/Json/Interactive/InteractiveData/data_int_rainbow_mushroom");
+               n.starts_with("Data/Json/Interactive/InteractiveData/");
     });
     version = cat.version;
     for (auto &[name, file] : cat.files) {
@@ -410,11 +423,13 @@ Scene Installation::load(const std::string &id, const Cancel &cancel) {
     out.config = configs.value(id, Json::object());
     out.tier_names = tier_names.value(id, Json::object());
     try {
-        if (map_regions.is_null()) map_regions = config_json("Data/Json/GameplayConfig/MapRegionTable.json");
+        if (map_regions.is_null())
+            map_regions = config_json("Data/Json/GameplayConfig/MapRegionTable.json");
         for (const auto &group : map_regions)
-            if (group.is_array()) for (const auto &region : group)
-                if (region.value("levelId", "") == id && region.value("mapRegionType", 0) == 3)
-                    out.floor_regions.push_back(region);
+            if (group.is_array())
+                for (const auto &region : group)
+                    if (region.value("levelId", "") == id && region.value("mapRegionType", 0) == 3)
+                        out.floor_regions.push_back(region);
     } catch (const std::exception &e) {
         out.warnings.push_back(std::string("Floor regions unavailable: ") + e.what());
     }
@@ -479,7 +494,8 @@ Scene Installation::load(const std::string &id, const Cancel &cancel) {
     out.mechanisms = mechanism_scenes.value(id, Json::array());
     load_connections(out, connection_files, cancel, [&](const std::string &asset) {
         auto key = asset;
-        std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        std::transform(key.begin(), key.end(), key.begin(),
+                       [](unsigned char c) { return char(std::tolower(c)); });
         auto it = dynamic_navigation_assets.find(key);
         require(it != dynamic_navigation_assets.end(), "Dynamic navigation asset missing from manifest");
         auto file = files.find(it->second);
@@ -489,6 +505,149 @@ Scene Installation::load(const std::string &id, const Cancel &cancel) {
     });
     out.warnings.insert(out.warnings.end(), mechanism_warnings.begin(), mechanism_warnings.end());
     return out;
+}
+Json Installation::collision_cache(const std::string &id, const std::filesystem::path &output,
+                                   const Cancel &cancel) {
+    const auto info = levels.find(id);
+    require(info != levels.end() && info->second.valid && !info->second.grids.empty(),
+            "Missing collision scene grids");
+    const auto world = info->second.seamless ? id.substr(0, id.find('_')) : id;
+    const auto prefix = "Data/Streaming/PC/" + world + "/Streaming/";
+    const std::string hashes = "Data/ExtendData/Main/StringPathHash.bin";
+    std::map<std::string, FileEntry> sources;
+    std::set<std::string> required{hashes};
+    for (auto [x, z] : info->second.grids)
+        for (const auto *kind : {"Init", "Streaming"})
+            required.insert(prefix + kind + "ChunkData_" + std::to_string(x) + "_" + std::to_string(z) +
+                            "_0_0.bytes");
+    for (auto &[group, path] : indexes) {
+        cancellation(cancel);
+        auto cat = read_catalog(data, path, [&](const auto &name) { return required.contains(name); });
+        if (cat.files.empty())
+            continue;
+        require(cat.version == version, "Collision catalog version changed");
+        for (auto &[name, entry] : cat.files)
+            sources.emplace(name, std::move(entry));
+    }
+    Json counts = Json::object();
+    std::vector<ColliderShape> shapes;
+    for (auto [x, z] : info->second.grids) {
+        cancellation(cancel);
+        auto suffix = "ChunkData_" + std::to_string(x) + "_" + std::to_string(z) + "_0_0.bytes";
+        auto a = sources.find(prefix + "Init" + suffix), b = sources.find(prefix + "Streaming" + suffix);
+        if (a == sources.end() || b == sources.end()) {
+            counts["missing_chunks"] = counts.value("missing_chunks", 0) + 1;
+            continue;
+        }
+        try {
+            auto unpack = [](const FileEntry &entry) {
+                auto raw = entry.read();
+                Cursor r(raw);
+                auto n = r.get<unsigned>();
+                return lz4_decode(r.take(raw.size() - 4), n, true);
+            };
+            auto decoded = collision_shapes(unpack(a->second), unpack(b->second), version, counts);
+            shapes.insert(shapes.end(), decoded.begin(), decoded.end());
+            counts["chunks"] = counts.value("chunks", 0) + 1;
+        } catch (const std::exception &e) {
+            counts["failed_chunks"] = counts.value("failed_chunks", 0) + 1;
+            counts["last_chunk_error"] = e.what();
+        }
+    }
+    std::set<std::uint64_t> wanted;
+    for (auto &s : shapes)
+        if (!s.box)
+            wanted.insert(s.mesh);
+    // This installation's global string/path index is 170 MiB. Keep its separate
+    // bounded allowance; ordinary bundles retain the default 128 MiB limit.
+    const auto paths = collision_paths(sources.at(hashes).read(256u * 1024 * 1024), wanted);
+    required.clear();
+    for (auto &[key, path] : paths)
+        if (auto it = collision_assets.find(path); it != collision_assets.end())
+            required.insert(it->second);
+    for (auto &[group, index] : indexes) {
+        cancellation(cancel);
+        auto cat = read_catalog(data, index, [&](const auto &name) { return required.contains(name); });
+        if (cat.files.empty())
+            continue;
+        require(cat.version == version, "Collision bundle version changed");
+        for (auto &[name, file] : cat.files)
+            sources.emplace(name, std::move(file));
+    }
+    // Decode each mesh once, then release it after all matching instances.
+    std::map<std::uint64_t, std::vector<const ColliderShape *>> instances;
+    std::set<std::array<std::uint32_t, 14>> poses;
+    for (auto &s : shapes) {
+        std::array<std::uint32_t, 14> pose{};
+        const auto mesh = s.box ? 0 : s.mesh;
+        pose[0] = std::uint32_t(mesh);
+        pose[1] = std::uint32_t(mesh >> 32);
+        pose[2] = std::bit_cast<std::uint32_t>(s.position.x);
+        pose[3] = std::bit_cast<std::uint32_t>(s.position.y);
+        pose[4] = std::bit_cast<std::uint32_t>(s.position.z);
+        for (size_t i = 0; i < 9; ++i)
+            pose[5 + i] = std::bit_cast<std::uint32_t>(s.matrix[i / 3][i % 3]);
+        if (poses.insert(pose).second)
+            instances[mesh].push_back(&s);
+        else
+            counts["duplicate_shapes"] = counts.value("duplicate_shapes", 0) + 1;
+    }
+    std::vector<Point> triangles;
+    for (auto &[key, rows] : instances) {
+        cancellation(cancel);
+        try {
+            std::vector<Point> mesh;
+            if (!key)
+                mesh = collision_box();
+            else {
+                const auto &path = paths.at(key);
+                auto split = path.rfind("##");
+                require(split != path.npos, "Invalid collision mesh name");
+                mesh = collision_mesh(unpack_vfs(sources.at(collision_assets.at(path)).read()),
+                                      path.substr(split + 2));
+            }
+            if (mesh.size() > 96000000 - triangles.size() ||
+                rows.size() > (96000000 - triangles.size()) / mesh.size())
+                throw std::length_error("Collision triangle budget exceeded");
+            for (auto s : rows)
+                for (auto p : mesh)
+                    triangles.push_back(collision_transform(*s, p));
+            counts["retained_shapes"] = counts.value("retained_shapes", size_t{}) + rows.size();
+        } catch (const std::length_error &) {
+            throw;
+        } catch (const std::exception &e) {
+            counts["omitted_mesh_instances"] = counts.value("omitted_mesh_instances", size_t{}) + rows.size();
+            counts["last_mesh_error"] = e.what();
+        }
+    }
+    cancellation(cancel);
+    std::vector<CollisionWall> walls;
+    const auto wall_prefix = "Data/Json/LevelData/" + id + "/";
+    for (auto it = connection_files.lower_bound(wall_prefix);
+         it != connection_files.end() && it->first.starts_with(wall_prefix); ++it) {
+        cancellation(cancel);
+        try {
+            auto bytes = it->second.read();
+            if (bytes.empty() || bytes.front() != 43)
+                continue;
+            auto part = collision_walls(bytes);
+            walls.insert(walls.end(), part.begin(), part.end());
+        } catch (const std::exception &e) {
+            counts["unsupported_wall_files"] = counts.value("unsupported_wall_files", 0) + 1;
+            counts["last_wall_error"] = e.what();
+        }
+    }
+    counts["air_wall_segments"] = walls.size();
+    write_collision_cache(output, id, version, triangles, walls);
+    return {{"scene", id},
+            {"version", version},
+            {"generator_revision", collision_generator_revision},
+            {"triangles", triangles.size() / 3},
+            {"complete", false},
+            {"counts", counts},
+            {"limitations",
+             {"base partitions only", "round/convex and unknown options omitted",
+              "scripted air walls remain conditional; live doors and hazards not inferred"}}};
 }
 Image Installation::plan(const Scene &scene, int tier, const Cancel &cancel) {
     require(scene.version == version, "Scene resource version changed");

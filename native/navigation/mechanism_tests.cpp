@@ -63,6 +63,26 @@ bool has_action(const Route &route, Action action) {
     return std::any_of(route.segments.begin(),route.segments.end(),
                        [&](auto &segment){return segment.action==action;});
 }
+void lift_floor_tests() {
+    auto scene=base();
+    scene.faces={rectangle(0,4,0),rectangle(0,4,20),rectangle(0,4,40)};
+    assets::Connection lift{"lift",800,0,{{2,0,2},{2,20,2},{2,40,2}}};
+    lift.buttons={{801,{2,0,2},0,false},{802,{2,20,2},1,false},{803,{2,40,2},2,false}};
+    scene.connections.push_back(lift);
+    Planner planner(scene,{},Options{true,false});
+    auto states=snapshot();device(*states,800,mechanisms::Availability::open,false);
+    states->devices[0].available_stops={1,1,0};planner.set_mechanisms(states);
+    auto route=planner.route({2,0,2},target(2,20));
+    check(route.status==Status::ready && has_action(route,Action::lift),"Locked third floor blocked usable first-to-second floor journey");
+    const auto segment=std::find_if(route.segments.begin(),route.segments.end(),[](auto &s){return s.action==Action::lift;});
+    check(segment->stops==std::array{0,1},"Lift route lost authored stop indices");
+    check(refresh_route_state(route,states.get(),scene.id,scene.generation).availability==RouteAvailability::valid,"Usable partial lift route invalidated");
+    auto closed=std::make_shared<mechanisms::Snapshot>(*states);closed->devices[0].available_stops={1,0,1};
+    check(refresh_route_state(route,closed.get(),scene.id,scene.generation).availability==RouteAvailability::blocked,"Closed destination floor did not invalidate remaining lift segment");
+    check(planner.route({2,0,2},target(2,40)).status!=Status::ready,"Planner used locked third floor");
+    closed->devices[0].available_stops={1,1,1};planner.set_mechanisms(closed);
+    check(planner.route({2,0,2},target(2,40)).status==Status::ready,"Unlocked floor remained unreachable");
+}
 void state_tests() {
     auto scene = two_shores();
     Planner planner(scene, {}, Options{true,false});
@@ -423,7 +443,7 @@ void activation_follow_test() {
 }
 int main() {
     try {
-        state_tests(); chain_tests(); directed_trap_test(); dependency_and_alternative_tests();
+        lift_floor_tests(); state_tests(); chain_tests(); directed_trap_test(); dependency_and_alternative_tests();
         follow_test(); closed_bridge_jump_tests(); limit_test(); worker_test(); remaining_state_tests(); activation_follow_test();
         std::cout<<"mechanism navigation tests passed\n";
         return 0;

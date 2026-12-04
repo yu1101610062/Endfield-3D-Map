@@ -153,7 +153,7 @@ void model(const std::filesystem::path &root, unsigned repetitions, const std::s
     auto data = std::make_shared<presentation::SceneData>();
     data->generation = data->revision = 1;
     data->metadata = assets::scene_metadata(scene);
-    data->surfaces = traversal::load_window(win32::self_path().parent_path() / L"traversal.bin", data->metadata);
+    data->surfaces = traversal::load_scene(win32::self_path().parent_path(), data->metadata);
     data->connections = scene.connections;
     data->mesh = assets::make_mesh(scene.geometry);
     if(!navigation_request.is_null()) {

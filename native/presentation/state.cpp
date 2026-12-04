@@ -275,8 +275,8 @@ void run() {
                                 next->markers.push_back(std::move(m));
                             }
                             data.erase("mesh");
-                            next->surfaces = traversal::load_window(
-                                win32::self_path().parent_path() / L"traversal.bin", data);
+                            next->surfaces = traversal::load_scene(
+                                win32::self_path().parent_path(), data);
                             if(data.contains("navigation")) {
                                 auto nav=std::make_shared<navigation::Scene>();
                                 nav->id=scene_id;nav->generation=generation;nav->revision=next->revision;
