@@ -47,6 +47,18 @@ void Ui::draw_navigation(ImDrawList *draw, const View &view, int mode, const Sce
                 continue;
             if (mode == 3 && std::max(s.a.y, s.b.y) < view.center.y - view.height_band)
                 continue;
+            if (route->endpoint == navigation::Endpoint::flight && &s == &route->segments.back() &&
+                !route->final_arc.empty() && (s.action == navigation::Action::jump || s.action == navigation::Action::drop)) {
+                for (size_t k=1; k<route->final_arc.size(); ++k) {
+                    auto a=view.project(route->final_arc[k-1]), b=view.project(route->final_arc[k]);
+                    if (clip_guide(r,a,b)) {
+                        draw->AddLine({a[0],a[1]}, {b[0],b[1]}, shadow, 5);
+                        draw->AddLine({a[0],a[1]}, {b[0],b[1]}, amber, 2.5f);
+                    }
+                }
+                state().drawn_route_segments.fetch_add(1);
+                continue;
+            }
             auto a = view.project(s.a), b = view.project(s.b);
             const auto actual_start = a;
             if (s.action == navigation::Action::activate) {
@@ -92,6 +104,14 @@ void Ui::draw_navigation(ImDrawList *draw, const View &view, int mode, const Sce
                 }
             }
             state().drawn_route_segments.fetch_add(1);
+        }
+        if (route->endpoint != navigation::Endpoint::ground && route->selected >= 0) {
+            auto goal = view.project({navigation_target.x,navigation_target.y,navigation_target.z});
+            if (r.contains(goal[0],goal[1])) {
+                draw->AddCircleFilled({goal[0],goal[1]}, 8, shadow);
+                draw->AddCircle({goal[0],goal[1]}, 6, amber, 20, 2);
+                draw->AddText({goal[0]+9,goal[1]-6}, amber, "悬空目标");
+            }
         }
         for (int i = 0; i < int(route->candidates.size()); ++i) {
             bool chosen = i == route->selected;
@@ -206,6 +226,23 @@ void Ui::draw_navigation(ImDrawList *draw, const View &view, int mode, const Sce
             text = b;
             break;
         }
+        }
+        if ((route->status == Status::ready || route->status == Status::arrived) &&
+            route->endpoint != navigation::Endpoint::ground) {
+            if (route->endpoint == navigation::Endpoint::nearby) {
+                char info[180];
+                float dy = navigation_target.y-route->destination.y;
+                std::snprintf(info,sizeof(info),"%s · 目标%s %.1fm，水平相距 %.1fm",
+                    route->status == Status::arrived ? "已到达接近点" : "导航至可达接近点",
+                    dy >= 0 ? "高出" : "低于", std::abs(dy),
+                    std::hypot(navigation_target.x-route->destination.x,navigation_target.z-route->destination.z));
+                text = info;
+                text += route->target_visible ? "\n目标方向无遮挡 · 收集方式待确认" : "\n目标方向有遮挡 · 收集方式待确认";
+                if (scene_id == "map02_lv011") text += "\n可尝试蜜饼，飞行范围未验证";
+            } else if (route->endpoint == navigation::Endpoint::flight)
+                text += route->status == Status::arrived ? "\n已抵达落点 · 请确认目标已收集"
+                                                        : "\n按弧线经过悬空目标，再落到平台";
+            else text += "\n接近目标触及位置 · 请在游戏中确认收集";
         }
         if (route->mechanisms_pending)
             text = "路线机关状态待确认\n保留橙色参考线，暂不保证通行";

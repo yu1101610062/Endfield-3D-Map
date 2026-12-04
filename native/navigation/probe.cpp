@@ -49,6 +49,7 @@ int wmain(int argc, wchar_t **argv) {
         }
         auto start = std::chrono::steady_clock::now();
         navigation::Options options;
+        options.target_flight_limit = request.value("target_flight_limit", size_t{4096});
         options.gpu = request.value("gpu", true);
         options.lazy_validation = request.value("lazy_validation", true);
         auto progress_path = std::filesystem::path(argv[3]);
@@ -115,6 +116,11 @@ int wmain(int argc, wchar_t **argv) {
             }
         auto coords = [](assets::Point v) { return assets::Json::array({v.x, v.y, v.z}); };
         assets::Json out = {{"status", int(r.status)},
+                            {"endpoint", navigation::endpoint_name(r.endpoint)},
+                            {"target_visible", r.target_visible},
+                            {"target_search_limited", r.target_search_limited},
+                            {"target_contact", coords(r.target_contact)},
+                            {"final_arc", assets::Json::array()},
                             {"gpu_requested", options.gpu},
                             {"lazy_validation", options.lazy_validation},
                             {"incomplete", incomplete},
@@ -142,6 +148,7 @@ int wmain(int argc, wchar_t **argv) {
                             {"segments", assets::Json::array()}};
         out["process_memory"] = {
             {"initial", initial_memory}, {"indexed", indexed_memory}, {"planned", process_memory()}};
+        for (auto point : r.final_arc) out["final_arc"].push_back(coords(point));
         out["transition_checks"] = assets::Json::array();
         for (const auto &check : request.value("transition_checks", assets::Json::array())) {
             auto a = check.at("a").get<std::array<float, 3>>();

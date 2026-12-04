@@ -26,13 +26,24 @@ std::shared_ptr<Route> follow_route(const Route &route, Point player) {
     const auto barrier = std::find_if(route.segments.begin(), route.segments.end(),
                                       [](const auto &s) { return s.action == Action::activate; });
     const size_t barrier_index = size_t(barrier - route.segments.begin());
-    if (barrier == route.segments.end() && length(sub(player, route.destination)) < 1.25f) {
+    bool final_started = route.final_transition_started;
+    if (!final_started && route.endpoint == Endpoint::flight && !route.final_arc.empty() &&
+        length(sub(player, route.final_arc.front())) > .8f) {
+        for (const auto &p : route.final_arc)
+            if (std::abs(p.y-route.final_arc.front().y) > .5f && length(sub(p,player)) < .75f) {
+                final_started = true;
+                break;
+            }
+    }
+    if (barrier == route.segments.end() && length(sub(player, route.destination)) < 1.25f &&
+        (route.endpoint != Endpoint::flight || final_started)) {
         auto out = std::make_shared<Route>(route);
         out->origin = player;
         out->status = Status::arrived;
         out->segments.clear();
         out->distance = 0;
         out->updating = false;
+        out->final_transition_started = final_started;
         return out;
     }
     float best = INFINITY;
@@ -86,6 +97,7 @@ std::shared_ptr<Route> follow_route(const Route &route, Point player) {
     out->origin = player;
     out->start_face = -1;
     out->updating = false;
+    out->final_transition_started = final_started;
     out->segments.assign(route.segments.begin() + selected, route.segments.end());
     if (out->segments.front().action == Action::walk)
         out->segments.front().a = match.point;

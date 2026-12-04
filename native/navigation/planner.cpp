@@ -108,6 +108,19 @@ struct Planner::Impl {
         int face;
         Point p;
     };
+    struct Terminal {
+        Candidate support;
+        Endpoint kind = Endpoint::nearby;
+        float cost = 0;
+        int landing = -1;
+        Point touchdown{}, contact{};
+        float seconds = 0;
+        bool sprint = false, visible = false, disabled = false;
+    };
+    static constexpr int target_set = -2;
+    std::vector<Terminal> terminals;
+    int terminal_selected = -1;
+    Point airborne_target{};
     struct Statistics {
         const char *phase = "idle";
         std::uint64_t upper_pairs = 0, air_pairs = 0, descending_calls = 0, flight_calls = 0,
@@ -689,7 +702,7 @@ struct Planner::Impl {
             std::iota(air_order.begin(), air_order.end(), size_t{0});
             auto priority = [&](size_t i) {
                 auto from = sub(air_launches[i].p, nodes[start].center);
-                auto to = sub(air_launches[i].p, nodes[goal].center);
+                auto to = sub(air_launches[i].p, goal == target_set ? airborne_target : nodes[goal].center);
                 return std::min(dot(from, from), dot(to, to));
             };
             std::stable_sort(air_order.begin(), air_order.end(),
@@ -778,6 +791,7 @@ struct Planner::Impl {
     bool runup_clear(int source, Point a, Point b, traversal::Gait gait) const {
         ++stats.runup_calls;
         const float length = movement.runup(gait), d = horizontal(a, b);
+        if (d < .001f) return body_clear(a, a); // vertical jump, with a validated landing
         Point back = add(a, mul(sub(a, b), length / d));
         back.y = a.y;
         struct Coverage {
@@ -887,6 +901,14 @@ struct Planner::Impl {
         }
         return true;
     }
+    Point flight_point(Point a, Point b, traversal::Gait gait, float t, float seconds) const {
+        if (t >= seconds) return b;
+        const float up = std::sqrt(2 * movement.height / movement.gravity), down = up + movement.apex_time;
+        auto p = mix(a, b, movement.reach(gait, t) / movement.reach(gait, seconds));
+        const float left = std::max(0.f, up - t), right = std::max(0.f, t - down);
+        p.y = a.y + movement.height - .5f * movement.gravity * left * left - movement.fallen_distance(right);
+        return p;
+    }
     bool flight_clear(int source, Point a, Point b, traversal::Gait gait, float seconds,
                       std::vector<CollisionRay> *batch = nullptr) const {
         if (defer_validation && options.lazy_validation)
@@ -902,8 +924,6 @@ struct Planner::Impl {
             return false;
         if (!runup_clear(source, a, b, gait))
             return false;
-        float up = std::sqrt(2 * movement.height / movement.gravity), down = up + movement.apex_time;
-        float reach = movement.reach(gait, seconds);
         Point previous = a;
         int count = std::max(24, int(std::ceil(seconds / .04f)));
         for (int i = 1; i <= count; ++i) {
@@ -911,12 +931,7 @@ struct Planner::Impl {
             if ((i & 15) == 0)
                 checkpoint();
             float t = seconds * i / count;
-            auto p = mix(a, b, movement.reach(gait, t) / reach);
-            float left = std::max(0.f, up - t), right = std::max(0.f, t - down);
-            p.y = a.y + movement.height - .5f * movement.gravity * left * left -
-                  movement.fallen_distance(right);
-            if (i == count)
-                p = b;
+            auto p = flight_point(a, b, gait, t, seconds);
             collect_rays = batch;
             const bool clear = body_clear(previous, p);
             collect_rays = nullptr;
@@ -1153,8 +1168,16 @@ struct Planner::Impl {
         next.assign(nodes.size(), -1);
         using Q = std::pair<float, int>;
         std::priority_queue<Q, std::vector<Q>, std::greater<Q>> q;
-        q.emplace(0, goal);
-        distances[goal] = 0;
+        if (goal == target_set) {
+            for (const auto &t : terminals)
+                if (!t.disabled && t.cost < distances[t.support.face]) {
+                    distances[t.support.face] = t.cost;
+                    q.emplace(t.cost, t.support.face);
+                }
+        } else {
+            q.emplace(0, goal);
+            distances[goal] = 0;
+        }
         size_t count = 0;
         while (!q.empty()) {
             if ((++count & 1023) == 0)
@@ -1430,6 +1453,12 @@ struct Planner::Impl {
         std::vector<std::vector<int>> at(nodes.size());
         for (int i = 0; i < int(controls.size()); ++i)
             at[controls[i].face].push_back(i);
+        std::vector<std::vector<int>> finish_at;
+        if (goal == target_set) {
+            finish_at.resize(nodes.size());
+            for (int i = 0; i < int(terminals.size()); ++i)
+                if (!terminals[i].disabled) finish_at[terminals[i].support.face].push_back(i);
+        }
         using Entry = std::tuple<float, float, size_t>;
         std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> queue;
         auto heuristic = [&](int n) {
@@ -1458,6 +1487,17 @@ struct Planner::Impl {
             }
         };
         offer(start, {}, 0, -1, {});
+        terminal_selected = -1;
+        float best_terminal_cost = INFINITY;
+        int best_label = -1;
+        auto finish = [&]() -> std::optional<std::vector<MechanismStep>> {
+            if (best_label < 0) return {};
+            std::vector<MechanismStep> path;
+            for (int i = best_label; labels[i].parent >= 0; i = labels[i].parent)
+                path.push_back(labels[i].via);
+            std::reverse(path.begin(), path.end());
+            return path;
+        };
         size_t transitions = 0;
         while (!queue.empty() && !limit) {
             const auto [priority, cost, id] = queue.top();
@@ -1466,6 +1506,20 @@ struct Planner::Impl {
                 continue;
             // offer() can reallocate labels, so never retain a reference to it.
             const auto current = labels[id];
+            if (goal == target_set) {
+                if (priority >= best_terminal_cost) return finish();
+                for (int k : finish_at[current.node]) {
+                    const auto &t = terminals[k];
+                    if (t.disabled || t.support.face != current.node || !node_open(current.node, current.unlocked) ||
+                        (t.landing >= 0 && !node_open(t.landing, current.unlocked))) continue;
+                    const float total = cost + t.cost;
+                    if (total < best_terminal_cost) {
+                        best_terminal_cost = total;
+                        best_label = int(id);
+                        terminal_selected = k;
+                    }
+                }
+            }
             if (current.node == goal) {
                 std::vector<MechanismStep> path;
                 for (int i = int(id); labels[i].parent >= 0; i = labels[i].parent)
@@ -1511,11 +1565,12 @@ struct Planner::Impl {
                 offer(current.node, unlocked, cost + extra, int(id), {-1, control_id});
             }
         }
-        return {};
+        return limit ? std::nullopt : finish();
     }
     Route mechanism_route(Candidate start, Candidate goal, Route out) {
-        out.mechanism_revision = mechanism_snapshot->revision;
-        bool unknown = !mechanism_context, limit = false;
+        out.mechanism_revision = mechanism_snapshot ? mechanism_snapshot->revision : 0;
+        const int search_goal = goal.face;
+        bool unknown = mechanism_snapshot && !mechanism_context, limit = false;
         std::vector<Activation> controls;
         bool activation_phase = false;
         std::optional<std::vector<MechanismStep>> path;
@@ -1529,6 +1584,11 @@ struct Planner::Impl {
                 break;
             if (path) {
                 defer_validation = false;
+                if (search_goal == target_set && !validate_terminal(terminals[terminal_selected])) {
+                    terminals[terminal_selected].disabled = true;
+                    cached_goal = -1;
+                    continue;
+                }
                 std::vector<int> pending;
                 for (const auto &step : *path)
                     if (step.edge >= 0 && edges[step.edge].validation == 1)
@@ -1570,7 +1630,7 @@ struct Planner::Impl {
                 cached_goal = -1;
                 continue;
             }
-            if (!activation_phase && options.allow_activation) {
+            if (!activation_phase && options.allow_activation && mechanism_snapshot) {
                 // Prefer a route that already works. Only a failed complete
                 // usable-route search enables the physical switch-state search.
                 activation_phase = true;
@@ -1589,6 +1649,17 @@ struct Planner::Impl {
                              : unknown ? "mechanism-state-unknown" : "mechanism-disconnected";
             return out;
         }
+        if (search_goal == target_set) {
+            const auto &t = terminals[terminal_selected];
+            goal = t.support;
+            out.endpoint = t.kind;
+            out.target_visible = t.visible;
+            out.target_contact = t.contact;
+            out.destination = t.kind == Endpoint::flight ? t.touchdown : goal.point;
+            out.goal_face = t.kind == Endpoint::flight ? t.landing : goal.face;
+            out.candidates = {goal};
+            out.selected = 0;
+        }
         int node = start.face;
         Point point = start.point;
         Unlocks unlocked;
@@ -1596,7 +1667,7 @@ struct Planner::Impl {
         auto append = [&](Point a, Point b, Action action, bool check, bool sprint,
                           std::uint64_t device, std::uint64_t control = 0,
                           std::array<std::uint64_t, 2> supports = {}) {
-            if (distance(a, b) < .01f && action != Action::activate)
+            if (distance(a, b) < .01f && action != Action::activate && action != Action::jump && action != Action::drop)
                 return;
             out.distance += distance(a, b);
             out.needs_check |= check;
@@ -1654,6 +1725,19 @@ struct Planner::Impl {
             point = edge.b;
         }
         walk_to(goal.point, false);
+        if (!blocked && node == goal.face && search_goal == target_set && out.endpoint == Endpoint::flight) {
+            const auto &t = terminals[terminal_selected];
+            const auto action = t.touchdown.y < goal.point.y - .6f ? Action::drop : Action::jump;
+            const auto device = [&](int face) -> std::uint64_t {
+                return nodes[face].bridge >= 0 ? bridges[nodes[face].bridge].device : 0;
+            };
+            append(goal.point, t.touchdown, action, true, t.sprint, 0, 0,
+                   {device(goal.face), device(t.landing)});
+            const int count = std::max(24, int(std::ceil(t.seconds / .04f)));
+            for (int k = 0; k <= count; ++k)
+                out.final_arc.push_back(flight_point(goal.point, t.touchdown,
+                    t.sprint ? traversal::Gait::sprint : traversal::Gait::run, t.seconds * k / count, t.seconds));
+        }
         if (blocked || node != goal.face) {
             out.segments.clear();
             out.distance = 0;
@@ -1662,9 +1746,194 @@ struct Planner::Impl {
         } else {
             const bool interaction = std::any_of(out.segments.begin(), out.segments.end(),
                                                 [](const auto &s) { return s.action == Action::activate; });
-            out.status = !interaction && distance(out.origin, goal.point) < 1.25f ? Status::arrived : Status::ready;
+            out.status = !interaction && out.endpoint != Endpoint::flight &&
+                         distance(out.origin, out.destination) < 1.25f ? Status::arrived : Status::ready;
         }
         return out;
+    }
+    Point standing_point(int face, Point target) const {
+        auto p = on_face(face, target);
+        const auto &f = nodes[face].face;
+        float clearance = INFINITY;
+        for (unsigned k=0; k<f.count; ++k) {
+            auto a=f.points[k], b=f.points[(k+1)%f.count], delta=sub(b,a), offset=sub(p,a);
+            const float n=delta.x*delta.x+delta.z*delta.z;
+            const float t=n > 1e-8f ? std::clamp((offset.x*delta.x+offset.z*delta.z)/n,0.f,1.f) : 0.f;
+            clearance=std::min(clearance,horizontal(p,mix(a,b,t)));
+        }
+        if (clearance >= .45f) return p;
+        const auto centre = nodes[face].center;
+        const float d = horizontal(p, centre);
+        if (d > .001f) p = on_face(face, mix(p, centre, std::min(1.f, .45f / d)));
+        return p;
+    }
+    bool target_sight(Point feet) const {
+        auto eye = add(feet, {0, movement.body_height * .85f, 0});
+        if (wall(eye, airborne_target) != 0) return false;
+        return !(scene.surfaces && scene.surfaces->obstacles &&
+                 scene.surfaces->obstacles->terrain.intersects_segment(eye, airborne_target)) &&
+               !decks->intersects_segment(eye, airborne_target);
+    }
+    bool body_touches(Point feet, Point target) const {
+        // Deliberately use the player's body, not an invented collection radius.
+        // Actual collection is still confirmed by the game, never by this estimate.
+        auto centre = feet;
+        centre.y = std::clamp(target.y, feet.y + movement.body_radius,
+                            feet.y + movement.body_height - movement.body_radius);
+        return distance(centre, target) <= movement.body_radius;
+    }
+    bool validate_terminal(const Terminal &t) const {
+        if (!body_clear(t.support.point, t.support.point) ||
+            !body_clear(nodes[t.support.face].center, t.support.point)) return false;
+        if (t.kind == Endpoint::flight)
+            return flight_clear(t.support.face, t.support.point, t.touchdown,
+                t.sprint ? traversal::Gait::sprint : traversal::Gait::run, t.seconds);
+        return t.kind != Endpoint::touch || target_sight(t.support.point);
+    }
+    Route airborne_route(Point player, Route out) {
+        airborne_target = {out.target.x, out.target.y, out.target.z};
+        const auto start = snap(player, .8f, .4f, .65f, bool(mechanism_snapshot));
+        out.start_face = start.face;
+        if (start.face < 0) {
+            out.status = mechanism_snapshot ? Status::conditions_unconfirmed : Status::airborne;
+            if (mechanism_snapshot) out.error = "current-support-unconfirmed";
+            return out;
+        }
+        prepare_air();
+        stats.phase = "target";
+        publish(true);
+        std::vector<Terminal> approaches, preferred;
+        std::vector<int> order;
+        float lowest = player.y;
+        for (int i = 0; i < int(nodes.size()); ++i) {
+            if ((i & 255) == 0) checkpoint();
+            if (nodes[i].face.area) continue;
+            lowest = std::min(lowest, nodes[i].center.y);
+            const auto q = standing_point(i, airborne_target);
+            const float local = distance(nodes[i].center, q);
+            Terminal t;
+            t.support = {q, i};
+            t.contact = airborne_target;
+            // Visibility is evaluated lazily for the selected approach. Its
+            // absence cannot make an otherwise real platform inaccessible.
+            t.cost = local + 4 * distance(q, airborne_target) + .5f * std::abs(q.y - airborne_target.y);
+            approaches.push_back(t);
+            if (body_touches(q, airborne_target)) {
+                t.kind = Endpoint::touch;
+                t.cost = local;
+                preferred.push_back(t);
+            }
+            order.push_back(i);
+        }
+        if (approaches.empty()) {
+            out.status = Status::no_target_surface;
+            return out;
+        }
+        std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+            return distance(on_face(a, airborne_target), airborne_target) <
+                   distance(on_face(b, airborne_target), airborne_target);
+        });
+        size_t tested = 0;
+        // Candidate endpoints come from authored polygons in every direction and
+        // at every height. The budget limits sampling work, not vertical range.
+        for (int source : order) {
+            checkpoint();
+            if (tested >= options.target_flight_limit) break;
+            std::vector<Point> launch_points{standing_point(source, airborne_target), nodes[source].center};
+            auto boundary = boundary_points[source];
+            std::stable_sort(boundary.begin(), boundary.end(), [&](Point a, Point b) {
+                return distance(a, airborne_target) < distance(b, airborne_target);
+            });
+            for (size_t k = 0; k < std::min(size_t(2), boundary.size()); ++k) launch_points.push_back(boundary[k]);
+            for (auto a : launch_points) {
+                if (tested >= options.target_flight_limit) break;
+                const float fall = a.y + movement.height + movement.body_height - airborne_target.y;
+                if (fall < 0) continue;
+                const float crossing = std::sqrt(2 * movement.height / movement.gravity) + movement.apex_time +
+                                       movement.falling_time(fall);
+                if (horizontal(a, airborne_target) > movement.reach(traversal::Gait::sprint, crossing) + movement.body_radius)
+                    continue;
+                const float h = horizontal(a, airborne_target);
+                const auto direction = h > .001f ? mul(sub(airborne_target, a), 1.f / h) : Point{};
+                const float reach = movement.reach(traversal::Gait::sprint, drop_time(std::max(0.f, a.y-lowest)));
+                size_t landing_scanned = 0;
+                for (int landing : order) {
+                    if ((++landing_scanned & 255) == 0) checkpoint();
+                    if (tested >= options.target_flight_limit) break;
+                    if (horizontal(nodes[landing].center, a) > reach + horizontal(nodes[landing].center, on_face(landing, a))) continue;
+                    const auto centre = nodes[landing].center;
+                    float along = (centre.x-a.x)*direction.x + (centre.z-a.z)*direction.z;
+                    auto projected = a;
+                    projected.x += direction.x * std::max(h, along);
+                    projected.z += direction.z * std::max(h, along);
+                    for (Point b : {standing_point(landing, projected), standing_point(landing, airborne_target)}) {
+                        if (tested >= options.target_flight_limit) break;
+                        ++tested;
+                        if ((tested & 63) == 0) checkpoint();
+                        const float dy = b.y-a.y, d = horizontal(a,b);
+                        if (dy > movement.height) continue;
+                        float seconds = std::sqrt(2 * movement.height / movement.gravity) + movement.apex_time +
+                                        movement.falling_time(movement.height-dy);
+                        if (d > movement.reach(traversal::Gait::sprint, seconds)) continue;
+                        const bool sprint = d > movement.reach(traversal::Gait::run, seconds);
+                        const auto gait = sprint ? traversal::Gait::sprint : traversal::Gait::run;
+                        // A collection transition must actually cross the original
+                        // 3D point and end on a real support polygon.
+                        bool touches = false;
+                        Point contact{};
+                        const int n = std::max(32, int(std::ceil(seconds / .02f)));
+                        for (int k = 0; k <= n; ++k) {
+                            auto p = flight_point(a, b, gait, seconds*k/n, seconds);
+                            if (body_touches(p, airborne_target)) { touches=true; contact=p; break; }
+                        }
+                        if (!touches) continue;
+                        Terminal t;
+                        t.support = {a, source}; t.kind=Endpoint::flight; t.landing=landing;
+                        t.touchdown=b; t.contact=contact; t.seconds=seconds; t.sprint=sprint;
+                        t.cost=distance(nodes[source].center,a)+distance(a,b)+(dy < -.6f ? 25.f : 9.f);
+                        preferred.push_back(t);
+                    }
+                }
+            }
+        }
+        out.target_search_limited = tested >= options.target_flight_limit;
+        auto solve = [&](std::vector<Terminal> pool) {
+            terminals = std::move(pool);
+            terminal_selected = -1;
+            cached_goal = upper_goal = -1;
+            Candidate virtual_goal;
+            virtual_goal.face = target_set;
+            auto result = mechanism_route(start, virtual_goal, out);
+            if ((result.status == Status::ready || result.status == Status::arrived) && terminal_selected >= 0)
+                result.target_visible = target_sight(terminals[terminal_selected].support.point);
+            return result;
+        };
+        if (!preferred.empty()) {
+            auto result = solve(std::move(preferred));
+            if (result.status == Status::ready || result.status == Status::arrived) return result;
+            if (result.error == "mechanism-search-limit") return result;
+        }
+        // First try the closest neighbourhood, with full directed route and
+        // mechanism validation. Only an unsuccessful local search broadens to
+        // every authored platform, including floors far above or below.
+        float nearest = INFINITY;
+        for (const auto &t : approaches) nearest = std::min(nearest, distance(t.support.point, airborne_target));
+        std::vector<Terminal> local;
+        for (auto t : approaches)
+            if (distance(t.support.point, airborne_target) <= nearest + 12.f) {
+                t.visible = target_sight(t.support.point);
+                if (!t.visible) t.cost += 60.f;
+                local.push_back(t);
+            }
+        auto result = solve(std::move(local));
+        if (result.status == Status::ready || result.status == Status::arrived ||
+            result.error == "mechanism-search-limit") return result;
+        for (auto &t : approaches) {
+            checkpoint();
+            t.visible = target_sight(t.support.point);
+            if (!t.visible) t.cost += 60.f;
+        }
+        return solve(std::move(approaches));
     }
     Route route(Point player, const TrackingTarget &t, int offset) {
         started = Clock::now();
@@ -1705,6 +1974,7 @@ struct Planner::Impl {
         }
         out.candidates = candidates(t);
         if (out.candidates.empty()) {
+            if (!t.unresolved_height()) return airborne_route(player, std::move(out));
             out.status = Status::no_target_surface;
             return out;
         }

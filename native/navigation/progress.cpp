@@ -32,7 +32,8 @@ assets::Json progress_json(const Progress &p) {
 std::string progress_text(const Progress &p) {
     if (p.cancelled)
         return "已取消规划 · 重新追踪目标后开始";
-    const char *phase = p.phase == "index"        ? "建立路网"
+    const char *phase = p.phase == "target"       ? "寻找悬空目标的接近位置"
+                        : p.phase == "index"        ? "建立路网"
                         : p.phase == "gpu_upload" ? "准备碰撞模型"
                         : p.phase == "collision"  ? "验证跳跃与落点"
                         : p.phase == "upper"      ? "搜索跨层通路"

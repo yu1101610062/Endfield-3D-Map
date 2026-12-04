@@ -1,6 +1,7 @@
 #include "planner.hpp"
 #include "worker.hpp"
 #include "test_progress_gate.hpp"
+#include "follow.hpp"
 #include <iostream>
 #include <cstring>
 #include <thread>
@@ -59,7 +60,82 @@ void solid_box(Scene &s, Point low, Point high) {
         traversal::Obstacles{{}, 1000, 1000, auto_camera::Terrain({}, mesh)});
     s.surfaces = surfaces;
 }
+void airborne_target_tests() {
+    Options options;
+    options.gpu = false;
+    {
+        auto s = scene();
+        s.faces = {square(0,0,0,20)};
+        Planner p(s, {}, options);
+        const auto t=target(10,40,10);
+        auto r=p.route({1,0,1},t);
+        check(r.status == Status::ready && r.endpoint == Endpoint::nearby,
+              "floating target uses a reachable approach instead of no surface");
+        check(r.target.y == 40 && r.destination.y == 0 && !r.segments.empty(),
+              "approach preserves the real target and ends on the floor");
+        auto arrived=follow_route(r,r.destination);
+        check(arrived && arrived->endpoint == Endpoint::nearby && arrived->target.y == 40,
+              "approach arrival never changes the target to a ground point");
+    }
+    {
+        auto s=scene();
+        s.faces={square(0,0,0,20),square(0,300,0,20)};
+        options.target_flight_limit=0;
+        Planner p(s,{},options);
+        auto r=p.route({1,0,1},target(10,325,10));
+        check((r.status==Status::ready || r.status==Status::arrived) && r.endpoint==Endpoint::nearby && r.destination.y==0,
+              "unreachable nearest upper floor falls back to an actually reachable platform");
+        check(r.target_search_limited,"bounded flight search is reported without claiming collection feasibility");
+    }
+    {
+        auto s=scene(); s.faces={square(0,0,0,20)};
+        options.target_flight_limit=4096;
+        Planner p(s,{},options);
+        auto r=p.route({1,0,1},target(10,3.2f,10));
+        check(r.status==Status::ready && r.endpoint==Endpoint::flight && !r.final_arc.empty(),
+              "vertical jump can touch a floating target and land on its original platform");
+        check(r.target.y==3.2f && r.destination.y==0,"flight keeps collectible altitude separate from landing");
+        auto at_launch=follow_route(r,r.final_arc.front());
+        check(at_launch && at_launch->status==Status::ready,"being at an in-place jump landing is not completion");
+        auto peak=*std::max_element(r.final_arc.begin(),r.final_arc.end(),[](auto a,auto b){return a.y<b.y;});
+        auto jumping=follow_route(*at_launch,peak);
+        check(jumping && jumping->final_transition_started,"actual airborne progress records the terminal jump");
+        auto landed=follow_route(*jumping,r.destination);
+        check(landed && landed->status==Status::arrived,"arrival follows the terminal jump and safe landing");
+    }
+    {
+        auto s=scene(); s.faces={square(0,0,0,4),square(6,0,0,4)};
+        Planner p(s,{},options);
+        auto r=p.route({2,0,2},target(5,3.2f,2));
+        check(r.status==Status::ready && r.endpoint==Endpoint::flight && r.final_arc.size()>24,
+              "gap target routes through a jump arc with a real landing");
+        solid_box(s,{4.4f,0,-10},{5.6f,10,10});
+        Planner blocked(s,{},options);
+        auto b=blocked.route({2,0,2},target(5,3.2f,2));
+        check((b.status==Status::ready || b.status==Status::arrived) && b.endpoint==Endpoint::nearby,
+              "wall through collection arc rejects flight but retains a reachable approach");
+        check(!b.target_visible,"a blocked target ray is not advertised as a clear flight corridor");
+    }
+    {
+        auto s=scene(); s.faces={square(0,20,0,4),square(6,0,0,4)};
+        Planner p(s,{},options);
+        auto r=p.route({2,20,2},target(5.9f,10,2));
+        check(r.status==Status::ready && r.endpoint==Endpoint::flight &&
+              r.segments.back().action==Action::drop && r.destination.y==0,
+              "floating target below a ledge supports a directed drop through it with a real landing");
+    }
+    {
+        auto s=scene(); s.faces={square(0,0,0,20)};
+        Planner p(s,{},options);
+        auto normal=p.route({1,0,1},target(10,0,10));
+        check(normal.endpoint==Endpoint::ground && normal.status==Status::ready,
+              "ordinary grounded goals retain the existing endpoint policy");
+        auto custom=p.route({1,0,1},target(100,0,100,true));
+        check(custom.status==Status::no_target_surface,"zero-height custom pin is never silently assigned an approach floor");
+    }
+}
 void tests() {
+    airborne_target_tests();
     {
         auto s = std::make_shared<Scene>(scene());
         // Expensive disconnected search gives the foreground thread an active

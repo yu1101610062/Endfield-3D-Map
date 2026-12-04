@@ -155,6 +155,10 @@ void write_navigation_diagnostics() noexcept {
         if (route && endfield_map::same_target(route->target, t)) {
             auto& r = *route;
             data["route"] = {{"status", int(r.status)}, {"error", r.error},
+                {"endpoint", endfield_map::navigation::endpoint_name(r.endpoint)},
+                {"target_visible", r.target_visible}, {"target_search_limited", r.target_search_limited},
+                {"final_transition_started", r.final_transition_started},
+                {"target_contact", {r.target_contact.x,r.target_contact.y,r.target_contact.z}},
                 {"updating", r.updating},
                 {"mechanisms_pending", r.mechanisms_pending},
                 {"origin", {r.origin.x, r.origin.y, r.origin.z}},

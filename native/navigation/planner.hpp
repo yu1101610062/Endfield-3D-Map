@@ -19,6 +19,15 @@ struct Scene {
     std::shared_ptr<const traversal::Surfaces> surfaces;
 };
 enum class Action { walk, jump, drop, lift, rope, platform, assisted, bridge, activate };
+enum class Endpoint { ground, touch, flight, nearby };
+inline const char *endpoint_name(Endpoint e) {
+    switch (e) {
+    case Endpoint::touch: return "touch";
+    case Endpoint::flight: return "flight";
+    case Endpoint::nearby: return "nearby";
+    default: return "ground";
+    }
+}
 enum class Status {
     none,
     unavailable,
@@ -64,6 +73,11 @@ struct Route {
     std::string error;
     std::uint64_t mechanism_revision = 0;
     bool mechanisms_pending = false; // retained reference; current device availability is not confirmed
+    Endpoint endpoint = Endpoint::ground;
+    bool target_visible = false, target_search_limited = false;
+    Point target_contact{};
+    std::vector<Point> final_arc;
+    bool final_transition_started = false;
 };
 struct Options {
     bool lazy_validation = true;
@@ -71,6 +85,7 @@ struct Options {
     size_t mechanism_state_limit = 250000;
     size_t mechanism_transition_limit = 12000000;
     bool allow_activation = true; // search usable routes first; physical switch visits are a fallback
+    size_t target_flight_limit = 4096; // local collection trajectories, never a world-height cutoff
 };
 // Construction, spatial indexing and reverse shortest-path caching run off the game/render thread.
 class Planner {
