@@ -31,6 +31,9 @@ class SerializedFile {
         return types.at(object.type).class_id;
     }
     Json read(const UnityObject &) const;
+    // Read selected top-level fields from the embedded TypeTree. Stops at the
+    // final requested field; unrelated managed-reference tails are not parsed.
+    Json read_fields(const UnityObject &, const std::vector<std::string> &) const;
 };
 Json bundle_objects(const BundleFiles &, int class_id);
 } // namespace endfield_map::assets

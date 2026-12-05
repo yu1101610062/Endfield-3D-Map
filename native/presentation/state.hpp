@@ -30,6 +30,12 @@ struct PlanData {
     int tier = -1;
     assets::Image image;
 };
+struct SceneVisual {
+    std::shared_ptr<const SceneData> scene;
+    std::shared_ptr<const assets::RenderMesh> mesh;
+    std::vector<std::uint64_t> active_supports;
+    size_t support_faces = 0;
+};
 struct RoiFrame {
     SampleState sample;
     std::uint64_t captured_ms = 0;
@@ -38,6 +44,7 @@ struct RoiFrame {
 struct SharedState {
     std::atomic<bool> enabled{false};
     std::atomic<std::shared_ptr<const SceneData>> scene;
+    std::atomic<std::shared_ptr<const SceneVisual>> visual;
     std::atomic<std::shared_ptr<const PlanData>> plan;
     std::atomic<std::shared_ptr<const std::string>> settings;
     std::atomic<std::shared_ptr<const RoiFrame>> roi;
@@ -60,6 +67,7 @@ struct SharedState {
     std::atomic<std::shared_ptr<const mechanisms::Snapshot>> mechanisms;
     std::atomic<std::shared_ptr<const std::vector<mechanisms::Observation>>> mechanism_observations;
     std::atomic<std::shared_ptr<const std::vector<mechanisms::MapVarObservation>>> map_var_observations;
+    std::atomic<std::shared_ptr<const std::vector<mechanisms::ResourceObservation>>> resource_observations;
     std::atomic<std::shared_ptr<navigation::ProgressChannel>> navigation_progress;
     std::atomic<unsigned> drawn_route_segments{0};
     TimingSeries cpu, cpu_ui;

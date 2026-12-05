@@ -3,6 +3,7 @@
 #include "collision.hpp"
 #include "supports.hpp"
 #include "support_activation.hpp"
+#include "prefab_supports.hpp"
 #include "effects.hpp"
 #include <regex>
 #include <cmath>
@@ -210,7 +211,9 @@ void Installation::manifest(View payload) {
         a.seek(start + i * stride + 8);
         auto path = text_at(a.get<unsigned>(), true);
         auto bundle = a.get<unsigned>();
-        bool dynamic = path.find("/gameplay/ai/navmesh/moveablesurface/") != path.npos ||
+        bool dynamic = path.ends_with(".prefab") ||
+                       path.find("/gamedata/gameplayconfig/movementsetting/") != path.npos ||
+                       path.find("/gameplay/ai/navmesh/") != path.npos ||
                        path.find("/gameplay/interactives/postmodels/") != path.npos ||
                        path.find("/gameplay/dynamicdecorations/") != path.npos;
         bool collision = path.find(".fbx##") != path.npos;
@@ -680,6 +683,16 @@ std::vector<SupportPatch> Installation::support_patches(const std::string &id, c
     counts["resource_scope"]=scope;
     counts["resolved_scope"]=scope.at("scope");
     counts["level_keys"]=Json::array();
+    PrefabSupportPhysicsPolicy support_physics;
+    try {
+        support_physics = read_prefab_support_physics_policy(*this, cancel);
+        counts["ecs_physics_profile"] = {{"resource_version", support_physics.resource_version},
+            {"walkable_layers", support_physics.walkable_layers},
+            {"collidable_layers", support_physics.collidable_layers}};
+    } catch (const std::exception &e) {
+        cancellation(cancel);
+        counts["physics_profile_error"] = e.what();
+    }
     const std::set<Coord> *scope_grids=nullptr;
     if(scope.value("shared",true)) {
         const auto authored=levels.find(id);
@@ -790,7 +803,7 @@ std::vector<SupportPatch> Installation::support_patches(const std::string &id, c
         }
         try {
             auto init_bytes = decode(it->second), stream_bytes = decode(other->second);
-            auto rows = support_shapes(init_bytes, stream_bytes, counts, cancel);
+            auto rows = support_shapes(init_bytes, stream_bytes, counts, cancel, support_physics);
             std::map<std::string, Json> activation;
             try {
                 activation = dynamic_activation(id, main_files, init_bytes, std::uint32_t(chunk),
@@ -845,11 +858,6 @@ std::vector<SupportPatch> Installation::support_patches(const std::string &id, c
             increment("failed_chunks");
             counts["last_chunk_error"] = e.what();
         }
-    }
-    if (shapes.empty()) {
-        counts["complete"] = counts.value("failed_chunks", 0) == 0;
-        counts["reason"]=counts["level_keys"].empty()?"no authored init chunks in resolved scope":"no collision shapes in authored chunks";
-        return {};
     }
     std::set<std::uint64_t> wanted;
     for (const auto &instance : shapes)
@@ -935,6 +943,14 @@ std::vector<SupportPatch> Installation::support_patches(const std::string &id, c
             result.push_back(std::move(patch));
         }
     }
+    try {
+        append_prefab_supports(*this, id, main_files, path_source->second.read(256u * 1024 * 1024), map_configs,
+                               scope_grids, result, counts, cancel, support_physics);
+    } catch (const std::exception &e) {
+        cancellation(cancel);
+        increment("prefab_metadata_failures");
+        counts["last_prefab_error"] = e.what();
+    }
     remove_covered_support_faces(result, base, counts, cancel);
     deduplicate_support_patches(result, counts, cancel);
     bytes_used = 0;
@@ -954,7 +970,11 @@ std::vector<SupportPatch> Installation::support_patches(const std::string &id, c
     counts["estimated_payload_bytes"] = bytes_used;
     counts["complete"] = counts.value("failed_chunks", 0) == 0 && counts.value("missing_chunks", 0) == 0 &&
                           counts.value("omitted_mesh_instances", 0) == 0 && counts.value("unsupported_bodies", 0) == 0 &&
-                          counts.value("omitted_round_shapes", 0) == 0 && counts.value("omitted_convex_shapes", 0) == 0;
+                          counts.value("omitted_round_shapes", 0) == 0 && counts.value("omitted_convex_shapes", 0) == 0 &&
+                          counts.value("prefab_failed_instances", 0) == 0 && counts.value("prefab_incomplete_instances", 0) == 0 &&
+                          counts.value("prefab_unresolved_conditions", 0) == 0 && counts.value("prefab_budget_omissions", 0) == 0 &&
+                          counts.value("prefab_metadata_failures", 0) == 0 &&
+                          counts.value("prefab_metadata", Json::object()).value("invalid_models", 0) == 0;
     return result;
 }
 Json Installation::collision_cache(const std::string &id, const std::filesystem::path &output,

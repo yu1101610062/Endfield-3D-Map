@@ -1,7 +1,7 @@
 #pragma once
 #include "scene.hpp"
 namespace endfield_map::assets {
-inline constexpr unsigned effect_geometry_revision = 2;
+inline constexpr unsigned effect_geometry_revision = 3;
 using EffectAssetResolver = std::function<BundleFiles(const std::string &)>;
 // Generic ECS graph decoder: IDs are in the dynamic namespace, never looked up
 // in the gameplay entity registry. Preserves unsupported predicates and states.

@@ -161,7 +161,50 @@ std::uint64_t support_id(std::string_view scene, std::string_view chunk, unsigne
     return support_id_namespace | (hash & 0x00ffffffffffffffULL);
 }
 
-std::vector<SupportShape> support_shapes(View init, View streaming, Json &counts, const Cancel &cancel) {
+SupportShape decode_single_support_collider(View raw, std::uint64_t mesh) {
+    require(raw.size() == 72 && mesh, "Invalid dynamic single mesh body");
+    Cursor r(raw);
+    const auto origin = point(r);
+    const auto rot = rotation(r);
+    require((r.get<unsigned>() & 0xffffu) == 4, "Unsupported dynamic single collider kind");
+    SupportShape shape;
+    shape.physics_layer = r.get<unsigned>();
+    const auto actor_tag = r.get<unsigned>();
+    const auto scale = point(r);
+    const auto cooking = r.get<unsigned>();
+    require(!(cooking & 1u), "Unverified convex single support collider");
+    // ECSCollider::Decode passes +56 as colliderOption and +60 as tag to
+    // AttachMesh. +64 combines enabled, trigger and the surface type; +32 in
+    // the common header supplies the actor's actual physics layer.
+    shape.flags = r.get<unsigned>();
+    shape.tag = r.get<unsigned>();
+    shape.layer = r.get<unsigned>();
+    const auto extra = r.get<unsigned>();
+    shape.shape = 0x30000000u;
+    shape.collider = pose({}, Matrix{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}, origin, rot, scale);
+    shape.collider.mesh = mesh;
+    shape.provenance = {{"kind", "single_mesh"}, {"shape_index", 0},
+        {"physics_layer", shape.physics_layer}, {"actor_tag", actor_tag}, {"shape_tag", shape.tag},
+        {"shape_flags", shape.layer}, {"surface_type", (shape.layer >> 2) & 0xffu},
+        {"cooking_options", cooking >> 1}, {"native_extra", extra}};
+    return shape;
+}
+
+bool supported_ecs_support_collider(const SupportShape &shape, const PrefabSupportPhysicsPolicy &physics) {
+    return physics.resource_version && physics.walkable_layers && physics.collidable_layers &&
+           !(physics.walkable_layers & ~physics.collidable_layers) && shape.physics_layer < 32 &&
+           (physics.collidable_layers & (1u << shape.physics_layer)) &&
+           (shape.layer & 3u) == 1u && !(shape.layer & ~0x3ffu) &&
+           supported_stationary_support_options(shape.flags);
+}
+
+bool walkable_ecs_support_collider(const SupportShape &shape, const PrefabSupportPhysicsPolicy &physics) {
+    return supported_ecs_support_collider(shape, physics) &&
+           (physics.walkable_layers & (1u << shape.physics_layer));
+}
+
+std::vector<SupportShape> support_shapes(View init, View streaming, Json &counts, const Cancel &cancel,
+                                       const PrefabSupportPhysicsPolicy &physics) {
     Flat f{init}, g{streaming};
     auto a = f.vector(f.table(f.at<unsigned>(0)).at(5));
     auto b = g.vector(g.table(g.at<unsigned>(0)).at(5));
@@ -189,12 +232,17 @@ std::vector<SupportShape> support_shapes(View init, View streaming, Json &counts
             if (init_row.size() > 2 && init_row[2])
                 source.provenance["init_field_2"] = f.at<unsigned>(init_row[2]);
             source.activation = {{"kind", "unknown"}, {"reason", "resource-group activation unresolved"}};
-            auto append = [&](SupportShape shape) {
-                if (!supported_static_collider(shape.collider.box, shape.layer, shape.flags)) {
+            auto append = [&](SupportShape shape, bool single = false) {
+                // Preserve existing compound blockers (including Unwalkable
+                // boxes), but only the shared verified options AND actual
+                // walkable/collidable layer can acquire a standing surface.
+                const bool legacy_blocker = !single &&
+                    supported_static_collider(shape.collider.box, shape.layer, shape.flags);
+                if (!supported_ecs_support_collider(shape, physics) && !legacy_blocker) {
                     increment(counts, "excluded_options_or_trigger");
                     return;
                 }
-                shape.walkable = supported_dynamic_support(shape.flags, shape.layer);
+                shape.walkable = walkable_ecs_support_collider(shape, physics);
                 shape.provenance["flags"] = shape.flags;
                 shape.provenance["layer"] = shape.layer;
                 shape.provenance["support_eligible"] = shape.walkable;
@@ -222,7 +270,7 @@ std::vector<SupportShape> support_shapes(View init, View streaming, Json &counts
                     auto local = point(r);
                     auto rot = rotation(r);
                     auto flags = r.get<unsigned>();
-                    r.skip(4);
+                    auto tag = r.get<unsigned>();
                     auto layer = r.get<unsigned>();
                     if (!box)
                         r.skip(4);
@@ -235,8 +283,17 @@ std::vector<SupportShape> support_shapes(View init, View streaming, Json &counts
                     shape.shape = (box ? 0x10000000u : 0x20000000u) | unsigned(index);
                     shape.flags = flags;
                     shape.layer = layer;
+                    // The common actor header is identical to kind-4 single
+                    // bodies: h[1] is +32 physics layer, h[2] the actor tag.
+                    shape.physics_layer = h[1];
+                    shape.tag = tag;
                     shape.provenance["kind"] = box ? "compound_box" : "compound_mesh";
                     shape.provenance["shape_index"] = index;
+                    shape.provenance["physics_layer"] = shape.physics_layer;
+                    shape.provenance["actor_tag"] = h[2];
+                    shape.provenance["shape_tag"] = tag;
+                    shape.provenance["shape_flags"] = layer;
+                    shape.provenance["surface_type"] = (layer >> 2) & 0xffu;
                     if (!box) {
                         auto mesh = properties.find(0x09010000 + unsigned(index));
                         require(mesh != properties.end(), "Missing dynamic mesh reference");
@@ -250,22 +307,12 @@ std::vector<SupportShape> support_shapes(View init, View streaming, Json &counts
                 increment(counts, "single_bodies");
                 auto raw = g.blob(it->second);
                 require(raw.size() == 72 && properties.contains(0x05010000), "Unknown dynamic single layout");
-                Cursor r(raw);
-                auto origin = point(r);
-                auto rot = rotation(r);
-                r.skip(12);
-                auto scale = point(r);
-                r.skip(8);
-                auto shape = source;
-                shape.flags = r.get<unsigned>();
-                shape.layer = r.get<unsigned>();
-                shape.shape = 0x30000000u;
-                shape.collider = pose({}, Matrix{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}, origin, rot, scale);
-                shape.collider.mesh = g.at<std::uint64_t>(properties.at(0x05010000));
-                require(shape.collider.mesh != 0, "Null dynamic single mesh");
-                shape.provenance["kind"] = "single_mesh";
-                shape.provenance["shape_index"] = 0;
-                append(std::move(shape));
+                auto shape = decode_single_support_collider(raw, g.at<std::uint64_t>(properties.at(0x05010000)));
+                shape.name = source.name;
+                shape.row = source.row;
+                shape.activation = source.activation;
+                shape.provenance.update(source.provenance);
+                append(std::move(shape), true);
             }
         } catch (const std::exception &e) {
             increment(counts, "unsupported_bodies");
@@ -504,6 +551,118 @@ bool SupportFootprintIndex::contains(Point feet, float radius, float height_tole
                 for (auto index : it->second)
                     exclude(index);
     return !possible.empty();
+}
+bool SupportFootprintIndex::contains_steps(Point feet, float radius, float step_height) const {
+    if (!valid(feet) || !std::isfinite(radius) || radius <= 0 || radius > 4 ||
+        !std::isfinite(step_height) || step_height <= 0 || step_height > 1) return false;
+    std::vector<unsigned> candidates = large_faces;
+    for (int x = footprint_cell(feet.x-radius); x <= footprint_cell(feet.x+radius); ++x)
+        for (int z = footprint_cell(feet.z-radius); z <= footprint_cell(feet.z+radius); ++z)
+            if (auto it=face_cells.find({x,z}); it!=face_cells.end())
+                candidates.insert(candidates.end(),it->second.begin(),it->second.end());
+    std::sort(candidates.begin(),candidates.end());
+    candidates.erase(std::unique(candidates.begin(),candidates.end()),candidates.end());
+    std::vector<NavigationFace> nearby;
+    nearby.reserve(candidates.size());
+    for(auto index:candidates)nearby.push_back(faces[index]);
+    return support_corridor_contains(nearby,feet,feet,radius,step_height);
+}
+bool support_corridor_contains(const std::vector<NavigationFace> &faces,Point feet,Point destination,
+                               float radius,float step_height) {
+    if(!valid(feet) || !valid(destination) || !std::isfinite(radius) || radius<=0 || radius>4 ||
+       !std::isfinite(step_height) || step_height<=0 || step_height>1)return false;
+    const double path_x=destination.x-feet.x,path_z=destination.z-feet.z;
+    const double path_length=path_x*path_x+path_z*path_z;
+    auto relative_height=[&](Point p) {
+        const double t=path_length>1e-12?((p.x-feet.x)*path_x+(p.z-feet.z)*path_z)/path_length:0;
+        return double(p.y)-feet.y-t*(destination.y-feet.y);
+    };
+    std::vector<std::vector<Point>> polygons;
+    auto cross=[](Point a,Point b,Point p) {
+        return double(b.x-a.x)*(p.z-a.z)-double(b.z-a.z)*(p.x-a.x);
+    };
+    auto clip_height=[&](std::vector<Point> poly,float y,bool above) {
+        std::vector<Point> out;
+        for(size_t i=0;i<poly.size();++i) {
+            const auto a=poly[i],b=poly[(i+1)%poly.size()];
+            const auto ha=relative_height(a),hb=relative_height(b);
+            const bool ia=above?ha>=y:ha<=y,ib=above?hb>=y:hb<=y;
+            if(ia)out.push_back(a);
+            if(ia!=ib) {
+                const float t=float((y-ha)/(hb-ha));
+                out.push_back({a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t});
+            }
+        }
+        return out;
+    };
+    bool centre=false;
+    for(const auto &f:faces) {
+        if(f.count<3 || f.count>6)return false;
+        std::vector<Point> poly(f.points.begin(),f.points.begin()+f.count);
+        poly=clip_height(std::move(poly),-step_height,true);
+        poly=clip_height(std::move(poly),step_height,false);
+        if(poly.size()<3)continue;
+        double area=0;
+        for(size_t i=1;i+1<poly.size();++i)area+=cross(poly[0],poly[i],poly[i+1]);
+        if(std::abs(area)<1e-9)continue;
+        if(area<0)std::reverse(poly.begin(),poly.end());
+        bool inside=true;
+        for(size_t i=0;i<poly.size();++i)
+            inside &= cross(poly[i],poly[(i+1)%poly.size()],feet)>=-1e-8;
+        centre |= inside;
+        polygons.push_back(std::move(poly));
+    }
+    if(!centre)return false;
+    // A swept disk is inside a polygon union iff its starting centre is covered
+    // and no exposed union boundary enters its capsule. Clip each edge against every
+    // other polygon, offset infinitesimally outward so duplicate/same-side
+    // edges cannot conceal a real outside boundary or a hole.
+    for(size_t i=0;i<polygons.size();++i)for(size_t e=0;e<polygons[i].size();++e) {
+        const auto a=polygons[i][e],b=polygons[i][(e+1)%polygons[i].size()];
+        const double dx=b.x-a.x,dz=b.z-a.z,length=std::hypot(dx,dz);
+        if(length<1e-8)continue;
+        auto close=[&](double lo,double hi) {
+            auto point_distance=[](double x,double z,double ax,double az,double bx,double bz) {
+                const double vx=bx-ax,vz=bz-az,n=vx*vx+vz*vz;
+                const double t=n>1e-16?std::clamp(((x-ax)*vx+(z-az)*vz)/n,0.,1.):0;
+                return std::hypot(x-ax-t*vx,z-az-t*vz);
+            };
+            const double ax=a.x+lo*dx,az=a.z+lo*dz,bx=a.x+hi*dx,bz=a.z+hi*dz;
+            const double den=(bx-ax)*path_z-(bz-az)*path_x;
+            if(std::abs(den)>1e-12) {
+                const double ex=feet.x-ax,ez=feet.z-az;
+                const double t=(ex*path_z-ez*path_x)/den,u=(ex*(bz-az)-ez*(bx-ax))/den;
+                if(t>=0 && t<=1 && u>=0 && u<=1)return true;
+            }
+            return std::min({point_distance(feet.x,feet.z,ax,az,bx,bz),
+                             point_distance(destination.x,destination.z,ax,az,bx,bz),
+                             point_distance(ax,az,feet.x,feet.z,destination.x,destination.z),
+                             point_distance(bx,bz,feet.x,feet.z,destination.x,destination.z)})<radius-1e-5;
+        };
+        if(!close(0,1))continue;
+        const double offset_x=dz/length*1e-4,offset_z=-dx/length*1e-4;
+        std::vector<std::pair<double,double>> covered;
+        for(size_t j=0;j<polygons.size();++j)if(i!=j) {
+            double lo=0,hi=1;
+            for(size_t k=0;k<polygons[j].size() && lo<=hi;++k) {
+                const auto c=polygons[j][k],d=polygons[j][(k+1)%polygons[j].size()];
+                const auto start=cross(c,d,a)+double(d.x-c.x)*offset_z-double(d.z-c.z)*offset_x;
+                const auto delta=cross(c,d,b)-cross(c,d,a);
+                if(std::abs(delta)<1e-12) { if(start<0)hi=-1; }
+                else if(delta>0)lo=std::max(lo,-start/delta);
+                else hi=std::min(hi,-start/delta);
+            }
+            if(lo<=hi)covered.emplace_back(lo,hi);
+        }
+        std::sort(covered.begin(),covered.end());
+        double end=0;
+        for(auto [lo,hi]:covered) {
+            if(lo>end+1e-8 && close(end,lo))return false;
+            end=std::max(end,hi);
+        }
+        if(end<1-1e-8 && close(end,1))return false;
+    }
+    return true;
 }
 void from_json(const Json &j, SupportPatch &patch) {
     SupportPatch p;

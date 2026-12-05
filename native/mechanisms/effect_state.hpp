@@ -13,7 +13,8 @@ inline std::shared_ptr<const Snapshot> with_effect_states(const Snapshot &base,c
         const auto eligibility=evaluate_effect(effect,source,variables,now,plan.scene);
         DeviceState device;
         device.id=effect.id;device.availability=eligibility.availability;
-        device.can_activate=eligibility.can_plan_manual;device.manual_puzzle=true;
+        device.can_activate=eligibility.can_plan_manual;
+        device.manual_puzzle=!effect.references.contains("current_state_binding");
         device.manual_action=effect.references.value("manual_action","");
         device.evidence=eligibility.reason;
         // Two entry objects can edit the same model. An observed active
@@ -34,7 +35,7 @@ inline std::shared_ptr<const Snapshot> with_effect_states(const Snapshot &base,c
         auto collision=std::find_if(next->devices.begin(),next->devices.end(),[&](const auto &d){return d.id==device.id;});
         if(collision!=next->devices.end()){collision->availability=Availability::unknown;continue;}
         next->devices.push_back(device);
-        if(!source || !effect_policy_detail::geometry_valid(effect))continue;
+        if(!source || !effect_policy_detail::geometry_valid(effect) || !device.manual_puzzle)continue;
         Control control;
         control.id=effect.source_entity;control.target=effect.id;control.manual_puzzle=true;
         control.can_activate=eligibility.can_plan_manual;control.evidence=eligibility.reason;

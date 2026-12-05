@@ -516,6 +516,15 @@ void disconnected_unknown_test() {
     auto route = planner.route({2,0,2}, target(82,400));
     check(route.status == Status::no_route && route.error == "navigation-graph-disconnected",
           "An unrelated unknown device concealed a geometric disconnection");
+    check(planner.debug_stats()["progress"]["mechanism_searches"] == 0 &&
+          planner.debug_stats()["progress"]["mechanism_reverse_checks"] == 0,
+          "Disconnected geometry repeatedly ran a state-aware reverse search");
+    const auto connectivity = planner.debug_connectivity(route.start_face, route.goal_face);
+    check(connectivity["nodes"].size() == planner.node_count() &&
+          connectivity["nodes"][route.start_face][4] == true &&
+          connectivity["nodes"][route.start_face][5] == false &&
+          connectivity["nodes"][route.goal_face][5] == true,
+          "Compact connectivity diagnostics lost the directed endpoint components");
     route = planner.route({2,0,2}, target(42));
     check(route.status == Status::conditions_unconfirmed && route.error == "mechanism-state-unknown",
           "A genuinely state-dependent bridge route lost its unknown status");

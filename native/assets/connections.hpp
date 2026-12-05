@@ -12,13 +12,16 @@ struct PlatformSpline {
     std::vector<Point> points;
 };
 PlatformSpline platform_spline(View partition, unsigned id);
-// MovableBase with the known IgnoreFollow diagnostic bit still has physical
-// support. Other flags need separate semantics; no unsafe flags are masked out.
+// MovableBase with NeedStepEvent/IgnoreFollow still has physical support.
+// Other flags need separate semantics; no unsafe flags are masked out.
 bool supported_platform_mesh_flags(unsigned flags);
 // Complete body is already in the first selected state's WORLD pose. This
 // emits numbered poses only; configuration binding supplies directed travel.
+// Only the explicit carrier mesh supplies decks; other solid body meshes remain
+// obstacles and must not acquire standing/move-follow behavior.
 Connection manual_platform_poses(std::uint64_t source, const std::vector<Point> &knots,
-                                 int first_state, int last_state, std::vector<Point> collision);
+                                 int first_state, int last_state, std::vector<Point> collision,
+                                 const std::vector<Point> &standing_collision);
 // Read only the selected scene's authored links. Never infer activation from template defaults.
 using AssetResolver = std::function<BundleFiles(const std::string &)>;
 using AssetDependencyResolver = std::function<BundleFiles(const std::string &, const std::string &)>;

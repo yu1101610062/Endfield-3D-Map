@@ -4,6 +4,7 @@
 #include "gates.hpp"
 #include "route_state.hpp"
 #include "assets/supports.hpp"
+#include "mechanisms/active_supports.hpp"
 #include "presentation/view.hpp"
 #include <queue>
 #include <set>
@@ -25,6 +26,8 @@ float distance(Point a, Point b) {
 float horizontal(Point a, Point b) {
     return std::hypot(a.x - b.x, a.z - b.z);
 }
+// Same conservative step limit used by authored navigation tile portals.
+constexpr float walk_step_height = .39f;
 Point mix(Point a, Point b, float t) {
     return add(a, mul(sub(b, a), t));
 }
@@ -205,20 +208,7 @@ struct Planner::Impl {
     bool permit_unknown = false;
     static std::vector<std::uint64_t> active_supports(const Scene &s,
                                                      const mechanisms::Snapshot *snapshot) {
-        std::vector<std::uint64_t> result;
-        if (!snapshot || snapshot->stale || snapshot->scene != s.id || snapshot->generation != s.generation)
-            return result;
-        std::map<std::uint64_t, mechanisms::Availability> states;
-        for (const auto &d : snapshot->devices) {
-            auto [it, fresh] = states.emplace(d.id, d.availability);
-            if (!fresh && it->second != d.availability) it->second = mechanisms::Availability::unknown;
-        }
-        for (const auto &patch : s.supports)
-            if (patch.id && states.contains(patch.id) && states.at(patch.id) == mechanisms::Availability::open)
-                result.push_back(patch.id);
-        std::sort(result.begin(), result.end());
-        result.erase(std::unique(result.begin(), result.end()), result.end());
-        return result;
+        return mechanisms::active_support_ids(s.id, s.generation, s.supports, snapshot);
     }
     void set_mechanisms(std::shared_ptr<const mechanisms::Snapshot> value) {
         if (value && !mechanism_snapshot && air_prepared)
@@ -792,7 +782,9 @@ struct Planner::Impl {
         vertices.insert(vertices.end(),support_collision.begin(),support_collision.end());
         decks = std::make_unique<auto_camera::Terrain>(vertices);
         checkpoint();
+        refine_support_centres();
         build_walk();
+        build_support_walk();
         connect_split_faces();
         build_bridge_access();
         build_devices();
@@ -861,8 +853,125 @@ struct Planner::Impl {
     }
     bool support_clear(int node,Point feet) const {
         const auto &n=nodes[node];
-        return (n.support<0 || support_footprints[n.support].contains(sub(feet,n.support_offset),movement.body_radius)) &&
+        return (n.support<0 || support_footprints[n.support].contains(sub(feet,n.support_offset),movement.body_radius) ||
+                support_footprints[n.support].contains_steps(sub(feet,n.support_offset),movement.body_radius,walk_step_height)) &&
                conditional_body_clear(node,feet,feet);
+    }
+    void refine_support_centres() {
+        for(int i=0;i<int(nodes.size());++i) {
+            auto &n=nodes[i];
+            // Moving decks preserve identical local standing points across
+            // poses; their correspondence must not depend on nearby obstacles.
+            if(n.support<0 || n.bridge>=0 || (support_clear(i,n.center) && body_clear(n.center,n.center)))continue;
+            const auto original=n.center;
+            float best=INFINITY;
+            for(unsigned e=0;e<n.face.count;++e) {
+                const auto middle=mix(n.face.points[e],n.face.points[(e+1)%n.face.count],.5f);
+                for(auto anchor:{middle,n.face.points[e]})for(float t:{.25f,.5f,.75f,1.f}) {
+                    const auto candidate=on_face(i,mix(original,anchor,t));
+                    const auto d=distance(original,candidate);
+                    if(d<best && support_clear(i,candidate) && body_clear(candidate,candidate)) {
+                        n.center=candidate;best=d;
+                    }
+                }
+            }
+        }
+    }
+    std::optional<std::pair<double,double>> face_segment_interval(int i,Point a,Point b) const {
+        const auto &f=nodes[i].face;
+        auto cross=[](Point p,Point q,Point r) {
+            return double(q.x-p.x)*(r.z-p.z)-double(q.z-p.z)*(r.x-p.x);
+        };
+        double area=0;
+        for(unsigned k=1;k+1<f.count;++k)area+=cross(f.points[0],f.points[k],f.points[k+1]);
+        if(std::abs(area)<1e-8)return {};
+        const double sign=area>0?1:-1;
+        double lo=0,hi=1;
+        for(unsigned k=0;k<f.count && lo<=hi;++k) {
+            const auto p=f.points[k],q=f.points[(k+1)%f.count];
+            const double x=sign*cross(p,q,a),d=sign*(cross(p,q,b)-cross(p,q,a));
+            if(std::abs(d)<1e-12) {if(x< -1e-6)return {};}
+            else if(d>0)lo=std::max(lo,(-1e-6-x)/d);
+            else hi=std::min(hi,(-1e-6-x)/d);
+        }
+        if(lo>hi)return {};
+        return std::pair{lo,hi};
+    }
+    bool support_footprint_path(int u,int v,Point a,Point b) const {
+        if(nodes[u].support<0 && nodes[v].support<0)return true;
+        std::vector<assets::NavigationFace> ground;
+        for(int i:nearby(mix(a,b,.5f),horizontal(a,b)*.5f+movement.body_radius+.01f)) {
+            const auto &n=nodes[i];
+            if(n.face.area || n.bridge>=0 || n.auxiliary)continue;
+            // Ordinary navigation is confirmed ground; dynamic pieces must
+            // belong to the endpoint resources already carried by this edge.
+            if(n.support>=0 && n.support!=nodes[u].support && n.support!=nodes[v].support)continue;
+            if(n.triangles.empty())ground.push_back(n.face);
+            else for(auto index:n.triangles) {
+                assets::NavigationFace face;face.count=3;
+                for(unsigned k=0;k<3;++k)face.points[k]=scene.triangles[index*3+k];
+                ground.push_back(face);
+            }
+        }
+        return assets::support_corridor_contains(ground,a,b,movement.body_radius,walk_step_height);
+    }
+    bool step_clear(int u,int v,Point a,Point b) const {
+        if(horizontal(a,b)>2.f || std::abs(a.y-b.y)>walk_step_height ||
+           !support_clear(u,a) || !support_clear(v,b))return false;
+        // A short flight across a gap is still a jump. Every horizontal point
+        // must belong to an actual tread. Include the other triangles in each
+        // endpoint's physical patch: an internal diagonal is not a floor gap.
+        std::vector<std::pair<double,double>> covered;
+        for(int i:nearby(mix(a,b,.5f),horizontal(a,b)*.5f+.01f)) {
+            if(nodes[i].face.area || nodes[i].bridge>=0)continue;
+            if(i!=u && i!=v && (nodes[i].support<0 ||
+                (nodes[i].support!=nodes[u].support && nodes[i].support!=nodes[v].support)))continue;
+            const auto interval=face_segment_interval(i,a,b);
+            if(!interval)continue;
+            const auto lo=on_face(i,mix(a,b,float(interval->first))),hi=on_face(i,mix(a,b,float(interval->second)));
+            if(std::min(lo.y,hi.y)<std::min(a.y,b.y)-.08f ||
+               std::max(lo.y,hi.y)>std::max(a.y,b.y)+.08f)continue;
+            covered.push_back(*interval);
+        }
+        std::sort(covered.begin(),covered.end());
+        double covered_to=0;
+        for(auto [lo,hi]:covered) {
+            if(lo>covered_to+1e-6)return false;
+            covered_to=std::max(covered_to,hi);
+        }
+        if(covered_to<1-1e-6)return false;
+        if(!support_footprint_path(u,v,a,b) ||
+           !support_footprint_path(u,u,nodes[u].center,a) ||
+           !support_footprint_path(v,v,b,nodes[v].center))return false;
+        Point high_a=a,high_b=b;high_a.y=high_b.y=std::max(a.y,b.y);
+        for(auto leg:{std::pair{a,high_a},std::pair{high_a,high_b},std::pair{high_b,b}})
+            if(!body_clear(leg.first,leg.second) ||
+               !conditional_body_clear(u,leg.first,leg.second) ||
+               !conditional_body_clear(v,leg.first,leg.second))return false;
+        return true;
+    }
+    void build_support_walk() {
+        // Dynamic collision treads have no authored polygon neighbours across
+        // risers. Join only actual overlapping/contacting floor projections;
+        // the existing step height and complete body sweep remain mandatory.
+        for(int i=0;i<int(nodes.size());++i) {
+            if(nodes[i].support<0 || nodes[i].face.area || nodes[i].bridge>=0)continue;
+            checkpoint();
+            for(int j:nearby(nodes[i].center,2.f)) {
+                if(i==j || nodes[j].face.area || nodes[j].bridge>=0 ||
+                   (nodes[j].support>=0 && j<i))continue;
+                const auto a=nodes[i].center;
+                auto b=on_face(j,a);
+                const auto inward=sub(nodes[j].center,b);const auto d=horizontal(b,nodes[j].center);
+                if(d>.01f)b=on_face(j,add(b,mul(inward,std::min(.4f/d,1.f))));
+                for(auto pair:{std::pair{a,b},std::pair{a,nodes[j].center}}) {
+                    if(!step_clear(i,j,pair.first,pair.second))continue;
+                    edge(i,j,pair.first,pair.second,Action::walk);
+                    if(step_clear(j,i,pair.second,pair.first))
+                        edge(j,i,pair.second,pair.first,Action::walk);
+                }
+            }
+        }
     }
     bool conditional_body_clear(int node,Point a,Point b) const {
         if(node<0 || nodes[node].conditional_solid<0)return true;
@@ -1743,7 +1852,8 @@ struct Planner::Impl {
                 // when they are not in the same walking component. Publish
                 // reverse reachability in batches instead of scanning the
                 // entire previous frontier after a usable route already exists.
-                if (++batch_landings % 64 == 0 && edges.size() != batch_edges) {
+                const size_t refresh_interval = exhaustive ? std::min(size_t{1024}, landing_budget) : 64;
+                if (++batch_landings % refresh_interval == 0 && edges.size() != batch_edges) {
                     cached_goal = -1;
                     reverse(goal);
                     if (!exhaustive && std::isfinite(distances[start]))
@@ -2371,7 +2481,13 @@ struct Planner::Impl {
             checkpoint();
             defer_validation = options.lazy_validation;
             reverse(goal.face);
-            path = search_mechanisms(start.face, goal.face, controls, unknown, limit);
+            // Device states can only remove edges from this optimistic graph.
+            // Until geometry connects the endpoints, a state-aware reverse
+            // search cannot help; continue generating jump/drop connections.
+            const bool geometrically_connected = std::isfinite(distances[start.face]);
+            path = geometrically_connected
+                ? search_mechanisms(start.face, goal.face, controls, unknown, limit)
+                : std::nullopt;
             if (path) {
                 defer_validation = false;
                 if (search_goal == target_set && !validate_terminal(terminals[terminal_selected])) {
@@ -2389,8 +2505,8 @@ struct Planner::Impl {
                     break;
                 continue;
             }
-            if (options.staged_mechanism_search && !permit_unknown && options.allow_unconfirmed &&
-                mechanism_context && !reference_tried && (local_air || limit)) {
+            if (geometrically_connected && options.staged_mechanism_search && !permit_unknown &&
+                options.allow_unconfirmed && mechanism_context && !reference_tried && (local_air || limit)) {
                 // A confirmed search gets first refusal on every geometry batch.
                 // Missing device observations must not force all world-scale
                 // drops and switch combinations to be generated before a clearly
@@ -2465,7 +2581,8 @@ struct Planner::Impl {
                 cached_goal = -1;
                 reverse(approach_set);
                 build_upper_approaches(start.face, approach_set,
-                    options.staged_mechanism_search ? 64 : std::numeric_limits<size_t>::max(),
+                    options.staged_mechanism_search ? (geometrically_connected ? 64 : 1024)
+                                                    : std::numeric_limits<size_t>::max(),
                     std::numeric_limits<size_t>::max(), true);
                 upper_complete = true;
                 for (size_t i=0; i<upper_checked.size(); ++i)
@@ -3040,6 +3157,37 @@ assets::Json Planner::debug_drop(Point from, Point to) {
     auto source = impl->snap(from, .1f, .4f, .4f);
     auto accepted = source.face >= 0 ? impl->descending_jump(source.face, from, to) : std::nullopt;
     return {{"source_face", source.face}, {"accepted", bool(accepted)}, {"sprint", accepted.value_or(false)}};
+}
+assets::Json Planner::debug_connectivity(int start, int goal) const {
+    // Compact diagnostic for world-scale failures; exporting every candidate
+    // edge can otherwise require gigabytes. Ignore device gates deliberately.
+    auto reachable = [&](int seed, bool backwards) {
+        std::vector<bool> seen(impl->nodes.size(), false);
+        std::vector<int> queue;
+        if (seed >= 0 && size_t(seed) < seen.size()) {
+            seen[seed] = true;
+            queue.push_back(seed);
+        }
+        for (size_t i = 0; i < queue.size(); ++i) {
+            const auto &node = impl->nodes[queue[i]];
+            for (int id : backwards ? node.in : node.out) {
+                const auto &edge = impl->edges[id];
+                const int next = backwards ? edge.from : edge.to;
+                if (edge.validation == 2 || seen[next]) continue;
+                seen[next] = true;
+                queue.push_back(next);
+            }
+        }
+        return seen;
+    };
+    const auto from_start = reachable(start, false), to_goal = reachable(goal, true);
+    auto out = assets::Json{{"start", start}, {"goal", goal}, {"nodes", assets::Json::array()}};
+    for (size_t i = 0; i < impl->nodes.size(); ++i) {
+        const auto &node = impl->nodes[i];
+        out["nodes"].push_back({node.center.x, node.center.y, node.center.z,
+                                node.face.area, bool(from_start[i]), bool(to_goal[i])});
+    }
+    return out;
 }
 assets::Json Planner::debug_graph() const {
     auto out = assets::Json{{"nodes", assets::Json::array()}, {"edges", assets::Json::array()}};

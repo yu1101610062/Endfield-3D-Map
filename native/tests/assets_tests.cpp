@@ -88,6 +88,38 @@ Bytes script_fixture(bool manual_action=false,bool padded_dictionary=false) {
     byte(0);add(0);byte(1);add(0);add(9u);add(0);byte(0);byte(0);byte(1);
     return bytes;
 }
+// Minimal, real FlatBuffer wrapper for one ECS body. Both chunk halves use the
+// same row identity so tests exercise production dispatch and property decoding.
+Bytes support_chunk_fixture(const Bytes &body, bool single) {
+    Bytes bytes(4);
+    auto allocate = [&](size_t n) { const auto p = bytes.size(); bytes.resize(p + n); return p; };
+    auto put = [&]<class T>(size_t p, T value) { std::memcpy(bytes.data() + p, &value, sizeof(value)); };
+    auto reference = [&](size_t p, size_t q) { put(p, unsigned(q - p)); };
+    auto table = [&](unsigned n, unsigned present) {
+        const auto v = allocate(4 + n * 2), p = allocate(4 + n * 4);
+        put(v, std::uint16_t(4 + n * 2)); put(v + 2, std::uint16_t(4 + n * 4));
+        put(p, std::int32_t(p - v));
+        for (unsigned i = 0; i < n; ++i)
+            put(v + 4 + i * 2, std::uint16_t((present & (1u << i)) ? 4 + i * 4 : 0));
+        return p;
+    };
+    const auto top = table(6, 1u << 5); put(0, unsigned(top));
+    const auto rows = allocate(8); put(rows, 1u); reference(top + 24, rows);
+    const auto row = table(4, 0xbu); reference(rows + 4, row); put(row + 8, std::uint8_t(5));
+    const auto name = allocate(12); put(name, 7u); std::memcpy(bytes.data() + name + 4, "fixture", 7);
+    reference(row + 4, name);
+    const auto properties = table(6, (1u << 3) | (1u << 5)); reference(row + 16, properties);
+    const auto keys = allocate(12); put(keys, 2u);
+    put(keys + 4, single ? 0x05000000u : 0x09000000u);
+    put(keys + 8, single ? 0x05010000u : 0x09010000u); reference(properties + 16, keys);
+    const auto values = allocate(12); put(values, 2u); reference(properties + 24, values);
+    const auto outer = table(1, 1u); reference(values + 4, outer);
+    const auto inner = table(1, 1u); reference(outer + 4, inner);
+    const auto blob = allocate(4 + body.size()); put(blob, unsigned(body.size()));
+    std::memcpy(bytes.data() + blob + 4, body.data(), body.size()); reference(inner + 4, blob);
+    const auto mesh = allocate(8); put(mesh, std::uint64_t(987)); reference(values + 8, mesh);
+    return bytes;
+}
 int main() {
     try {
         namespace authoring=endfield_map::mechanisms::authoring;
@@ -184,13 +216,122 @@ int main() {
                   !supported_dynamic_support(0, 0) && !supported_dynamic_support(16, 1) &&
                   !supported_dynamic_support(32, 1),
               "Trigger, disabled, IgnoreCollider or Unwalkable became support");
+        // Native 72-byte ECS single-mesh layout. The nonzero shape tag is
+        // deliberately unlike the gameplay options: the old reader confused
+        // +60 with +56 and rejected a real floor as an unknown option mask.
+        Bytes single_body(72);
+        auto single_value = [&]<class T>(size_t offset, T value) {
+            std::memcpy(single_body.data() + offset, &value, sizeof(value));
+        };
+        single_value(0, 1.f); single_value(4, 2.f); single_value(8, 3.f);
+        single_value(24, 1.f); single_value(28, 4u);
+        single_value(32, 6u); single_value(36, 0x12345678u);
+        single_value(40, 2.f); single_value(44, 3.f); single_value(48, 4.f);
+        single_value(52, 60u); single_value(56, 0x454002u);
+        single_value(60, 0xb37e45a8u); single_value(64, 25u);
+        const auto single = decode_single_support_collider(single_body, 987);
+        check(single.flags == 0x454002u && single.tag == 0xb37e45a8u && single.physics_layer == 6 &&
+                  single.layer == 25 && single.collider.mesh == 987 &&
+                  single.provenance.at("actor_tag") == 0x12345678u &&
+                  single.provenance.at("surface_type") == 6 && single.provenance.at("cooking_options") == 30,
+              "Single ECS options, shape tag, physical layer or packed surface fields were conflated");
+        const auto single_point = collision_transform(single.collider, {1, 1, 1});
+        check(single_point.x == 3 && single_point.y == 5 && single_point.z == 7,
+              "Single ECS body transform lost its authored scale or position");
+        const PrefabSupportPhysicsPolicy single_policy{1u << 6, (1u << 6) | (1u << 12), 101};
+        check(supported_ecs_support_collider(single, single_policy) &&
+                  walkable_ecs_support_collider(single, single_policy),
+              "Verified passive single-mesh options rejected a physical floor");
+        for (auto unsafe : {1u, 8u, 16u, 32u, 64u, 0x80000000u}) {
+            auto changed = single; changed.flags |= unsafe;
+            check(!supported_ecs_support_collider(changed, single_policy),
+                  "Single ECS floor accepted an unsafe or unverified gameplay option");
+        }
+        for (auto packed : {0u, 24u, 27u, 0x400u | 25u}) {
+            auto changed = single; changed.layer = packed;
+            check(!supported_ecs_support_collider(changed, single_policy),
+                  "Disabled, trigger or unsupported packed single shape became a floor");
+        }
+        auto other_layer = single; other_layer.physics_layer = 12;
+        check(supported_ecs_support_collider(other_layer, single_policy) &&
+                  !walkable_ecs_support_collider(other_layer, single_policy),
+              "Non-walkable physical layer became support or lost its obstacle");
+        for (auto layer : {3u, 25u, 32u, UINT32_MAX}) {
+            other_layer.physics_layer = layer;
+            check(!supported_ecs_support_collider(other_layer, single_policy),
+                  "Packed surface bits substituted for the actual physical layer");
+        }
+        check(!supported_ecs_support_collider(single, {}) &&
+                  !supported_ecs_support_collider(single, {~0u, ~0u, 0}) &&
+                  !supported_ecs_support_collider(single, {1u << 6, 1u << 12, 101}),
+              "Missing, unversioned or inconsistent movement profile silently allowed a single floor");
+        other_layer.physics_layer = 29;
+        check(walkable_ecs_support_collider(other_layer, {1u << 29, 1u << 29, 202}),
+              "Single floor layers were hardcoded to the current map profile");
+        other_layer.physics_layer = 31;
+        check(walkable_ecs_support_collider(other_layer, {0x80000000u, 0x80000000u, 202}),
+              "Single floor rejected the unsigned highest valid physical layer bit");
+        auto trace_single = single; trace_single.flags |= 0x2000u;
+        check(walkable_ecs_support_collider(trace_single, single_policy),
+              "Verified UseTraceDither camera option was treated as a physical blocker");
+        auto plain_single = single; plain_single.flags = 0;
+        check(walkable_ecs_support_collider(plain_single, single_policy),
+              "Unmodified single-mesh floor no longer supported");
+        single_value(56, 0x20000u);
+        auto single_chunk = support_chunk_fixture(single_body, true);
+        Json ecs_counts = Json::object();
+        auto single_shapes = support_shapes(single_chunk, single_chunk, ecs_counts, {}, single_policy);
+        check(single_shapes.size() == 1 && single_shapes[0].walkable &&
+                  single_shapes[0].activation.at("kind") == "unknown",
+              "Single Stairs body lost support or invented runtime activation");
+        Bytes compound_body(124);
+        auto compound_value = [&]<class T>(size_t offset, T value) {
+            std::memcpy(compound_body.data() + offset, &value, sizeof(value));
+        };
+        compound_value(24, 1.f); compound_value(28, 5u); compound_value(32, 6u);
+        compound_value(36, 123u); compound_value(56, 1u); // common header, one triangle mesh
+        compound_value(88, 1.f); compound_value(92, 0x20000u);
+        compound_value(96, 988609813u); compound_value(100, 57u); compound_value(104, 30u);
+        compound_value(108, 1.f); compound_value(112, 1.f); compound_value(116, 1.f);
+        auto decode_compound = [&](const PrefabSupportPhysicsPolicy &policy) {
+            const auto chunk = support_chunk_fixture(compound_body, false);
+            Json counts = Json::object();
+            return support_shapes(chunk, chunk, counts, {}, policy);
+        };
+        auto compound_shapes = decode_compound(single_policy);
+        check(compound_shapes.size() == 1 && compound_shapes[0].walkable &&
+                  compound_shapes[0].flags == 0x20000u && compound_shapes[0].tag == 988609813u &&
+                  compound_shapes[0].physics_layer == 6 && compound_shapes[0].layer == 57 &&
+                  compound_shapes[0].activation.at("kind") == "unknown",
+              "Compound Stairs options, physical layer or tag were confused or activation was bypassed");
+        for (auto unsafe : {1u, 8u, 16u, 32u, 64u, 0x80000000u}) {
+            compound_value(92, 0x20000u | unsafe);
+            check(decode_compound(single_policy).empty(), "Stairs masked an unsafe compound option");
+        }
+        compound_value(92, 0x20000u);
+        check(decode_compound({}).empty(), "Compound Stairs invented a missing physics profile");
+        compound_value(32, 12u);
+        compound_shapes = decode_compound(single_policy);
+        check(compound_shapes.size() == 1 && !compound_shapes[0].walkable,
+              "Compound Stairs bypassed the actual walkable layer mask");
+        compound_value(32, 32u);
+        check(decode_compound(single_policy).empty(), "Compound actor accepted invalid physical layer 32");
+        compound_value(32, 6u); compound_value(100, 59u);
+        check(decode_compound(single_policy).empty(), "Compound Stairs trigger became physical support");
+        single_value(52, 61u);
+        rejects([&] { decode_single_support_collider(single_body, 987); });
+        single_value(52, 60u); single_value(28, 5u);
+        rejects([&] { decode_single_support_collider(single_body, 987); });
+        rejects([&] { decode_single_support_collider(Bytes(68), 987); });
         std::vector<Point> floor{{0, 2, 0}, {0, 2, 2}, {2, 2, 2}, {0, 2, 0}, {2, 2, 2}, {2, 2, 0}};
         auto support = support_faces(floor);
         check(supported_platform_mesh_flags(1) && supported_platform_mesh_flags(0x40001) &&
+                  supported_platform_mesh_flags(0x81) && supported_platform_mesh_flags(0x40081) &&
                   !supported_platform_mesh_flags(0x40000) && !supported_platform_mesh_flags(0),
               "Known moving-platform physics flags were rejected or unmarked support was accepted");
-        for(auto unsafe:{8u,16u,64u,0x20000u,0x80000u})
-            check(!supported_platform_mesh_flags(1|unsafe),"Unsafe or unknown moving-platform flag accepted");
+        for(auto unsafe:{8u,16u,64u,0x20000u,0x80000u,0x80000000u})
+            check(!supported_platform_mesh_flags(1|unsafe) && !supported_platform_mesh_flags(0x81|unsafe),
+                  "Step notifications allowed an unsafe or unknown moving-platform flag");
         check(support.size() == 2 && support[0].neighbours[2] == 1 && support[1].neighbours[0] == 0,
               "Shared dynamic triangle edge was not joined");
         SupportFootprintIndex footprint(floor);
@@ -330,7 +471,7 @@ int main() {
         // A manual state is an actual knot, not an assumed two-way journey.
         // Its full collider stays in first-pose world coordinates; every deck
         // keeps the physical top/root offset when translated to another state.
-        auto manual_poses=manual_platform_poses(456,{{0,-10,0},{0,0,0},{5,10,0}},1,2,floor);
+        auto manual_poses=manual_platform_poses(456,{{0,-10,0},{0,0,0},{5,10,0}},1,2,floor,floor);
         check(manual_poses.platform_motion=="callable_waypoints" && manual_poses.platform_state_indices==std::vector<int>{1,2} &&
                   manual_poses.platform_legs.empty() && manual_poses.platform_access.empty() && manual_poses.platform_collision.size()==floor.size() &&
                   manual_poses.platform_decks.size()==2 && manual_poses.platform_decks[1][0].points[0].x==5 &&
@@ -339,9 +480,24 @@ int main() {
         auto unbound=Json(manual_poses).get<Connection>();
         check(unbound.platform_legs.empty() && unbound.platform_state_indices==manual_poses.platform_state_indices,
               "Unbound manual geometry became a usable transport on replay");
-        rejects([&]{manual_platform_poses(456,{{0,0,0},{0,10,0}},0,2,floor);});
-        rejects([&]{manual_platform_poses(456,{{0,0,0},{0,0,0}},0,1,floor);});
-        rejects([&]{manual_platform_poses(456,{{0,0,0},{0,10,0}},0,1,{});});
+        rejects([&]{manual_platform_poses(456,{{0,0,0},{0,10,0}},0,2,floor,floor);});
+        rejects([&]{manual_platform_poses(456,{{0,0,0},{0,0,0}},0,1,floor,floor);});
+        rejects([&]{manual_platform_poses(456,{{0,0,0},{0,10,0}},0,1,{},floor);});
+        rejects([&]{manual_platform_poses(456,{{0,0,0},{0,10,0}},0,1,floor,{});});
+        // The same MultiCollider can contain a marked carrier and an ordinary
+        // solid mesh. Keep the latter in full-body collision, without treating
+        // its upward-facing triangles as extra boarding surfaces.
+        auto platform_body=floor, unmarked_roof=floor;
+        for(auto &p:unmarked_roof)p.y+=4;
+        platform_body.insert(platform_body.end(),unmarked_roof.begin(),unmarked_roof.end());
+        auto carrier_poses=manual_platform_poses(456,{{0,0,0},{0,10,0}},0,1,platform_body,floor);
+        check(carrier_poses.platform_collision.size()==platform_body.size() &&
+                  carrier_poses.platform_collision.back().y==6 &&
+                  carrier_poses.platform_decks[0].size()==2 && carrier_poses.platform_decks[1].size()==2,
+              "Unmarked solid platform mesh was lost from collision or became a carrier");
+        for(size_t pose=0;pose<carrier_poses.platform_decks.size();++pose)
+            for(const auto &face:carrier_poses.platform_decks[pose])for(unsigned i=0;i<face.count;++i)
+                check(face.points[i].y==2+10*float(pose),"Unmarked roof acquired a boarding deck");
         ManualPlatformAccess operation;
         operation.id=789;operation.script_id=1001;operation.slot_id=3;operation.operation_id=9001;
         operation.from=0;operation.to=1;operation.position={1,2,1};

@@ -1,6 +1,7 @@
 #include "desktop.hpp"
 #include "display_protocol.hpp"
 #include "software.hpp"
+#include "dynamic_mesh.hpp"
 #include "mechanisms/effect_state.hpp"
 
 namespace endfield_map::presentation {
@@ -58,6 +59,7 @@ struct Observations {
     std::shared_ptr<const SceneData> scene;
     std::vector<Observation> rows, inspection;
     std::vector<MapVarObservation> variables;
+    std::vector<ResourceObservation> resources;
     Observation player;
     bool sent = false;
     void compose() {
@@ -66,16 +68,19 @@ struct Observations {
         const auto now = GetTickCount64();
         auto previous = s.mechanisms.load();
         auto base = interpret(plan, rows, now);
-        auto supports = with_support_states(*base, scene->support_queries, variables, now);
+        auto supports = with_support_states(*base, scene->support_queries, variables, now, nullptr, resources);
         auto full = std::make_shared<std::vector<Observation>>(rows);
         full->insert(full->end(), inspection.begin(), inspection.end());
         if (!plan.manual_transports.empty())
             full->push_back(player);
         auto access = with_access_states(*supports, plan, *full, now);
         auto transports = with_manual_transport_states(*access, plan, *full, now);
-        s.mechanisms.store(with_effect_states(*transports, plan, *full, variables, now, previous.get()));
+        auto snapshot = with_effect_states(*transports, plan, *full, variables, now, previous.get());
+        s.mechanisms.store(snapshot);
+        s.visual.store(compose_scene_visual(scene, snapshot.get(), s.visual.load()));
         s.mechanism_observations.store(full);
         s.map_var_observations.store(std::make_shared<const std::vector<MapVarObservation>>(variables));
+        s.resource_observations.store(std::make_shared<const std::vector<ResourceObservation>>(resources));
     }
     void update(display::Shared &link) {
         auto &s = state();
@@ -83,13 +88,16 @@ struct Observations {
         if (scene != loaded) {
             *this = {};
             scene = loaded;
+            s.visual.store({});
             s.mechanisms.store({});
             s.mechanism_observations.store({});
             s.map_var_observations.store({});
+            s.resource_observations.store({});
             if (scene) {
                 rows.resize(scene->mechanism_queries->requests.size());
                 inspection.resize(scene->mechanism_queries->inspection_requests.size());
                 variables.resize(scene->support_queries.requests.size());
+                resources.resize(scene->support_queries.resources.size());
                 compose();
             }
         }
@@ -99,7 +107,7 @@ struct Observations {
         const auto &plan = *scene->mechanism_queries;
         if (!sent && !link.requests.busy()) {
             link.requests.send(display::Queries{plan.scene, plan.generation, scene->revision, plan.requests,
-                                                plan.inspection_requests, scene->support_queries.requests,
+                                                plan.inspection_requests, scene->support_queries.requests, scene->support_queries.resources,
                                                 !plan.manual_transports.empty()});
             sent = true;
         }
@@ -129,9 +137,13 @@ struct Observations {
               [](const auto &row, const auto &request) {
                   return map_var_key(row.request) == map_var_key(request);
               });
+        apply(batch.at("resource_first"), batch.at("resources"), resources, scene->support_queries.resources,
+              [](const auto &row, const auto &request) {
+                  return resource_key(row.request) == resource_key(request);
+              });
         if (!batch.at("player").is_null())
             batch.at("player").get_to(player);
-        if (complete || (rows.empty() && inspection.empty() && variables.empty()))
+        if (complete || (rows.empty() && inspection.empty() && variables.empty() && resources.empty()))
             compose();
     }
 };

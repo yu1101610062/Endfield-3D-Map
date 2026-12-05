@@ -221,7 +221,7 @@ void Ui::panel(const char *title, Rect rect, const View &view, int mode,
               rb = inverse ? Point{-z0, view.center.y, x1} : Point{x1, view.center.y, z0};
         draw->AddImage(texture, vec(view.project(lt)), vec(view.project(rb)), {0, 0}, {1, 1},
                        IM_COL32(255, 255, 255, int(opacity * 255)));
-    } else if (!scene->mesh.triangles.empty()) {
+    } else if (render_mesh && !render_mesh->triangles.empty()) {
         auto &pass = passes[mode];
         pass = {view, bounds, mode, opacity};
         draw->AddCallback(map_callback, &pass);
@@ -316,6 +316,9 @@ Frame Ui::frame(unsigned width, unsigned height, const Input &input) {
         count = 0;
     if (scene && scene->generation != sample.generation)
         scene.reset();
+    auto visual = shared.visual.load();
+    render_mesh = !scene ? nullptr : visual && visual->scene == scene ? visual->mesh :
+        std::shared_ptr<const assets::RenderMesh>(scene, &scene->mesh);
     if (generation != sample.generation || scene_id != sample.scene) {
         detector.reset();
         navigation_worker.reset();route.reset();
@@ -344,6 +347,10 @@ Frame Ui::frame(unsigned width, unsigned height, const Input &input) {
         unknown->stale = true;
         devices = std::move(unknown);
     }
+    // The background mesh may outlive a stalled IPC stream. Apply the same
+    // freshness fallback as navigation before using it for drawing or framing.
+    if (scene && devices->stale)
+        render_mesh = std::shared_ptr<const assets::RenderMesh>(scene, &scene->mesh);
     route = navigation_worker.submit(scene ? scene->navigation : nullptr, sample, target_floor_selection, devices);
     shared.drawn_route_segments = 0;
     shared.diagnostic_route.store(route);
@@ -462,7 +469,7 @@ Frame Ui::frame(unsigned width, unsigned height, const Input &input) {
     bounds.y = window_pos.y;
     Rect content{bounds.x + 10, bounds.y + header, w - 20, h - header - 10};
     unsigned available = scene ? ((scene->metadata.value("has_plan", false) ? 1u : 0u) |
-                                  (!scene->mesh.triangles.empty() ? 7u : 0u))
+                                  (render_mesh && !render_mesh->triangles.empty() ? 7u : 0u))
                                : 7u;
     unsigned active = (views & available) ? views & available : (available & (~available + 1));
     std::array<Rect, 3> rects{}; // plan, iso, section
@@ -483,12 +490,11 @@ Frame Ui::frame(unsigned width, unsigned height, const Input &input) {
     const float density = std::sqrt(std::max(320.f, w) / 900.f) * 1.3f;
     const Rect model = rects[1];
     bool waiting_for_terrain = false;
-    if (scene && (active & 2) && !scene->mesh.triangles.empty()) {
-        auto mesh = std::shared_ptr<const assets::RenderMesh>(scene, &scene->mesh);
+    if (scene && (active & 2) && render_mesh && !render_mesh->triangles.empty()) {
         auto_camera::Viewport viewport{model.w, model.h, density};
         if (!camera_active && automatic)
             camera_pose.zoom = auto_camera::initial_zoom(viewport);
-        auto goal = camera_worker.submit(std::move(mesh), player, sample.received_ms, viewport, camera_pose.seed());
+        auto goal = camera_worker.submit(render_mesh, player, sample.received_ms, viewport, camera_pose.seed());
         waiting_for_terrain = !goal;
         floor_patch = goal ? goal->floor : nullptr;
         floor_column = goal ? goal->column : nullptr;
@@ -639,6 +645,7 @@ Frame Ui::frame(unsigned width, unsigned height, const Input &input) {
     result.rect = bounds;
     result.visible = true;
     result.scene = scene;
+    result.mesh = render_mesh;
     result.draw->DisplayPos = {bounds.x, bounds.y};
     result.draw->DisplaySize = {bounds.w, bounds.h};
     return result;

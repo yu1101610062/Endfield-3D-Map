@@ -114,6 +114,7 @@ class Planner {
     size_t node_count() const;
     size_t edge_count() const;
     assets::Json debug_graph() const;
+    assets::Json debug_connectivity(int start, int goal) const;
     assets::Json debug_drop(Point from, Point to);
     assets::Json debug_stats() const;
 

@@ -158,6 +158,68 @@ inline TriState manual_prerequisites(const Observation &source) {
         return TriState::unknown;
     return TriState::yes;
 }
+inline EffectEligibility current_model_state(const assets::EffectGeometry &effect,
+                                              const Observation *source,std::uint64_t now) {
+    EffectEligibility result;
+    result.can_plan_manual=TriState::no; // A state binding is not an operation.
+    result.reason="dynamic-model-current-state-unconfirmed";
+    const auto &condition=effect.conditions;
+    const auto binding=effect.references.value("current_state_binding",assets::Json::object());
+    if(!binding.is_object() || binding.value("component","")!=
+            "Beyond.Gameplay.Core.InteractiveCommonPerformComponent" ||
+       binding.value("property","")!="state" || binding.value("model_id","")!=effect.model_id ||
+       effect.model_id.empty() || condition.value("kind","")!="entity_property" ||
+       condition.value("key_name","")!="state" || condition.value("compare","")!="eq" ||
+       !condition.contains("value") || !condition["value"].is_number_integer())return result;
+    const auto &value=condition["value"];
+    if((value.is_number_unsigned() && value.get<std::uint64_t>()>INT32_MAX) ||
+       (!value.is_number_unsigned() && (value.get<std::int64_t>()<INT32_MIN || value.get<std::int64_t>()>INT32_MAX)))return result;
+    if(!source || !fresh(source->sampled_ms,now) || source->id!=effect.source_entity)return result;
+    std::optional<std::int32_t> state;
+    if(source->entity_loaded==true && identity_matches(effect,*source)) {
+        if(source->entity_disabled!=false || source->entity_released!=false ||
+           source->server_destroyed==true)return result;
+        state=source->entity_property_state;
+    } else if(source->entity_loaded!=true && source->level_identity_matches==true &&
+              source->data_valid!=false && source->server_destroyed!=true &&
+              source->entity_disabled!=true && source->entity_released!=true &&
+              !source->logic_state && source->component_type.empty() && source->core_type.empty() &&
+              !source->level_template.empty() &&
+              source->level_template==effect.references.value("source_template_id","") &&
+              (source->actual_template.empty() || source->actual_template==source->level_template)) {
+        state=source->map_var_binding_verified?source->map_var_state:
+              source->global_var_binding_verified?source->global_var_state:std::nullopt;
+    }
+    if(!state)return result;
+    for(const auto observed:{source->entity_property_state,source->server_state,source->logic_state,
+            source->map_var_binding_verified?source->map_var_state:std::nullopt,
+            source->global_var_binding_verified?source->global_var_state:std::nullopt})
+        if(observed && observed!=state) {
+            result.reason="dynamic-model-state-update-conflict";return result;
+        }
+    if(*state!=value.get<std::int32_t>()) {
+        result.availability=Availability::closed;result.reason="bound-current-model-state-differs";return result;
+    }
+    if(source->entity_loaded==true) {
+        // An owner property can update before an existing controller finishes
+        // its transition. The existing read-only view observer supplies the
+        // actual model and settled state; do not substitute the initial form.
+        if(source->door_model!=effect.model_id || source->door_view_settled!=true)return result;
+        bool matching=false;
+        const auto projection=effect.evidence.value("future_state",assets::Json::object()).value("projection",assets::Json::object());
+        for(const auto &shape:projection.value("shapes",assets::Json::array()))
+            matching|=!source->door_view_state.empty() && shape.value("state","")==source->door_view_state;
+        if(!matching)return result;
+        result.reason="bound-current-model-settled-view";
+    } else {
+        // A streamed-out controller will initialize from the bound resident
+        // property. Only an immediate, proved initialization path is usable.
+        if(binding.value("initial_state_immediate",false)!=true)return result;
+        result.reason="resident-state-bound-initial-model-form";
+    }
+    result.availability=Availability::open;
+    return result;
+}
 } // namespace effect_policy_detail
 
 // The caller supplies observations from its current scene/generation snapshot.
@@ -177,6 +239,8 @@ inline EffectEligibility evaluate_effect(const assets::EffectGeometry &effect,
         result.reason = "effect-binding-or-future-geometry-unverified";
         return result;
     }
+    if(effect.references.contains("current_state_binding"))
+        return current_model_state(effect,source,now);
     const auto predicate = completion_predicate(effect.conditions);
     if (!predicate) {
         result.reason = "effect-completion-predicate-unsupported";

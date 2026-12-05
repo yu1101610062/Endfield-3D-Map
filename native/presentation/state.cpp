@@ -294,6 +294,7 @@ void stop() {
     if (service.joinable())
         service.join();
     state().scene.store({});
+    state().visual.store({});
     state().plan.store({});
     state().roi.store({});
     state().visual_tier = -1;

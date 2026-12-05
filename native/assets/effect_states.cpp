@@ -54,6 +54,7 @@ struct Decoder {
         unsigned fields = 0;
         switch (tag) {
         case 18: fields = 8; break; // SetActive
+        case 14: fields = 8; break; // MovableSurface (GameObject activation + nav transform refresh)
         case 8: fields = 16; break; // DitherTransparent
         case 13: fields = 15; break; // InkWashAdjust
         case 10: fields = 17; break; // Effect
@@ -74,6 +75,10 @@ struct Decoder {
         if (tag == 18) {
             require(type == 3, "MVSC SetActive union/type conflict");
             j["kind"] = "set_active";
+            j["active"] = boolean(); j["gameObjName"] = string();
+        } else if (tag == 14) {
+            require(type == 17, "MVSC movable surface union/type conflict");
+            j["kind"] = "movable_surface";
             j["active"] = boolean(); j["gameObjName"] = string();
         } else if (tag == 8) {
             require(type == 11, "MVSC dither union/type conflict");
@@ -234,6 +239,65 @@ Json parse_effect_states(View bytes, const std::function<std::string(unsigned)> 
     return Decoder{Cursor(bytes), lookup}.model();
 }
 
+bool effect_current_state_immediate(const Json &model, const Json &facts) {
+    try {
+        if(!resolve_effect_shapes(model,facts).value("verified",false))return false;
+        for(const auto &animator:model.at("modelAnimatorDatas"))
+            for(const auto &layer:animator.at("layerFsmDatas")) {
+                if(layer.at("hasAnimClip")!=false)return false;
+                std::map<std::string,const Json *> states;
+                std::deque<std::string> pending;
+                for(const auto &state:layer.at("stateDatas")) {
+                    states.emplace(state.at("stateName").get<std::string>(),&state);
+                    if(state.at("isStartingNode")==true)pending.push_back(state.at("stateName").get<std::string>());
+                }
+                std::set<std::string> visited;
+                while(!pending.empty()) {
+                    auto name=std::move(pending.front());pending.pop_front();
+                    if(!visited.insert(name).second)continue;
+                    const auto &state=*states.at(name);
+                    if(state.at("isHaveClip")!=false || state.at("isComplexAnimation")!=false)return false;
+                    for(const auto &behavior:state.at("behaviors")) {
+                        const auto kind=behavior.at("kind").get<std::string>();
+                        if(kind=="audio" || kind=="visual")continue;
+                        if(behavior.at("time").get<double>()!=0 || behavior.at("normalizedTimeFlowBasedActive")!=false)
+                            return false;
+                    }
+                    int priority=std::numeric_limits<int>::min();
+                    for(const auto &transition:state.at("transitions"))
+                        if(test_group(transition.at("conditionGroup"),facts)==1)
+                            priority=std::max(priority,transition.at("priority").get<int>());
+                    for(const auto &transition:state.at("transitions")) {
+                        if(transition.at("priority").get<int>()!=priority ||
+                           test_group(transition.at("conditionGroup"),facts)!=1)continue;
+                        const auto &setting=transition.at("transitionSetting");
+                        if(setting.at("hasExitTime")!=false || setting.at("blendDuration").get<double>()!=0)return false;
+                        pending.push_back(transition.at("targetStateName").get<std::string>());
+                    }
+                }
+            }
+        return true;
+    } catch(const std::exception &) {return false;}
+}
+
+std::vector<int> effect_integer_state_candidates(const Json &model, const std::string &key) {
+    require(!key.empty(), "Missing projected state key");
+    std::set<int> values;
+    for (const auto &animator : model.at("modelAnimatorDatas"))
+        for (const auto &layer : animator.at("layerFsmDatas"))
+            for (const auto &state : layer.at("stateDatas"))
+                for (const auto &transition : state.at("transitions"))
+                    for (const auto &condition : transition.at("conditionGroup").at("conditions")) {
+                        if (condition.at("key") != key) continue;
+                        const auto &value = condition.at("conditionValue");
+                        require(value.at("type") == 2 && value.at("intValue").is_number_integer(),
+                                "Projected model state is not an integer");
+                        values.insert(value.at("intValue").get<int>());
+                        require(values.size() <= 64, "Too many projected model states");
+                    }
+    return {values.begin(), values.end()};
+}
+
 Json resolve_effect_shapes(const Json &model, const Json &facts) {
     Json out{{"verified", false}, {"reason", "unsupported-model-state"}, {"shapes", Json::array()}};
     auto fail = [&](const char *reason) { out["reason"] = reason; out["shapes"] = Json::array(); return out; };
@@ -281,16 +345,20 @@ Json resolve_effect_shapes(const Json &model, const Json &facts) {
             for (const auto &b : s.at("behaviors")) {
                 const auto kind = b.at("kind").get<std::string>();
                 if (kind == "audio" || kind == "visual") continue;
-                if (kind != "set_active" || b.at("normalizedTimeFlowBasedActive") == true)
+                if ((kind != "set_active" && kind != "movable_surface") ||
+                    b.at("normalizedTimeFlowBasedActive") == true)
                     return fail("unsupported-spatial-behavior");
                 if (s.value("isLoop", false)) return fail("looping-spatial-state");
                 const auto node = b.at("gameObjName").get<std::string>();
                 const double time = b.at("time"); const bool active = b.at("active");
                 if (node.empty() || time < 0 || !std::isfinite(time)) return fail("invalid-node-activation");
+                // AIMovableSurfaceBehavior uses GameObject.SetActive too;
+                // its extra operation is RefreshNavmeshTransform on enable.
                 auto it = switches.find(node);
                 if (it != switches.end() && it->second.first == time && it->second.second != active)
                     return fail("conflicting-node-activation");
                 if (it == switches.end() || it->second.first <= time) switches[node] = {time, active};
+                if (kind == "movable_surface") w.surfaces[node] = active;
             }
             for (const auto &[node, change] : switches) w.active[node] = change.second;
             const auto identity = w.state + '\n' + w.active.dump() + '\n' + w.surfaces.dump();

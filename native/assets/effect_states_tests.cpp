@@ -12,7 +12,7 @@ Json condition(std::string key, int expected, int comparison = 0) {
 Json transition(std::string target, Json conditions, int priority = 0) {
     return {{"targetStateName", target}, {"priority", priority},
             {"conditionGroup", {{"logic", 0}, {"conditions", conditions}}},
-            {"transitionSetting", {{"hasExitTime", false}}}};
+            {"transitionSetting", {{"hasExitTime", false},{"blendDuration",0.f}}}};
 }
 Json activate(std::string node, bool active, float time = 0) {
     return {{"kind", "set_active"}, {"gameObjName", node}, {"active", active},
@@ -41,6 +41,23 @@ Json example() {
 }
 void projection_tests() {
     auto g = example();
+    check(effect_current_state_immediate(g,{{"shape",1}}),"Immediate static state graph required a nonexistent animation");
+    auto delayed=g;
+    delayed["modelAnimatorDatas"][0]["layerFsmDatas"][0]["stateDatas"][2]["behaviors"][0]["time"]=1.f;
+    check(!effect_current_state_immediate(delayed,{{"shape",1}}),"Owner property update proved a delayed surface already active");
+    delayed=g;
+    delayed["modelAnimatorDatas"][0]["layerFsmDatas"][0]["stateDatas"][0]["transitions"][0]["transitionSetting"]["blendDuration"]=.3f;
+    check(!effect_current_state_immediate(delayed,{{"shape",1}}),"Blended state was treated as an immediate current form");
+    check(effect_integer_state_candidates(g, "shape") == std::vector<int>{0},
+          "State values were inferred from conventional open/closed numbers");
+    auto candidates = graph(Json::array({
+        state("entry", true, Json::array(), Json::array({
+            transition("entry", Json::array({condition("state", 7)})),
+            transition("entry", Json::array({condition("state", -4)})),
+            transition("entry", Json::array({condition("state", 7), condition("other", 99)}))}))}));
+    check(effect_integer_state_candidates(candidates, "state") == std::vector<int>({-4, 7}) &&
+          effect_integer_state_candidates(candidates, "absent").empty(),
+          "Model-state candidates mixed unrelated facts or assumed binary states");
     auto on = resolve_effect_shapes(g, {{"shape", 1}});
     check(on.at("verified"), "Verified future assignment was rejected");
     check(on.at("shapes").size() == 1, "Equivalent paths were not deduplicated");
@@ -99,6 +116,19 @@ void projection_tests() {
     for (const auto &shape : separate.at("shapes"))
         check(shape.at("active_nodes").at("SpanA") != shape.at("active_nodes").at("SpanB"),
               "Alternative future supports were merged");
+    auto movable = activate("Deck", true);
+    movable["kind"] = "movable_surface";
+    g = graph(Json::array({state("ready", true,
+        Json::array({movable}), Json::array())}));
+    auto component = resolve_effect_shapes(g, Json::object());
+    check(component.at("verified") &&
+          component.at("shapes")[0]["active_nodes"]["Deck"] == true &&
+          component.at("shapes")[0]["movable_surfaces"]["Deck"] == true,
+          "MovableSurface did not activate its named GameObject");
+    auto opposing = activate("Deck", false);
+    g["modelAnimatorDatas"][0]["layerFsmDatas"][0]["stateDatas"][0]["behaviors"].push_back(opposing);
+    check(!resolve_effect_shapes(g, Json::object()).at("verified").get<bool>(),
+          "Conflicting SetActive and MovableSurface actions were accepted");
 }
 void gate_tests() {
     auto obstacle=[](int action,unsigned id) {
@@ -138,6 +168,45 @@ void malformed_tests() {
         check(rejected, "Truncated or unsupported format was accepted");
     }
 }
+void movable_surface_decoder_test() {
+    // One complete MemoryPack model with union 14. This guards the union tag,
+    // inherited field order, declared member count and behavior type together.
+    Bytes bytes;
+    auto put = [&]<class T>(T value) {
+        const auto size = bytes.size(); bytes.resize(size + sizeof(T));
+        std::memcpy(bytes.data() + size, &value, sizeof(T));
+    };
+    auto object = [&](unsigned n) { put(std::uint8_t(n)); };
+    auto count = [&](int n) { put(std::int32_t(n)); };
+    auto string = [&](unsigned n = 0xffffffffu) { put(n); };
+    auto boolean = [&](bool v) { put(std::uint8_t(v)); };
+    object(7);
+    for (int i = 0; i < 4; ++i) count(-1);
+    count(1); object(2); count(1); object(5);
+    boolean(false); count(0); string(0);
+    count(1); object(20); boolean(false); string(); string();
+    count(1); object(14); object(8);
+    boolean(false); boolean(false); boolean(false); put(0.f); count(0);
+    const auto type_offset = bytes.size(); count(17);
+    boolean(true); string(1); count(-1);
+    for (int i = 0; i < 8; ++i) boolean(i == 5);
+    put(0.f); put(1.f); string(); string(2); count(0); put(0.f); count(0);
+    put(1.f); string(3); string(4); boolean(false);
+    auto lookup = [](unsigned i) {
+        return std::array<std::string, 5>{"layer", "Deck", "ready", "$$ROOT$$", "test"}.at(i);
+    };
+    const auto model = parse_effect_states(bytes, lookup);
+    const auto projected = resolve_effect_shapes(model, Json::object());
+    check(projected.at("verified") &&
+          projected.at("shapes")[0]["movable_surfaces"]["Deck"] == true &&
+          projected.at("shapes")[0]["active_nodes"]["Deck"] == true,
+          "MovableSurface MemoryPack payload lost its GameObject activation");
+    bytes[type_offset] = 3;
+    bool rejected = false;
+    try { (void)parse_effect_states(bytes, lookup); }
+    catch (const std::exception &) { rejected = true; }
+    check(rejected, "MovableSurface tag/type mismatch was accepted");
+}
 // Optional installed-resource check, without committing any game assets. The
 // caller supplies an extracted controller and its matching string-pool cache.
 void installed_check(const char *model_path, const char *pool_root) {
@@ -168,7 +237,7 @@ void installed_check(const char *model_path, const char *pool_root) {
 } // namespace
 int main(int argc, char **argv) {
     try {
-        projection_tests(); gate_tests(); malformed_tests();
+        projection_tests(); gate_tests(); malformed_tests(); movable_surface_decoder_test();
         if (argc == 3) installed_check(argv[1], argv[2]);
         std::cout << "Effect state tests passed\n"; return 0;
     } catch (const std::exception &e) { std::cerr << e.what() << '\n'; return 1; }

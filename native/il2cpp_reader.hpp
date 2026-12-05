@@ -48,6 +48,10 @@ public:
     // missing or unsynchronized variables remain unknown, with explicit source.
     std::vector<mechanisms::MapVarObservation> read_map_vars(
         std::span<const mechanisms::MapVarRequest>, std::size_t max_records = 8);
+    // Authored dynamic-resource roots. Read-only, bounded Unity-thread sampling;
+    // unloaded or unregistered roots remain unknown rather than being disabled.
+    std::vector<mechanisms::ResourceObservation> read_resources(
+        std::span<const mechanisms::ResourceRequest>, std::size_t max_records = 8);
     CameraAxes camera_axes();
     std::string last_error() const;
 

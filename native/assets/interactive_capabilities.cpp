@@ -294,6 +294,23 @@ InteractiveCapabilities interactive_capabilities(View bytes,unsigned root,unsign
                                  {"component_index",c.component_index?Json(*c.component_index):Json()},
                                  {"component_key",c.key},{"field_count",c.fields.size()},{"property_count",c.properties.size()},
                                  {"evidence",c.evidence}});
+        // CommonPerform registers the owner's integer `state` and forwards it
+        // to its model proxy. Custom property data can replace that registration;
+        // retain proof of the default contract instead of guessing from a name.
+        if(c.component=="Beyond.Gameplay.Core.InteractiveCommonPerformComponent" &&
+           c.fields.contains("propertyDataList")) {
+            const auto &properties=c.fields["propertyDataList"];
+            bool binding=properties.is_null() || properties.is_array();
+            if(properties.is_array())for(const auto &property:properties) {
+                const auto key=token_text(property.value("propertyName",Json::object()));
+                // isProperty routes to the owner blackboard; false routes to
+                // custom model inputs. An explicit identical state entry is
+                // equivalent to the native default registration.
+                if(key.empty() || (key=="state" &&
+                   (property.value("isProperty",false)!=true || property.value("propertyType",-1)!=0)))binding=false;
+            }
+            if(binding)out.inventory.back()["current_state_binding"]={{"property","state"},{"default_registration",true}};
+        }
         out.components.push_back(std::move(c));
     }
     if(variant) {

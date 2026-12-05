@@ -102,7 +102,11 @@ std::string navigation_path(const Json &j) {
     std::replace(path.begin(), path.end(), '\\', '/');
     std::transform(path.begin(), path.end(), path.begin(),
                    [](unsigned char c) { return char(std::tolower(c)); });
-    require(path.starts_with("assets/beyond/dynamicassets/gameplay/ai/navmesh/moveablesurface/") &&
+    // NavMeshMoveableSurface owns the reference. Authored surfaces may live
+    // under Interactive or other navmesh subdirectories; the directory name
+    // does not describe a different navigation capability. The resolved asset
+    // still has to contain exactly one supported NavMeshData object below.
+    require(path.starts_with("assets/beyond/dynamicassets/gameplay/ai/navmesh/") &&
                 path.ends_with(".asset") && path.find("..") == path.npos,
             "Unsupported bridge navigation path");
     return path;

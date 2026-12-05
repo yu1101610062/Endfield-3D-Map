@@ -41,6 +41,11 @@ void write_navigation_diagnostics(DWORD game_pid) noexcept {
                        {"error", t.error}}},
                      {"route", nullptr}};
         data["planning"] = nullptr;
+        data["dynamic_display"] = nullptr;
+        if (auto visual = state.visual.load(); visual && visual->scene == scene)
+            data["dynamic_display"] = {{"active_supports", visual->active_supports},
+                                       {"support_faces", visual->support_faces},
+                                       {"triangle_vertices", visual->mesh->triangles.size()}};
         data["recent_queries"] = Json::array();
         if (auto channel = state.navigation_progress.load())
             if (auto history = channel->history.load())
@@ -101,6 +106,8 @@ void write_navigation_diagnostics(DWORD game_pid) noexcept {
                 data["support_map_vars"].push_back(std::move(row));
             }
         }
+        if (auto observations = state.resource_observations.load())
+            data["support_resources"] = *observations;
         if (scene && scene->metadata.contains("support_diagnostics"))
             data["support_extraction"] = scene->metadata["support_diagnostics"];
         if (scene && scene->metadata.contains("effect_diagnostics"))

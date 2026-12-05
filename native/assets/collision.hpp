@@ -13,6 +13,16 @@ struct CollisionWall {
     std::uint32_t id, flags;
 };
 std::vector<CollisionWall> collision_walls(View);
+// Shared across ECS single/compound bodies and prefab physical colliders.
+// These verified ColliderOptions affect camera dithering, stair treatment,
+// travel-pole queries, following, or the InvisibleBridge floor/safe-point tag.
+// They do not remove the standing surface. All other bits need independent
+// semantics: in particular MovableBase must not invent a stationary platform.
+inline constexpr unsigned stationary_support_option_mask =
+    0x2u | 0x2000u | 0x4000u | 0x10000u | 0x20000u | 0x40000u | 0x400000u;
+constexpr bool supported_stationary_support_options(unsigned flags) {
+    return !(flags & ~stationary_support_option_mask);
+}
 // Only static boxes have verified non-zero modifiers. An unknown bit excludes
 // the entire shape, even when combined with a known modifier.
 constexpr bool supported_static_collider(bool box, unsigned layer, unsigned flags) {

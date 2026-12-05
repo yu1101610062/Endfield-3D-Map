@@ -164,6 +164,7 @@ int wmain(int argc, wchar_t **argv) {
         });
         // Offline replay of a captured Mod snapshot; this never reads or writes
         // the game. Explicit overrides belong in the diagnostic input file.
+        assets::Json replayed_support_states=assets::Json::array();
         if (request.contains("mechanisms")) {
             const auto &m = request.at("mechanisms");
             auto snapshot = std::make_shared<mechanisms::Snapshot>();
@@ -217,6 +218,7 @@ int wmain(int argc, wchar_t **argv) {
                 variables.push_back(std::move(observation));
             }
             auto support_plan=mechanisms::support_query_plan(assets::scene_metadata(loaded));
+            const auto resources=request.value("support_resources",std::vector<mechanisms::ResourceObservation>{});
             if(request.value("reinterpret_observations",false)) {
                 // Explicit raw-snapshot mode runs the production policy against
                 // the newly compiled capabilities. Never silently promote an old
@@ -229,7 +231,7 @@ int wmain(int argc, wchar_t **argv) {
                     ordered.push_back(found==all.end()?mechanisms::Observation{}:*found);
                 }
                 auto base=mechanisms::interpret(*plan,ordered,now);
-                auto supports=mechanisms::with_support_states(*base,support_plan,variables,now);
+                auto supports=mechanisms::with_support_states(*base,support_plan,variables,now,nullptr,resources);
                 auto accesses=mechanisms::with_access_states(*supports,*plan,all,now);
                 auto transports=mechanisms::with_manual_transport_states(*accesses,*plan,all,now);
                 planner.set_mechanisms(mechanisms::with_effect_states(*transports,*plan,all,variables,now));
@@ -249,9 +251,15 @@ int wmain(int argc, wchar_t **argv) {
                 std::erase_if(snapshot->devices,[&](const auto &d) {
                     return support_plan.definitions.contains(d.id) &&
                         (d.evidence=="authored-unconditional-support" || d.evidence=="support-load-unconfirmed" ||
-                         d.evidence=="client-mapvar-support-load");
+                         d.evidence=="client-mapvar-support-load" || d.evidence=="client-script-support-load" ||
+                         d.evidence=="client-resource-control-load");
                 });
-                planner.set_mechanisms(mechanisms::with_support_states(*snapshot,support_plan,variables,now));
+                auto rebuilt=mechanisms::with_support_states(*snapshot,support_plan,variables,now,nullptr,resources);
+                for(const auto &device:rebuilt->devices)
+                    if(support_plan.definitions.contains(device.id))
+                        replayed_support_states.push_back({{"id",device.id},{"availability",int(device.availability)},
+                                                           {"evidence",device.evidence}});
+                planner.set_mechanisms(std::move(rebuilt));
             }
         }
         double build_ms =
@@ -341,6 +349,7 @@ int wmain(int argc, wchar_t **argv) {
                             {"needs_check", r.needs_check},
                             {"mechanisms_pending",r.mechanisms_pending},
                             {"support_extraction",loaded.support_diagnostics},
+                            {"replayed_support_states",replayed_support_states},
                             {"selected", r.selected},
                             {"destination", coords(r.destination)},
                             {"nodes", planner.node_count()},
@@ -380,6 +389,11 @@ int wmain(int argc, wchar_t **argv) {
                                        {"manual_action",e.manual_action},{"manual_transport",e.manual_transport}});
         std::ofstream file(argv[3]);
         file << out.dump(2);
+        if (request.value("debug_connectivity", false)) {
+            std::ofstream connectivity(std::filesystem::path(argv[3]).wstring()+L".connectivity.json");
+            connectivity << planner.debug_connectivity(request.value("debug_start_face", r.start_face),
+                request.value("debug_goal_face", r.goal_face)).dump();
+        }
         if (request.value("debug_graph", false)) {
             auto graph_path = std::filesystem::path(argv[3]);
             graph_path += L".graph.json";

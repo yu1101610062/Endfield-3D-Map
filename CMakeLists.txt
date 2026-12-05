@@ -50,7 +50,7 @@ add_library(map_assets STATIC
   native/assets/binary.cpp native/assets/archive.cpp native/assets/vfs.cpp native/assets/unity.cpp native/assets/packet.cpp native/assets/scene_packet.cpp
   native/assets/scene.cpp native/assets/texture.cpp native/assets/mechanisms.cpp native/assets/connections.cpp native/assets/bridges.cpp
   native/mechanisms/authoring.cpp native/mechanisms/capability.cpp native/assets/interactive_capabilities.cpp
-  native/assets/supports.cpp native/assets/support_activation.cpp native/assets/effects.cpp native/assets/effect_states.cpp native/assets/operations.cpp
+  native/assets/supports.cpp native/assets/support_activation.cpp native/assets/prefab_supports.cpp native/assets/prefab_support_geometry.cpp native/assets/effects.cpp native/assets/effect_states.cpp native/assets/operations.cpp
   native/assets/regions.cpp native/assets/patch.cpp native/assets/collision.cpp native/assets/manual_transports.cpp)
 target_include_directories(map_assets PUBLIC native ${brotli_SOURCE_DIR}/c/include)
 target_link_libraries(map_assets PUBLIC nlohmann_json::nlohmann_json brotlidec brotlienc map_texture_decoder)
@@ -76,6 +76,9 @@ add_test(NAME native_component_capabilities COMMAND map_component_capability_tes
 add_executable(map_support_activation_tests native/assets/support_activation_tests.cpp)
 target_link_libraries(map_support_activation_tests PRIVATE map_assets)
 add_test(NAME native_support_activation COMMAND map_support_activation_tests)
+add_executable(map_prefab_support_geometry_tests native/assets/prefab_support_geometry_tests.cpp)
+target_link_libraries(map_prefab_support_geometry_tests PRIVATE map_assets)
+add_test(NAME native_prefab_support_geometry COMMAND map_prefab_support_geometry_tests)
 add_executable(map_manual_transport_tests native/assets/manual_transports_tests.cpp)
 target_link_libraries(map_manual_transport_tests PRIVATE map_assets)
 add_test(NAME native_manual_transports COMMAND map_manual_transport_tests)
@@ -176,7 +179,7 @@ if(MAP_BUILD_PRESENTATION)
   set_tests_properties(native_collision_gpu PROPERTIES SKIP_RETURN_CODE 77)
   add_library(map_presentation STATIC native/presentation/state.cpp native/presentation/desktop.cpp native/presentation/diagnostics.cpp native/presentation/display_sync.cpp
     native/presentation/ui.cpp native/presentation/markers.cpp native/presentation/structure.cpp native/presentation/connections.cpp native/presentation/navigation.cpp
-    native/presentation/software.cpp)
+    native/presentation/software.cpp native/presentation/dynamic_mesh.cpp)
   target_include_directories(map_presentation PUBLIC native)
   target_link_libraries(map_presentation PUBLIC map_assets map_auto_camera map_traversal map_navigation map_imgui user32 gdi32 bcrypt)
   add_executable(EndfieldMap WIN32 native/launcher.cpp)

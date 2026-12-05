@@ -24,6 +24,7 @@ struct Frame {
     ImDrawData *draw = nullptr;
     Rect rect;
     std::shared_ptr<const SceneData> scene;
+    std::shared_ptr<const assets::RenderMesh> mesh;
     std::shared_ptr<const PlanData> plan;
     Rect button;
     bool visible = false, locked = true;
@@ -36,6 +37,7 @@ class Ui {
     Rect bounds;
     Orbit orbit;
     auto_camera::Worker camera_worker;
+    std::shared_ptr<const assets::RenderMesh> render_mesh;
     traversal::Detector detector;
     navigation::Worker navigation_worker{[] { navigation::Options o; o.allow_unconfirmed=true; return o; }()};
     std::shared_ptr<const navigation::Route> route;

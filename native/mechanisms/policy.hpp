@@ -38,6 +38,10 @@ inline std::shared_ptr<const QueryPlan> query_plan(const assets::Json &metadata,
     plan->scene = metadata.value("scene_id", "");
     plan->generation = generation;
     plan->effects=metadata.value("effects",std::vector<assets::EffectGeometry>{});
+    std::set<std::uint64_t> current_model_sources;
+    for(const auto &effect:plan->effects)
+        if(effect.effect_binding_verified && effect.geometry_ready_verified &&
+           effect.references.contains("current_state_binding"))current_model_sources.insert(effect.source_entity);
     const auto graph = metadata.value("mechanism_graph", assets::Json::object());
     // The registry includes every interactive, including ordinary props. Only
     // proven capabilities with an explicit polling requirement become requests.
@@ -45,12 +49,13 @@ inline std::shared_ptr<const QueryPlan> query_plan(const assets::Json &metadata,
         metadata.value("mechanisms", assets::Json::array());
     for (const auto &m : entries) {
         const auto capabilities=m.value("capabilities",std::vector<Capability>{});
-        if(!std::any_of(capabilities.begin(),capabilities.end(),needs_runtime)) continue;
         const auto id_field=m.find("id");
         auto id=id_field!=m.end() && id_field->is_number_unsigned() ? id_field->get<std::uint64_t>() : std::uint64_t{};
         if(!id && id_field!=m.end() && id_field->is_number_integer() && id_field->get<std::int64_t>()>0)
             id=static_cast<std::uint64_t>(id_field->get<std::int64_t>());
         if(!id) id=authoring::marker_key(m);
+        if(!current_model_sources.contains(id) &&
+           !std::any_of(capabilities.begin(),capabilities.end(),needs_runtime))continue;
         if(!id || !m.contains("position"))continue;
         const auto p=m.at("position").get<std::array<float,3>>();
         if(!std::all_of(p.begin(),p.end(),[](float x){return std::isfinite(x);}))continue;

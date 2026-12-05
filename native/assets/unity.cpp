@@ -124,6 +124,24 @@ class TreeReader {
         require(r.pos == r.data.size(), "Unity object trailing or missing bytes");
         return out;
     }
+    Json fields(const std::vector<std::string> &wanted) {
+        require(!nodes.empty() && !wanted.empty(), "Missing Unity field selection");
+        std::map<std::string, size_t> selected;
+        for (const auto &name : wanted)
+            require(!name.empty() && selected.emplace(name, 0).second, "Duplicate Unity field selection");
+        for (auto child : nodes[0].children)
+            if (auto found = selected.find(nodes[child].name); found != selected.end()) ++found->second;
+        for (const auto &[name, count] : selected)
+            require(count == 1, "Missing or ambiguous Unity selected field");
+        Json out = Json::object();
+        for (auto child : nodes[0].children) {
+            auto decoded = value(child, 1);
+            const auto &name = nodes[child].name;
+            if (selected.contains(name)) out[name] = std::move(decoded);
+            if (out.size() == selected.size()) return out;
+        }
+        throw std::runtime_error("Incomplete Unity field selection");
+    }
 };
 } // namespace
 SerializedFile::SerializedFile(View source) : bytes(source) {
@@ -191,6 +209,9 @@ SerializedFile::SerializedFile(View source) : bytes(source) {
 }
 Json SerializedFile::read(const UnityObject &object) const {
     return TreeReader(slice(bytes, object.offset, object.size), big, types.at(object.type).nodes).run();
+}
+Json SerializedFile::read_fields(const UnityObject &object, const std::vector<std::string> &fields) const {
+    return TreeReader(slice(bytes, object.offset, object.size), big, types.at(object.type).nodes).fields(fields);
 }
 Json bundle_objects(const BundleFiles &files, int wanted) {
     Json result = Json::array();

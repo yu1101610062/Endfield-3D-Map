@@ -1,6 +1,8 @@
 #include "display_protocol.hpp"
 #include "map_child.hpp"
 #include "presentation/software.hpp"
+#include "presentation/dynamic_mesh.hpp"
+#include "auto_camera/terrain.hpp"
 #include <iostream>
 
 using namespace endfield_map;
@@ -96,6 +98,101 @@ void raster() {
     s.enabled = false;
 }
 
+void dynamic_ground_test() {
+    auto &s = state();
+    s.diagnostic_background = true;
+    s.diagnostic_overview = true;
+    s.enabled = true;
+    auto scene = std::make_shared<SceneData>();
+    scene->generation = scene->revision = 7;
+    scene->metadata = {{"scene_id", "dynamic-fixture"}, {"has_plan", false}};
+    auto nav = std::make_shared<navigation::Scene>();
+    nav->id = "dynamic-fixture";
+    nav->generation = 7;
+    assets::SupportPatch patch;
+    patch.id = 0xe500000000000123ULL;
+    assets::NavigationFace floor;
+    floor.count = 4;
+    floor.points = {assets::Point{-110, 0, -90}, {110, 0, -90}, {110, 0, 90}, {-110, 0, 90}};
+    patch.faces.push_back(floor);
+    nav->supports.push_back(patch);
+    scene->navigation = nav;
+    s.scene.store(scene);
+    mechanisms::Snapshot snapshot;
+    snapshot.scene = nav->id;
+    snapshot.generation = 7;
+    auto empty = compose_scene_visual(scene, &snapshot);
+    require(empty->mesh->triangles.empty(), "Unobserved ground must not be drawn");
+    s.visual.store(empty);
+    SampleState sample;
+    sample.valid = sample.main_hud = 1;
+    sample.generation = 7;
+    sample.y = .1f;
+    strcpy_s(sample.scene, "dynamic-fixture");
+    Ui ui;
+    Software cpu;
+    bool expired = false;
+    auto frame = [&]() {
+        sample.received_ms = GetTickCount64();
+        auto observed = std::make_shared<mechanisms::Snapshot>(snapshot);
+        observed->received_ms = expired ? sample.received_ms - 7000 : sample.received_ms;
+        s.mechanisms.store(observed);
+        s.publish(sample);
+        return ui.frame(1280, 720, {});
+    };
+    cpu.render(frame());
+    snapshot.devices.push_back({patch.id, mechanisms::Availability::open});
+    auto active = compose_scene_visual(scene, &snapshot, empty);
+    require(active->mesh->triangles.size() == 6 && active->support_faces == 1 &&
+                !active->mesh->sides.empty(), "Active ground must have a visible surface and boundary");
+    snapshot.received_ms++;
+    require(compose_scene_visual(scene, &snapshot, active) == active,
+            "Repeated observations rebuilt the display/camera mesh");
+    auto_camera::Terrain terrain(active->mesh->triangles);
+    require(bool(terrain.below({0, .1f, 0}, 1.5f, 1.5f)),
+            "Dynamic ground was not available to the camera terrain index");
+    s.visual.store(active);
+    auto visible = frame();
+    require(visible.mesh == active->mesh && cpu.render(visible),
+            "Dynamic-only scene did not invalidate raster cache");
+    std::vector<unsigned> pixels(cpu.surface().pixels(), cpu.surface().pixels() +
+                                 cpu.surface().width() * cpu.surface().height());
+    expired = true;
+    auto stale = frame();
+    require(stale.mesh == empty->mesh && cpu.render(stale), "Stalled observations retained visible ground");
+    expired = false;
+    require(frame().mesh == active->mesh && cpu.render(frame()), "Fresh observations did not restore ground");
+    snapshot.devices.front().availability = mechanisms::Availability::closed;
+    auto closed = compose_scene_visual(scene, &snapshot, active);
+    s.visual.store(closed);
+    require(closed->mesh == empty->mesh && cpu.render(frame()), "Unloaded ground was retained by raster cache");
+    size_t changed = 0;
+    for (size_t i = 0; i < pixels.size(); ++i)
+        changed += pixels[i] != cpu.surface().pixels()[i];
+    require(changed > 10000, "Dynamic ground did not reach visible pixels");
+    snapshot.devices.front().availability = mechanisms::Availability::unknown;
+    require(compose_scene_visual(scene, &snapshot, closed) == closed, "Unknown state invented ground");
+    snapshot.devices.front().availability = mechanisms::Availability::open;
+    snapshot.devices.push_back({patch.id, mechanisms::Availability::closed});
+    require(compose_scene_visual(scene, &snapshot)->active_supports.empty(), "Conflicting observations drew ground");
+    snapshot.devices.pop_back();
+    snapshot.stale = true;
+    require(compose_scene_visual(scene, &snapshot)->active_supports.empty(), "Expired observations drew ground");
+    snapshot.stale = false;
+    snapshot.generation++;
+    require(compose_scene_visual(scene, &snapshot)->active_supports.empty(), "Wrong scene generation drew ground");
+    snapshot.generation--;
+    snapshot.scene = "other-map";
+    require(compose_scene_visual(scene, &snapshot)->active_supports.empty(), "Wrong map drew ground");
+    sample.generation++;
+    auto loading = frame();
+    require(!loading.scene && !loading.mesh, "Previous scene's dynamic mesh survived transition");
+    s.visual.store({});
+    s.mechanisms.store({});
+    s.scene.store({});
+    s.enabled = false;
+}
+
 void channel_test() {
     auto shared = std::make_unique<display::Shared>();
     SampleState sample, copy;
@@ -111,9 +208,11 @@ void channel_test() {
     q.revision = 7;
     q.devices.push_back({42, "switch", "test"});
     q.variables.push_back({"fixture", 17, "", ""});
+    q.resources.push_back({"fixture", 0x100000055ULL});
     shared->requests.send(q);
     auto next = shared->requests.receive().get<display::Queries>();
-    require(next.devices[0].id == 42 && next.variables[0].int_key == 17 && !shared->requests.busy(),
+    require(next.devices[0].id == 42 && next.variables[0].int_key == 17 &&
+                next.resources[0].logic_id == 0x100000055ULL && !shared->requests.busy(),
             "Query roundtrip failed");
     display::Batch batch;
     batch.revision = 7;
@@ -122,9 +221,21 @@ void channel_test() {
     row.server_state = 0;
     row.entity_loaded = false;
     row.sampled_ms = 123;
+    batch.resource_first = 9;
+    auto &resource = batch.resources.emplace_back();
+    resource.request = q.resources[0];
+    resource.loaded = false;
+    resource.script_enabled = true;
+    resource.script_registered = true;
+    resource.sampled_ms = 123;
     shared->observations.send(batch.encode());
     auto response = shared->observations.receive();
     auto reading = response.at("devices").at(0).get<mechanisms::Observation>();
+    auto resource_reading = response.at("resources").at(0).get<mechanisms::ResourceObservation>();
+    require(response.at("resource_first") == 9 && resource_reading.request.logic_id == 0x100000055ULL &&
+                resource_reading.loaded == false && resource_reading.script_enabled == true &&
+                !resource_reading.scene_matches && resource_reading.sampled_ms == 123,
+            "Dynamic loading state lost unknown/residency distinctions in IPC");
     require(reading.id == 42 && reading.server_state == 0 && reading.entity_loaded == false &&
                 !reading.entity_released && reading.sampled_ms == 123,
             "Unknown device state was lost");
@@ -197,6 +308,7 @@ int main(int argc, char **argv) {
     try {
         channel_test();
         raster();
+        dynamic_ground_test();
         desktop_test(argc == 2 && std::string_view(argv[1]) == "--resources");
         std::cout << "CPU raster, cache, IPC, external process and cleanup passed\n";
         return 0;

@@ -239,6 +239,106 @@ int main() {
         Json meta={{"supports",Json::array({{{"id",1},{"activation",{{"kind","all"},{"predicates",Json::array({predicate})}}}},
                                              {{"id",2},{"activation",{{"kind","all"},{"predicates",Json::array({predicate})}}}}})}};
         check(support_query_plan(meta).requests.size()==1,"Shared map variable polled per mesh instance");
+        // Script-controlled resources share one runtime root across many mesh
+        // instances. Names/coordinates/map numbers do not establish presence.
+        Json scripted={{"kind","script_control"},{"logic_id",std::uint64_t{0x100000055ULL}},
+                       {"default_load",true},{"default_load_value",1},
+                       {"runtime_scope","default-resource-no-activity"}};
+        Json scripted_condition={{"kind","all"},{"predicates",Json::array({scripted})}};
+        Json scripted_meta={{"scene_id","arbitrary-scene"},{"supports",Json::array({
+            {{"id",11},{"activation",scripted_condition}},{{"id",12},{"activation",scripted_condition}}})}};
+        const auto surface_script_plan=support_query_plan(scripted_meta);
+        check(surface_script_plan.resources.size()==1 && surface_script_plan.requests.empty(),
+              "Shared script control was queried per mesh");
+        const auto &scripted_bound=surface_script_plan.definitions.at(11);
+        check(support_availability(scripted_bound,{},1100)==Availability::unknown,
+              "Authored default was mistaken for the current script state");
+        ResourceObservation resource;
+        resource.request=surface_script_plan.resources.front();resource.sampled_ms=1000;
+        resource.scene_valid=true;resource.scene_matches=true;resource.identity_matches=true;
+        resource.script_registered=true;resource.script_enabled=true;resource.loaded=true;
+        resource.script_requires_default_scope=false;
+        auto resource_state=[&](const ResourceObservation &r) {
+            return support_availability(scripted_bound,{},1100,{r});
+        };
+        check(resource_state(resource)==Availability::open,"Confirmed scripted surface omitted");
+        resource.loaded=false;resource.script_registered=false;
+        resource.script_requires_default_scope=true;
+        check(resource_state(resource)==Availability::open,"Resident script state lost when geometry streamed out");
+        auto unsupported_scope=scripted_bound;
+        unsupported_scope["predicates"][0].erase("runtime_scope");
+        check(support_availability(unsupported_scope,{},1100,{resource})==Availability::unknown,
+              "Resident raw scope bypassed unknown activity or resource controls");
+        auto missing_scope=resource;missing_scope.script_requires_default_scope.reset();
+        check(resource_state(missing_scope)==Availability::unknown,"Legacy raw enable granted effective load permission");
+        resource.script_enabled=false;
+        check(resource_state(resource)==Availability::closed,"Runtime disable ignored in favour of authored default");
+        resource.script_enabled.reset();resource.loaded=true;
+        check(resource_state(resource)==Availability::unknown,"Root residency implied every resource variant active");
+        resource.script_enabled=true;resource.scene_matches=false;
+        check(resource_state(resource)==Availability::unknown,"Another scene's script root enabled a surface");
+        resource.scene_matches=true;resource.identity_matches=false;
+        check(resource_state(resource)==Availability::unknown,"Reused runtime index enabled another logical root");
+        resource.identity_matches=true;resource.sampled_ms=1;
+        check(support_availability(scripted_bound,{},7000,{resource})==Availability::unknown,
+              "Expired scripted state enabled a surface");
+        resource.sampled_ms=1000;
+        auto conflicting=resource;conflicting.script_enabled=false;
+        check(support_availability(scripted_bound,{},1100,{resource,conflicting})==Availability::unknown,
+              "Conflicting script observations silently enabled a surface");
+        auto gated=scripted_bound;gated["predicates"].push_back(predicate);
+        variable.synced=true;variable.value=0;
+        check(support_availability(gated,{variable},1100,{resource})==Availability::closed,
+              "Loaded root bypassed a mutually exclusive resource condition");
+        gated["unsupported"]=Json::array({"visibility"});
+        check(support_availability(gated,{variable},1100,{resource})==Availability::unknown,
+              "Unparsed resource visibility was discarded");
+        auto encoded=Json(resource).get<ResourceObservation>();
+        check(encoded.request.logic_id==resource.request.logic_id && encoded.script_registered==false &&
+              encoded.script_enabled==true && !encoded.logic_state,
+              "Resource observation JSON lost 64-bit identity or unknown fields");
+        Snapshot empty_supports;empty_supports.scene="arbitrary-scene";empty_supports.generation=4;
+        auto supports_snapshot=with_support_states(empty_supports,surface_script_plan,{},1100,nullptr,{resource});
+        check(supports_snapshot->devices.size()==2 && supports_snapshot->devices[0].availability==Availability::open &&
+              supports_snapshot->devices[0].evidence=="client-script-support-load",
+              "Script state did not reach support availability");
+        resource.sampled_ms=1050;
+        auto stable_supports=with_support_states(empty_supports,surface_script_plan,{},1150,supports_snapshot.get(),{resource});
+        check(stable_supports->revision==supports_snapshot->revision,"Timestamp-only resource refresh restarted planning");
+        // The client dispatcher handles root control behaviour independently
+        // of the resource group's variant. Unknown root kinds can use a
+        // verified dispatcher result; unknown group variants cannot.
+        auto root_control=scripted_bound["predicates"][0];root_control["kind"]="resource_control";
+        root_control["runtime_scope"]="default-resource-group";
+        Json generic_condition={{"kind","unknown"},{"unsupported",Json::array({25,"root_type"})},
+                                {"root_control",root_control}};
+        resource.control_enabled=true;resource.control_requires_default_scope=false;resource.scene_visible=true;
+        check(support_availability(generic_condition,{},1100,{resource})==Availability::open,
+              "Verified common client control did not authorize an unknown root behaviour");
+        resource.control_enabled=false;
+        check(support_availability(generic_condition,{},1100,{resource})==Availability::closed,
+              "Common runtime control ignored a closed mission/condition resource");
+        resource.control_enabled=true;resource.loaded=false;
+        check(support_availability(generic_condition,{},1100,{resource})==Availability::open,
+              "Enabled remote root was mistaken for a permanently absent floor");
+        auto bad_group=generic_condition;bad_group["root_control"].erase("runtime_scope");
+        check(support_availability(bad_group,{},1100,{resource})==Availability::unknown,
+              "Common root control bypassed unresolved resource-group variants");
+        resource.scene_visible=false;
+        check(support_availability(generic_condition,{},1100,{resource})==Availability::closed,
+              "Condition-enabled but scene-hidden root was allowed");
+        resource.scene_visible.reset();
+        check(support_availability(generic_condition,{},1100,{resource})==Availability::unknown,
+              "Missing runtime root visibility became visible");
+        resource.scene_visible=true;
+        auto conflicting_control=resource;conflicting_control.control_enabled=false;
+        auto dual_source=scripted_bound;dual_source["root_control"]=root_control;
+        check(support_availability(dual_source,{},1100,{resource,conflicting_control})==Availability::unknown,
+              "Conflicting common control fell back to a permissive script default");
+        Json generic_meta={{"scene_id","arbitrary-scene"},{"supports",Json::array({
+            {{"id",11},{"activation",dual_source}},{{"id",12},{"activation",generic_condition}}})}};
+        check(support_query_plan(generic_meta).resources.size()==1,
+              "Common control and resident script fallback polled the same root twice");
         auto o=loaded(bridge,"RainbowMushroomComponent",0);
         auto get=[&](const Observation &x){return classify(bridge,x,1100);};
         auto s=get(o);

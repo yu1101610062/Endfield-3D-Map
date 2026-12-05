@@ -35,6 +35,7 @@ struct Api {
     Pointer (*assembly_get_image)(Pointer);
     Class (*class_from_name)(Pointer, const char*, const char*);
     Class (*class_get_parent)(Class);
+    Class (*class_get_interfaces)(Class, Pointer*);
     Class (*class_from_type)(Type);
     Type (*class_get_type)(Class);
     Pointer (*type_get_object)(Type);
@@ -75,6 +76,10 @@ struct Api {
         MAP_LINK(assembly_get_image);
         MAP_LINK(class_from_name);
         MAP_LINK(class_get_parent);
+        // Optional for dynamic-resource control validation. Missing support
+        // must leave that observation unknown without disabling XYZ sampling.
+        class_get_interfaces = reinterpret_cast<decltype(class_get_interfaces)>(
+            GetProcAddress(module, "il2cpp_class_get_interfaces"));
         MAP_LINK(class_from_type);
         MAP_LINK(class_get_type);
         MAP_LINK(type_get_object);
@@ -1372,6 +1377,320 @@ struct Reader::Impl {
             boolean_field(roots, machine, "m_isPlaying") == true &&
             !out.door_view_state.empty(); // Exact open/closed view binding belongs to the capability predicate.
     }
+    void read_resource_script(Roots &roots, Pointer scene, Pointer entities,
+                              mechanisms::ResourceObservation &out) {
+        auto system = reference(roots, scene, "get_scriptControlSys");
+        if (!system) return;
+        const auto type = api.object_get_class(system);
+        std::uint64_t entity_id = out.resolved_entity_id;
+        Pointer entity_args[]{&entity_id};
+        if (entity_id) {
+            auto registered = exact_method(type, "HasRegisterEntity", "System.Boolean", {"System.UInt64"});
+            if (auto boxed = invoke(roots, registered, system, entity_args))
+                out.script_registered = *static_cast<const std::uint8_t *>(api.object_unbox(boxed)) != 0;
+            if (out.script_registered == true) {
+                // CheckEntityStatus applies the entity override before the
+                // script enable bit. It only reads already registered data.
+                auto check = exact_method(type, "CheckEntityStatus", "System.Boolean", {"System.UInt64"});
+                if (auto boxed = invoke(roots, check, system, entity_args)) {
+                    out.script_enabled = *static_cast<const std::uint8_t *>(api.object_unbox(boxed)) != 0;
+                    out.script_requires_default_scope = false;
+                    out.source += ";current-script-effective-status";
+                    return;
+                }
+            }
+        }
+        // GetRuntimeData is intentionally NOT used: it allocates on a miss.
+        // Unregistering a streamed root retains its logic-id record and enable
+        // bit, while scene reset clears both collections. Read that existing
+        // record, requiring initialization and an exact logic-id round trip.
+        auto lookup = entity_field(roots, system, "m_logicIdToScriptRuntimeIndexMap");
+        auto records = entity_field(roots, system, "m_runtimeScriptControlArrayData", Result::Reference);
+        if (!lookup || !records || boolean(roots, lookup, "get_IsCreated") != true) return;
+        auto find = exact_method(api.object_get_class(lookup), "TryGetValue", "System.Boolean",
+                                 {"System.UInt64", "System.Int32&"});
+        auto logic_id = out.request.logic_id;
+        std::int32_t index = -1;
+        Pointer lookup_args[]{&logic_id, &index};
+        auto found = invoke(roots, find, lookup, lookup_args);
+        if (!found || !*static_cast<const std::uint8_t *>(api.object_unbox(found))) return;
+        const auto length = scalar(roots, records, "get_Length");
+        if (index < 0 || !length || *length <= index || *length > 1000000) return;
+        auto item = exact_method(api.object_get_class(records), "get_Item",
+            "Beyond.Gameplay.Core.DynamicScene.RuntimeScriptControlEntityData", {"System.Int32"});
+        Pointer item_args[]{&index};
+        auto record = invoke(roots, item, records, item_args);
+        if (!record) return;
+        const auto recorded_id = entity_id_value(entity_field(roots, record, "logicId", Result::Number));
+        if (!recorded_id || *recorded_id != logic_id) {
+            out.error += "resident-resource-identity-mismatch; ";
+            return;
+        }
+        if (boolean_field(roots, record, "hasSetEnable") != true) return;
+        const auto enabled = boolean_field(roots, record, "enable");
+        if (!enabled) return;
+        out.identity_matches = true;
+        out.source += *enabled ? ";resident-script-raw-enabled" : ";resident-script-raw-disabled";
+        if (entity_id) {
+            auto override_getter = exact_method(api.object_get_class(entities), "CheckEntityOverrideShouldLoad",
+                "System.Boolean", {"System.UInt64", "System.Boolean&"});
+            bool value = false;
+            Pointer args[]{&entity_id, &value};
+            auto override_found = invoke(roots, override_getter, entities, args);
+            if (!override_found) {
+                out.error += "resource-override-status-unavailable; ";
+            } else if (*static_cast<const std::uint8_t *>(api.object_unbox(override_found))) {
+                out.script_enabled = value;
+                out.script_requires_default_scope = false;
+                out.source += ";current-entity-load-override";
+            } else {
+                out.script_enabled = enabled;
+                out.script_requires_default_scope = false;
+                out.source += ";resident-script-effective-enable";
+            }
+        } else {
+            // The caller's authored predicate must exclude activity control
+            // and non-default resource variants for this resident-only path.
+            // Resolve the persistent logical override independently of streaming.
+            // A controller redirection has additional visibility composition;
+            // do not substitute the controller's value for the source's value.
+            auto redirects = entity_field(roots, entities, "m_overrideSourceToController", Result::Reference);
+            auto overrides = entity_field(roots, entities, "m_currentOverrideShowState");
+            if (!redirects || !overrides || boolean(roots, overrides, "get_IsCreated") != true) {
+                out.error += "resident-resource-override-cache-unavailable; ";
+                return;
+            }
+            auto redirect_getter = exact_method(api.object_get_class(redirects), "TryGetValue",
+                "System.Boolean", {"System.UInt64", "System.UInt64&"});
+            std::uint64_t controller_id = 0;
+            Pointer redirect_args[]{&logic_id, &controller_id};
+            auto redirected = invoke(roots, redirect_getter, redirects, redirect_args);
+            if (!redirected) { out.error += "resource-override-redirection-unconfirmed; "; return; }
+            if (*static_cast<const std::uint8_t *>(api.object_unbox(redirected))) {
+                out.error += "resource-override-controller-unconfirmed:" + std::to_string(controller_id) + "; ";
+                return;
+            }
+            auto override_getter = exact_method(api.object_get_class(overrides), "TryGetValue",
+                "System.Boolean", {"System.UInt64", "System.Boolean&"});
+            bool value = false;
+            Pointer override_args[]{&logic_id, &value};
+            auto override_found = invoke(roots, override_getter, overrides, override_args);
+            if (!override_found) { out.error += "resource-logical-override-unconfirmed; "; return; }
+            out.script_enabled = *static_cast<const std::uint8_t *>(api.object_unbox(override_found))
+                ? std::optional<bool>(value) : enabled;
+            out.script_requires_default_scope = true;
+            out.source += ";resident-script-logical-override-only";
+        }
+    }
+    bool resource_control_registered(Roots &roots, Pointer scene, Pointer entities,
+                                     std::uint64_t entity_id, mechanisms::ResourceObservation &out) {
+        const auto type = api.object_get_class(entities);
+        auto getter = exact_method(type, "GetRootData",
+            "Beyond.Gameplay.Core.DynamicScene.RootCompData&", {"System.UInt64"});
+        Pointer entity_args[]{&entity_id};
+        auto data = invoke(roots, getter, entities, entity_args);
+        auto root = entity_field(roots, data, "rootSystem");
+        auto control = entity_field(roots, data, "controlSys");
+        constexpr const char *enum_type = "Beyond.Gameplay.Core.DynamicScene.EDynamicSystem";
+        if (!root || !control || object_type(root) != enum_type || object_type(control) != enum_type) {
+            out.error += "resource-control-system-identity-unavailable; ";
+            return false;
+        }
+        // EDynamicSystem is a byte enum; reflection boxes the exact verified
+        // enum fields. No RootCompData offset or numbered controller whitelist.
+        const auto root_system = *static_cast<const std::uint8_t *>(api.object_unbox(root));
+        const auto control_system = *static_cast<const std::uint8_t *>(api.object_unbox(control));
+        if (!root_system) { out.error += "resource-root-system-unregistered; "; return false; }
+        std::uint8_t selected = control_system ? control_system : root_system;
+        auto get_system = exact_method(api.object_get_class(scene), "GetSystem",
+            "Beyond.Gameplay.Core.DynamicScene.DynamicSceneSystemBase", {enum_type});
+        Pointer system_args[]{&selected};
+        auto system = invoke(roots, get_system, scene, system_args);
+        if (!system || !api.class_get_interfaces) {
+            out.error += "resource-control-interface-unavailable; "; return false;
+        }
+        bool status_interface = false;
+        std::size_t depth = 0;
+        for (auto current = api.object_get_class(system); current && depth++ < 48;
+             current = api.class_get_parent(current)) {
+            Pointer iterator = nullptr;
+            std::size_t count = 0;
+            while (auto iface = api.class_get_interfaces(current, &iterator)) {
+                if (++count > 8192) throw std::runtime_error("Invalid dynamic-resource interface enumeration");
+                if (api.type_name(api.class_get_type(iface)) == "Beyond.Gameplay.Core.DynamicScene.ISubStatusChange")
+                    status_interface = true;
+            }
+        }
+        if (!status_interface) { out.error += "resource-control-status-interface-unimplemented; "; return false; }
+        const auto system_type = api.object_get_class(system);
+        auto check = exact_method(system_type, "CheckEntityStatus", "System.Boolean", {"System.UInt64"});
+        std::uint32_t implementation = 0;
+        if (!check.method || (api.method_get_flags(check.method, &implementation) & 0x0400u)) {
+            out.error += "resource-control-status-method-unimplemented; "; return false;
+        }
+        auto registered = exact_method(system_type, "HasRegisterEntity", "System.Boolean", {"System.UInt64"});
+        auto boxed = invoke(roots, registered, system, entity_args);
+        if (!boxed || !*static_cast<const std::uint8_t *>(api.object_unbox(boxed))) {
+            out.error += "resource-control-condition-unregistered; "; return false;
+        }
+        return true;
+    }
+    void read_resource_control(Roots &roots, Pointer scene, Pointer entities,
+                               mechanisms::ResourceObservation &out) {
+        if (!out.resolved_entity_id || out.identity_matches != true) return;
+        const auto type = api.object_get_class(entities);
+        auto entity_id = out.resolved_entity_id;
+        std::uint64_t controller_id = 0;
+        auto redirect = exact_method(type, "_TryGetOverrideControllerForSource", "System.Boolean",
+                                     {"System.UInt64", "System.UInt64&"});
+        Pointer redirect_args[]{&entity_id, &controller_id};
+        auto redirected = invoke(roots, redirect, entities, redirect_args);
+        if (!redirected) { out.error += "resource-control-redirection-unavailable; "; return; }
+        ResolvedMethod getter;
+        std::uint64_t argument = entity_id;
+        std::uint64_t effective_entity_id = entity_id;
+        const bool has_controller = *static_cast<const std::uint8_t *>(api.object_unbox(redirected)) != 0;
+        if (has_controller) {
+            // The native loading path delegates a redirected source to its
+            // controller. A missing streamed controller is not known false.
+            auto resolve = exact_method(type, "GetEntityIdByLogicId", "System.UInt64", {"System.UInt64"});
+            Pointer logic_args[]{&controller_id};
+            const auto controller_entity = entity_id_value(invoke(roots, resolve, entities, logic_args));
+            if (!controller_id || !controller_entity || !*controller_entity) {
+                out.error += "resource-control-controller-unregistered:" + std::to_string(controller_id) + "; ";
+                return;
+            }
+            auto reverse = exact_method(type, "GetLogicIdByEntityId", "System.UInt64", {"System.UInt64"});
+            auto resolved = *controller_entity;
+            Pointer entity_args[]{&resolved};
+            const auto round_trip = entity_id_value(invoke(roots, reverse, entities, entity_args));
+            if (!round_trip || *round_trip != controller_id) {
+                out.error += "resource-control-controller-identity-mismatch; ";
+                return;
+            }
+            getter = exact_method(type, "_ComputeControllerEffective", "System.Boolean", {"System.UInt64"});
+            argument = controller_id;
+            effective_entity_id = *controller_entity;
+        } else {
+            getter = exact_method(type, "_ComputeOverrideVisibility", "System.Boolean", {"System.UInt64"});
+        }
+        // The helper defaults true when the selected system does not implement
+        // ISubStatusChange, whereas normal RefreshLoadStatus defaults false.
+        // Require the actual interface and registered condition before invoking
+        // it, so unknown or streamed-out controllers cannot become a free pass.
+        if (!resource_control_registered(roots, scene, entities, effective_entity_id, out)) return;
+        Pointer args[]{&argument};
+        auto enabled = invoke(roots, getter, entities, args);
+        if (!enabled) { out.error += "resource-common-control-getter-unavailable; "; return; }
+        // These read-only methods select RootCompData.controlSys (or rootSys)
+        // and dispatch ISubStatusChange.CheckEntityStatus, just as the game's
+        // RefreshLoadStatus does. Do NOT call RefreshLoadStatus: that method
+        // additionally loads/unloads and changes the scene. Geometry variant
+        // and scene visibility predicates are evaluated separately by policy.
+        out.control_enabled = *static_cast<const std::uint8_t *>(api.object_unbox(enabled)) != 0;
+        out.control_requires_default_scope = false;
+        out.source += has_controller ? ";client-common-resource-controller" : ";client-common-resource-control";
+    }
+    mechanisms::ResourceObservation read_resource(Roots &roots, const mechanisms::ResourceRequest &request) {
+        mechanisms::ResourceObservation out;
+        out.request = request;
+        out.sampled_ms = GetTickCount64();
+        out.source = "client-dynamic-resource-getters";
+        if (!callback || request.scene.empty() || request.scene.size() > 128 || !request.logic_id) {
+            out.error = "reader-not-ready-or-invalid-resource-request";
+            return out;
+        }
+        auto world = static_reference(roots, world_class, "worldInfo");
+        const auto current_level = mechanism_string(roots, world, "get_curLevelId");
+        if (current_level.empty()) { out.error = "resource-current-scene-unavailable"; return out; }
+        out.scene_matches = current_level == request.scene;
+        if (out.scene_matches != true) { out.error = "resource-scene-mismatch"; return out; }
+        auto manager = static_reference(roots, world_class, "sceneManager");
+        auto game_scene = reference(roots, manager, "get_curScene");
+        auto scene = reference(roots, game_scene, "GetDynamicStreamingScene");
+        if (!scene) { out.error = "dynamic-streaming-scene-unavailable"; return out; }
+        out.scene_valid = boolean(roots, scene, "IsValid");
+        if (out.scene_valid != true) return out;
+        // InitScene receives this exact mapSceneName; a streaming scene's
+        // identity is not necessarily the world's map id or the level id.
+        const auto scene_map = mechanism_string(roots, game_scene, "get_mapSceneName");
+        const auto dynamic_map = mechanism_string(roots, scene, "get_currentMapId");
+        if (scene_map.empty() || dynamic_map.empty()) {
+            out.scene_matches.reset();
+            out.error = "resource-current-map-scope-unconfirmed";
+            return out;
+        }
+        out.scene_matches = scene_map == dynamic_map;
+        if (out.scene_matches != true) {
+            out.error = "resource-streaming-map-mismatch:scene=" + scene_map + ";dynamic=" + dynamic_map;
+            return out;
+        }
+        auto entities = reference(roots, scene, "get_entitySys");
+        if (!entities) { out.error = "dynamic-resource-entity-system-unavailable"; return out; }
+        const auto type = api.object_get_class(entities);
+        auto resolve = exact_method(type, "GetEntityIdByLogicId", "System.UInt64", {"System.UInt64"});
+        auto logic_id = request.logic_id;
+        Pointer logic_args[]{&logic_id};
+        const auto entity_id = entity_id_value(invoke(roots, resolve, entities, logic_args));
+        if (!entity_id) { out.error = "dynamic-resource-lookup-unavailable"; return out; }
+        out.resolved_entity_id = *entity_id;
+        if (*entity_id) {
+            auto resolved = *entity_id;
+            Pointer entity_args[]{&resolved};
+            auto reverse = exact_method(type, "GetLogicIdByEntityId", "System.UInt64", {"System.UInt64"});
+            const auto round_trip = entity_id_value(invoke(roots, reverse, entities, entity_args));
+            if (round_trip) out.identity_matches = *round_trip == logic_id;
+            if (out.identity_matches != true) {
+                out.error = "dynamic-resource-identity-unconfirmed";
+                return out;
+            }
+            auto loaded = exact_method(type, "IsEntityLoaded", "System.Boolean", {"System.UInt64"});
+            if (auto boxed = invoke(roots, loaded, entities, entity_args))
+                out.loaded = *static_cast<const std::uint8_t *>(api.object_unbox(boxed)) != 0;
+            auto getter = exact_method(type, "GetRootData",
+                "Beyond.Gameplay.Core.DynamicScene.RootCompData&", {"System.UInt64"});
+            // runtime_invoke copies and boxes a returned value-type reference.
+            // The ordinary boxed-field API then reads names rather than offsets.
+            if (auto data = invoke(roots, getter, entities, entity_args)) {
+                out.scene_visible = boolean(roots, data, "get_isSceneVisible");
+                const auto state = numeric_field(roots, data, "currentLogicState");
+                if (state && *state >= 0 && *state <= double(UINT32_MAX) && std::floor(*state) == *state)
+                    out.logic_state = static_cast<std::uint32_t>(*state);
+            }
+        }
+        try { read_resource_control(roots, scene, entities, out); }
+        catch (const std::exception &e) {
+            out.control_enabled.reset();
+            out.control_requires_default_scope.reset();
+            out.error += e.what();
+        }
+        // A zero dynamic entity id means streamed out or unregistered. Preserve
+        // null loaded/visible; resident script state can still be authoritative.
+        try { read_resource_script(roots, scene, entities, out); }
+        catch (const std::exception &e) {
+            out.script_enabled.reset();
+            out.script_requires_default_scope.reset();
+            out.error += e.what();
+        }
+        return out;
+    }
+    std::vector<mechanisms::ResourceObservation> read_resources(
+        std::span<const mechanisms::ResourceRequest> requests, std::size_t maximum) {
+        std::vector<mechanisms::ResourceObservation> observations;
+        const auto count = (std::min)({requests.size(), maximum, std::size_t(32)});
+        observations.reserve(count);
+        const auto started = std::chrono::steady_clock::now();
+        for (std::size_t i = 0; i < count; ++i) {
+            try { Roots roots(api); observations.push_back(read_resource(roots, requests[i])); }
+            catch (const std::exception &e) {
+                mechanisms::ResourceObservation failure;
+                failure.request = requests[i]; failure.sampled_ms = GetTickCount64(); failure.error = e.what();
+                observations.push_back(std::move(failure));
+            }
+            if (std::chrono::steady_clock::now() - started >= std::chrono::milliseconds(3)) break;
+        }
+        return observations;
+    }
     mechanisms::MapVarObservation read_map_var(Roots &roots, const mechanisms::MapVarRequest &request) {
         mechanisms::MapVarObservation out;
         out.request = request;
@@ -2127,6 +2446,10 @@ mechanisms::Observation Reader::read_player_interaction_origin() {
 std::vector<mechanisms::MapVarObservation> Reader::read_map_vars(
     std::span<const mechanisms::MapVarRequest> requests, std::size_t maximum) {
     return impl_->read_map_vars(requests, maximum);
+}
+std::vector<mechanisms::ResourceObservation> Reader::read_resources(
+    std::span<const mechanisms::ResourceRequest> requests, std::size_t maximum) {
+    return impl_->read_resources(requests, maximum);
 }
 CameraAxes Reader::camera_axes() { return impl_->camera_axes(); }
 std::string Reader::last_error() const {

@@ -277,10 +277,15 @@ bool future_surface(const Json &hierarchy, const Json &projection, Json &witness
                 break;
             }
         }
-        for (const auto &[node, active] : shape.at("movable_surfaces").items())
-            if ((node == path || std::find(ancestors.begin(), ancestors.end(), node) != ancestors.end()) &&
-                !active.get<bool>())
-                live = false;
+        // MovableSurface behaves like SetActive on the named GameObject,
+        // followed by a transform refresh on its own navigation component.
+        // It never changes that component's enabled property.
+        if (require_activation) {
+            const bool component_active = !surface.contains("enabled") ||
+                (surface.at("enabled").is_boolean() ? surface.at("enabled").get<bool>()
+                                                   : surface.at("enabled").get<int>() != 0);
+            live &= component_active;
+        }
         if (live && (directly_activated || !require_activation)) {
             witness = {
                 {"shape", shape},
@@ -863,6 +868,54 @@ void load_effect_geometry(Scene &scene, const std::map<std::string, Bytes> &main
     std::map<std::string, Json> state_models;
     std::map<std::pair<Id, Id>, unsigned> variants;
     EffectNames names{authoring_files};
+    // A CommonPerform input is a current-state binding, not an action that
+    // promises state=1. Discover finite candidate values from its own MVSC,
+    // and retain a separate equality predicate for each projected shape.
+    std::vector<Request> projected_requests;
+    for (auto &q : requests) {
+        if (!q.references.contains("current_state_binding")) {
+            projected_requests.push_back(std::move(q));
+            continue;
+        }
+        try {
+            const auto &binding = q.references.at("current_state_binding");
+            const auto property = binding.at("property").get<std::string>();
+            const auto model_id = binding.at("model_id").get<std::string>();
+            require(q.binding && property == "state" && !model_id.empty() &&
+                        model_id.find_first_of("/\\") == std::string::npos && model_id.find("..") == std::string::npos,
+                    "Unsupported current model state binding");
+            const auto &records = dynamic.at(std::to_string(q.target));
+            require(records.size() == 1 && records[0].at("models").size() == 1 &&
+                        records[0].at("model_state").at("model_id") == model_id,
+                    "Current model state binding does not match its unique dynamic resource");
+            auto [cached, fresh] = state_models.try_emplace(model_id);
+            if (fresh) {
+                const auto state_path = "Data/Json/Interactive/ModelViewStateControllerData/" + model_id + ".json";
+                cached->second = parse_effect_states(authoring_files.at(state_path).read(),
+                                                     [&](unsigned i) { return names(i); });
+            }
+            require(cached->second.value("modelId", "") == model_id, "Current state model identity mismatch");
+            const auto candidates = effect_integer_state_candidates(cached->second, property);
+            require(!candidates.empty(), "Model contains no finite integer state candidates");
+            for (const auto value : candidates) {
+                auto candidate = q;
+                candidate.origin = "verified current component model-state binding";
+                candidate.facts = {{property, value}};
+                candidate.references["current_state_binding"]["initial_state_immediate"] =
+                    effect_current_state_immediate(cached->second,candidate.facts);
+                candidate.conditions = {{"kind", "entity_property"}, {"key_name", property},
+                                        {"compare", "eq"}, {"value", value}};
+                candidate.references["current_state_binding"]["candidate_value"] = value;
+                projected_requests.push_back(std::move(candidate));
+            }
+        } catch (const std::exception &e) {
+            cancellation(cancel);
+            q.references["current_state_binding"]["unresolved"] = e.what();
+            q.binding = false;
+            projected_requests.push_back(std::move(q));
+        }
+    }
+    requests = std::move(projected_requests);
     size_t budget = 0;
     for (const auto &q : requests) {
         cancellation(cancel);

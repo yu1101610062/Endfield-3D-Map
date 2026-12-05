@@ -74,6 +74,48 @@ std::vector<OperationEffect> operation_effects(const Json &graph,const Json &inv
                 for(const auto &assignment:capability.value("effects",Json::array()))
                     accept(id(node.value("id",Json())),capability,assignment);
 
+    // Native CommonPerform resolves its proxy through the dynamic streaming
+    // identity and forwards the owner's registered state. This binds current
+    // forms only: it proves neither an interaction nor an arbitrary open value.
+    // The model graph supplies the candidate values later during projection.
+    for(const auto &node:graph.value("nodes",Json::array())) {
+        const auto source=id(node.value("id",Json()));
+        if(!source || !entities.contains(source))continue;
+        for(const auto &component:node.value("component_inventory",Json::array())) {
+            constexpr auto common="Beyond.Gameplay.Core.InteractiveCommonPerformComponent";
+            if(component.value("component","")!=common ||
+               !component.contains("component_index") || !component["component_index"].is_number_unsigned() ||
+               component.value("current_state_binding",Json::object())!=
+                   Json({{"property","state"},{"default_registration",true}}))continue;
+            const auto index=component["component_index"].get<unsigned>();
+            mechanisms::authoring::Properties properties;
+            for(const auto &p:node.value("properties",Json::array())) {
+                if(p.value("component",UINT32_MAX)!=index)continue;
+                mechanisms::authoring::Property parsed;
+                parsed.key=p.value("key","");parsed.layer=p.value("layer","");
+                parsed.component=index;parsed.type=p.value("type",0u);
+                for(const auto &v:p.value("values",Json::array())) {
+                    mechanisms::authoring::Atom atom{v.value("bits",std::uint64_t{}),v.value("string_index",0u)};
+                    if(v.contains("text") && v["text"].is_string())atom.text=v["text"].get<std::string>();
+                    parsed.values.push_back(std::move(atom));
+                }
+                properties.push_back(std::move(parsed));
+            }
+            const auto enabled=mechanisms::authoring::unique(properties,"use_dynamic_res");
+            const auto target=mechanisms::authoring::unique(properties,"dynamic_entity_id");
+            const auto model=mechanisms::authoring::unique(properties,"model_id");
+            if(!enabled || enabled->type!=1 || enabled->values.size()!=1 || enabled->values[0].bits!=1 ||
+               !target || target->type!=26 || target->values.size()!=1 || !target->values[0].bits ||
+               target->values[0].bits==UINT64_MAX || !model || model->type!=7 || model->values.size()!=1 ||
+               !model->values[0].text || model->values[0].text->empty())continue;
+            OperationEffect effect;effect.source=source;effect.target=target->values[0].bits;
+            effect.references={{"current_state_binding",{{"component",common},{"property","state"},
+                {"model_id",*model->values[0].text}}},
+                {"binding_evidence","CommonPerform.InitPropertyData/_TryFetchController/_RegisterPropertyState/TryGetViewController"}};
+            result.push_back(std::move(effect));
+        }
+    }
+
     // Native configuration-format adapter. Its observed click action commits
     // mapVal and model state, then exits its exclusive session. Downstream
     // projection consumes the same assignment IR as every component producer.

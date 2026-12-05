@@ -28,6 +28,24 @@ struct MapVarObservation {
     std::string value_signature;
     std::vector<std::string> method_signatures;
 };
+// Dynamic streaming roots have authored logic identities, distinct from both
+// interactive entity ids and transient streaming entity/slot ids. Absence from
+// the current streaming range is not evidence that the resource is disabled.
+struct ResourceRequest {
+    std::string scene;
+    std::uint64_t logic_id = 0;
+};
+struct ResourceObservation {
+    ResourceRequest request;
+    std::uint64_t sampled_ms = 0, resolved_entity_id = 0;
+    std::optional<bool> scene_valid, scene_matches, identity_matches, loaded, scene_visible;
+    // The game's common root/control-system decision, not physical streaming
+    // presence. A registered but currently unloaded resource can be enabled.
+    std::optional<bool> control_enabled, control_requires_default_scope;
+    std::optional<bool> script_registered, script_enabled, script_requires_default_scope;
+    std::optional<std::uint32_t> logic_state;
+    std::string source, error;
+};
 struct GlobalVarObservation {
     std::int32_t int_key = 0;
     std::optional<bool> found;
@@ -38,6 +56,10 @@ void to_json(nlohmann::json &, const MapVarRequest &);
 void from_json(const nlohmann::json &, MapVarRequest &);
 void to_json(nlohmann::json &, const MapVarObservation &);
 void from_json(const nlohmann::json &, MapVarObservation &);
+void to_json(nlohmann::json &, const ResourceRequest &);
+void from_json(const nlohmann::json &, ResourceRequest &);
+void to_json(nlohmann::json &, const ResourceObservation &);
+void from_json(const nlohmann::json &, ResourceObservation &);
 void to_json(nlohmann::json &, const GlobalVarObservation &);
 void from_json(const nlohmann::json &, GlobalVarObservation &);
 void from_json(const nlohmann::json &, InteractionSiteCandidate &);

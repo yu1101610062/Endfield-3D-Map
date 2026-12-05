@@ -1,5 +1,6 @@
 #include "presentation/software.hpp"
 #include "presentation/state.hpp"
+#include "presentation/dynamic_mesh.hpp"
 #include "presentation/view.hpp"
 #include "auto_camera/terrain.hpp"
 #include <iostream>
@@ -20,6 +21,7 @@ std::optional<float> fixed_facing;
 float fixed_yaw = 0;
 assets::Point motion_origin{};
 assets::Json navigation_request;
+assets::Json dynamic_snapshot;
 bool navigation_progress_only = false;
 bool navigation_follow = false;
 unsigned follow_frames = 0;
@@ -59,7 +61,7 @@ void sample(unsigned frame) {
         s.z = r.position.z;
         Sleep(12);
     }
-    if (stacked || device_id || !navigation_request.is_null())
+    if (stacked || device_id || !navigation_request.is_null() || !dynamic_snapshot.is_null())
         Sleep(8);
     if (navigation_follow) {
         auto &state = presentation::state();
@@ -129,6 +131,11 @@ void sample(unsigned frame) {
     s.frame = frame;
     s.received_ms = GetTickCount64();
     s.camera_ms = s.received_ms;
+    if (!dynamic_snapshot.is_null()) {
+        auto observed = std::make_shared<mechanisms::Snapshot>(*presentation::state().mechanisms.load());
+        observed->received_ms = s.received_ms;
+        presentation::state().mechanisms.store(observed);
+    }
     presentation::publish(s);
 }
 void model(const std::filesystem::path &root, unsigned repetitions, const std::string &scene_id) {
@@ -140,7 +147,7 @@ void model(const std::filesystem::path &root, unsigned repetitions, const std::s
     data->surfaces = traversal::load_scene(win32::self_path().parent_path(), data->metadata);
     data->connections = scene.connections;
     data->mesh = assets::make_mesh(scene.geometry);
-    if (!navigation_request.is_null()) {
+    if (!navigation_request.is_null() || !dynamic_snapshot.is_null()) {
         auto nav = std::make_shared<navigation::Scene>();
         nav->id = scene.id;
         nav->generation = nav->revision = 1;
@@ -148,6 +155,7 @@ void model(const std::filesystem::path &root, unsigned repetitions, const std::s
         nav->triangles = scene.geometry.triangles;
         nav->owners = scene.geometry.triangle_faces;
         nav->connections = scene.connections;
+        nav->supports = scene.supports;
         nav->floors = scene.floor_regions;
         nav->surfaces = data->surfaces;
         data->navigation = std::move(nav);
@@ -272,6 +280,29 @@ void model(const std::filesystem::path &root, unsigned repetitions, const std::s
         strcpy_s(s.target.key, "cpu-navigation-fixture");
         fixed_facing = 45.f;
     }
+    if (!dynamic_snapshot.is_null()) {
+        assets::require(dynamic_snapshot.at("scene") == scene_id, "Wrong dynamic replay scene");
+        auto p = dynamic_snapshot.at("player").get<std::array<float, 3>>();
+        s.x = p[0]; s.y = p[1]; s.z = p[2];
+        s.tier = dynamic_snapshot.value("tier", -1);
+        s.tier_index = dynamic_snapshot.value("tier_index", -1);
+        mechanisms::Snapshot observed;
+        observed.scene = scene_id;
+        observed.generation = data->generation;
+        for (const auto &row : dynamic_snapshot.at("mechanisms").at("devices")) {
+            auto availability = row.at("availability").get<int>();
+            assets::require(availability >= 0 && availability <= 3, "Invalid captured state");
+            observed.devices.push_back({row.at("id").get<std::uint64_t>(),
+                                        mechanisms::Availability(availability)});
+        }
+        // Replay a captured, interpreted snapshot for display only. Never
+        // infer current game state or start a navigation query from this mode.
+        if (!dynamic_snapshot.value("render_supports", true))
+            observed.devices.clear();
+        state.mechanisms.store(std::make_shared<const mechanisms::Snapshot>(observed));
+        state.visual.store(presentation::compose_scene_visual(data, &observed));
+        fixed_facing = 45.f;
+    }
     std::cerr << "Publishing sample\n";
     state.publish(s);
     state.enabled = true;
@@ -301,6 +332,10 @@ int wmain(int argc, wchar_t **argv) {
             fixed_facing = 45.f;
         }
         s.diagnostic_overview = argc >= 9 && std::wstring_view(argv[8]) == L"--overview";
+        if (argc >= 9 && std::wstring_view(argv[8]) == L"--dynamic-surfaces") {
+            assets::require(argc == 10, "--dynamic-surfaces expects a captured diagnostic JSON");
+            dynamic_snapshot = assets::Json::parse(assets::read_file(argv[9]));
+        }
         if (argc >= 9 && (std::wstring_view(argv[8]) == L"--navigation" ||
                           std::wstring_view(argv[8]) == L"--navigation-progress" ||
                           std::wstring_view(argv[8]) == L"--navigation-follow")) {
@@ -473,6 +508,15 @@ int wmain(int argc, wchar_t **argv) {
         if (fixed_facing) {
             info["facing_degrees"] = *fixed_facing;
             info["camera_yaw_degrees"] = fixed_yaw;
+        }
+        if (auto visual = s.visual.load()) {
+            info["dynamic_display"] = {{"active_supports", visual->active_supports},
+                                        {"support_faces", visual->support_faces},
+                                        {"triangle_vertices", visual->mesh->triangles.size()}};
+            auto sample = s.read_sample();
+            auto_camera::Terrain terrain(visual->mesh->triangles);
+            auto floor = terrain.below({sample.x, sample.y, sample.z}, 1.5f, 1.5f);
+            info["dynamic_display"]["floor_at_player"] = bool(floor);
         }
         auto path = std::filesystem::path(argv[3]);
         path += L".json";

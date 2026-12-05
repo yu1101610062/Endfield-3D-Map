@@ -390,17 +390,18 @@ bool Software::render(const Frame &frame) {
     if (!frame.visible || !frame.draw)
         return false;
     auto &draw = *frame.draw;
-    bool dirty = indexed.lock() != frame.scene || last_plan.lock() != frame.plan || !color.pixels();
-    if (indexed.lock() != frame.scene && frame.scene) {
+    bool dirty = indexed.lock() != frame.mesh || last_plan.lock() != frame.plan || !color.pixels();
+    if (indexed.lock() != frame.mesh) {
         for (auto &layer : layers)
             layer.valid = false;
-        index(frame.scene->mesh);
+        if (frame.mesh)
+            index(*frame.mesh);
     }
-    if (!frame.scene && !spatial[0].empty()) {
+    if (!frame.mesh) {
         spatial = {};
         groups = {};
     }
-    indexed = frame.scene;
+    indexed = frame.mesh;
     last_plan = frame.plan;
     if (draw.Textures)
         for (auto *tex : *draw.Textures) {

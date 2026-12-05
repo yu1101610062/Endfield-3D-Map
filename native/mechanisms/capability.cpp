@@ -173,6 +173,36 @@ void from_json(const nlohmann::json &j,MapVarObservation &v) {
     v.map_scope_source=j.value("map_scope_source","");v.value_signature=j.value("value_signature","");
     v.method_signatures=j.value("method_signatures",std::vector<std::string>{});
 }
+void to_json(nlohmann::json &j,const ResourceRequest &v) {
+    j={{"scene",v.scene},{"logic_id",v.logic_id}};
+}
+void from_json(const nlohmann::json &j,ResourceRequest &v) {
+    v={};v.scene=j.value("scene","");v.logic_id=j.value("logic_id",std::uint64_t{});
+}
+void to_json(nlohmann::json &j,const ResourceObservation &v) {
+    j={{"request",v.request},{"sampled_ms",v.sampled_ms},{"resolved_entity_id",v.resolved_entity_id},
+       {"scene_valid",optional_json(v.scene_valid)},{"scene_matches",optional_json(v.scene_matches)},
+       {"identity_matches",optional_json(v.identity_matches)},{"loaded",optional_json(v.loaded)},
+       {"control_enabled",optional_json(v.control_enabled)},
+       {"control_requires_default_scope",optional_json(v.control_requires_default_scope)},
+       {"scene_visible",optional_json(v.scene_visible)},{"script_registered",optional_json(v.script_registered)},
+       {"script_enabled",optional_json(v.script_enabled)},
+       {"script_requires_default_scope",optional_json(v.script_requires_default_scope)},
+       {"logic_state",optional_json(v.logic_state)},
+       {"source",v.source},{"error",v.error}};
+}
+void from_json(const nlohmann::json &j,ResourceObservation &v) {
+    v={};v.request=j.value("request",ResourceRequest{});v.sampled_ms=j.value("sampled_ms",std::uint64_t{});
+    v.resolved_entity_id=j.value("resolved_entity_id",std::uint64_t{});
+    read_optional(j,"scene_valid",v.scene_valid);read_optional(j,"scene_matches",v.scene_matches);
+    read_optional(j,"identity_matches",v.identity_matches);read_optional(j,"loaded",v.loaded);
+    read_optional(j,"control_enabled",v.control_enabled);
+    read_optional(j,"control_requires_default_scope",v.control_requires_default_scope);
+    read_optional(j,"scene_visible",v.scene_visible);read_optional(j,"script_registered",v.script_registered);
+    read_optional(j,"script_enabled",v.script_enabled);read_optional(j,"logic_state",v.logic_state);
+    read_optional(j,"script_requires_default_scope",v.script_requires_default_scope);
+    v.source=j.value("source","");v.error=j.value("error","");
+}
 void to_json(nlohmann::json &j,const GlobalVarObservation &v) {
     j={{"int_key",v.int_key},{"found",optional_json(v.found)},{"value",optional_json(v.value)},
        {"string_key",v.string_key},{"property",v.property},{"error",v.error}};

@@ -2,6 +2,7 @@
 #include "worker.hpp"
 #include "test_progress_gate.hpp"
 #include "follow.hpp"
+#include "assets/supports.hpp"
 #include <iostream>
 #include <cstring>
 #include <thread>
@@ -59,6 +60,88 @@ void solid_box(Scene &s, Point low, Point high) {
     surfaces->obstacles = std::make_shared<traversal::Obstacles>(
         traversal::Obstacles{{}, 1000, 1000, auto_camera::Terrain({}, mesh)});
     s.surfaces = surfaces;
+}
+void dynamic_step_tests() {
+    auto build=[](float rise=.266f,float depth=.55f,float width=4.f,float gap=0.f) {
+        auto s=scene();
+        assets::SupportPatch patch;patch.id=0xe500000000000001ULL;
+        auto quad=[&](Point a,Point b,Point c,Point d) {
+            for(auto p:{a,c,b,a,d,c})patch.collision.push_back(p);
+        };
+        constexpr int count=10;
+        s.faces={square(0,0,0),square(4+count*(depth+gap),count*rise,0)};
+        for(int i=0;i<count;++i) {
+            const float x=4+i*(depth+gap),y=(i+1)*rise;
+            quad({x,y,0},{x+depth,y,0},{x+depth,y,width},{x,y,width});
+            quad({x,y-rise,0},{x,y-rise,width},{x,y,width},{x,y,0});
+        }
+        patch.faces=assets::support_faces(patch.collision);s.supports.push_back(std::move(patch));
+        return s;
+    };
+    auto observed=[] {
+        auto state=std::make_shared<mechanisms::Snapshot>();
+        state->scene="test";state->generation=1;state->stale=false;
+        mechanisms::DeviceState d;d.id=0xe500000000000001ULL;d.availability=mechanisms::Availability::open;
+        state->devices.push_back(d);return state;
+    };
+    auto stairs=build();
+    const auto &mesh=stairs.supports[0].collision;
+    assets::SupportFootprintIndex footprint(mesh);
+    check(!footprint.contains({5.375f,.798f,2},.35f) &&
+           footprint.contains_steps({5.375f,.798f,2},.35f,.39f),
+          "A real narrow tread must share continuous footprint coverage with adjacent legal steps");
+    auto skinny=build(.266f,.55f,.5f);
+    check(!assets::SupportFootprintIndex(skinny.supports[0].collision).contains_steps({5.375f,.798f,.25f},.35f,.39f),
+          "Step coverage widened a genuinely narrow suspended surface");
+    auto gapped=build(.266f,.55f,4.f,.03f);
+    check(!assets::SupportFootprintIndex(gapped.supports[0].collision).contains_steps({5.435f,.798f,2},.35f,.39f),
+          "Step footprint union covered an actual gap between treads");
+    auto too_high=build(.6f);
+    check(!assets::SupportFootprintIndex(too_high.supports[0].collision).contains_steps({5.375f,1.8f,2},.35f,.39f),
+          "A step exceeding the existing climb limit supplied footprint coverage");
+    auto neck_floor=[](float half_width) {
+        std::vector<Point> triangles;
+        auto top=[&](float left,float right,float half) {
+            for(auto p:{Point{left,0,-half},Point{right,0,half},Point{right,0,-half},
+                        Point{left,0,-half},Point{left,0,half},Point{right,0,half}})triangles.push_back(p);
+        };
+        top(0,1,.5f);top(1,1.1f,half_width);top(1.1f,2.1f,.5f);
+        return triangles;
+    };
+    auto narrow_neck=neck_floor(.25f);
+    assets::SupportFootprintIndex neck_footprint(narrow_neck);
+    check(neck_footprint.contains({.6f,0,0},.35f) && neck_footprint.contains({1.5f,0,0},.35f) &&
+          !assets::support_corridor_contains(assets::support_faces(narrow_neck),{.6f,0,0},{1.5f,0,0},.35f,.39f),
+          "Safe endpoint disks concealed a narrow suspended neck during the walk");
+    check(assets::support_corridor_contains(assets::support_faces(neck_floor(.4f)),
+              {.6f,0,0},{1.5f,0,0},.35f,.39f),
+          "Continuous full-width floor was rejected by swept footprint coverage");
+    Options options;options.gpu=false;
+    auto neck_scene=scene();assets::SupportPatch neck_patch;neck_patch.id=0xe500000000000001ULL;
+    neck_patch.collision=narrow_neck;neck_patch.faces=assets::support_faces(narrow_neck);
+    neck_scene.supports.push_back(neck_patch);
+    Planner neck(neck_scene,{},options);neck.set_mechanisms(observed());
+    const auto neck_graph=neck.debug_graph();
+    check(std::none_of(neck_graph["edges"].begin(),neck_graph["edges"].end(),[&](const auto &e) {
+        const float a=neck_graph["nodes"][e[0].template get<size_t>()][0];
+        const float b=neck_graph["nodes"][e[1].template get<size_t>()][0];
+        return e[2]==int(Action::walk) && ((a<1 && b>1.1f)||(b<1 && a>1.1f));
+    }),"A step-walk shortcut crossed a narrow neck between two wide platforms");
+    Planner planner(stairs,{},options);planner.set_mechanisms(observed());
+    auto route=planner.route({2,0,2},target(11,2.66f,2));
+    check(route.status==Status::ready && std::all_of(route.segments.begin(),route.segments.end(),
+              [](const auto &s){return s.action==Action::walk;}),
+          "Confirmed dynamic stairs require ordinary walk edges instead of invented jumps");
+    solid_box(stairs,{6,-2,-2},{6.2f,10,6});
+    Planner wall(stairs,{},options);wall.set_mechanisms(observed());
+    check(wall.route({2,0,2},target(11,2.66f,2)).status!=Status::ready,
+          "Step-up clearance passed through a full-height wall");
+    auto roofed=build();solid_box(roofed,{4,1.3f,-2},{10,1.5f,6});
+    Planner roof(roofed,{},options);roof.set_mechanisms(observed());
+    const auto graph=roof.debug_graph();
+    check(std::none_of(graph["edges"].begin(),graph["edges"].end(),[](const auto &e) {
+              return e[2]==int(Action::walk) && ((e[0]==0 && e[1]!=0)||(e[1]==0 && e[0]!=0));
+          }),"Step-up body lift ignored a low ceiling");
 }
 void airborne_target_tests() {
     Options options;
@@ -746,6 +829,7 @@ void tests() {
 int main() {
     try {
         tests();
+        dynamic_step_tests();
         std::cout << "Navigation tests passed\n";
         return 0;
     } catch (const std::exception &e) {

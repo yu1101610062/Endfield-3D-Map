@@ -53,6 +53,47 @@ EffectEligibility evaluate(const assets::EffectGeometry &effect, const Observati
 int main() {
     try {
         auto effect = effect_fixture(); auto source = source_fixture();
+        {
+            auto current=effect;
+            current.model_id="arbitrary-state-model";
+            current.conditions={{"kind","entity_property"},{"key_name","state"},{"compare","eq"},{"value",7}};
+            current.references={{"source_template_id","fixture-scroll"},{"current_state_binding",{
+                {"component","Beyond.Gameplay.Core.InteractiveCommonPerformComponent"},
+                {"property","state"},{"model_id",current.model_id},{"initial_state_immediate",true}}}};
+            current.evidence={{"future_state",{{"projection",{{"shapes",assets::Json::array({{{"state","active-form"}}})}}}}}};
+            auto row=source;row.entity_property_state=7;row.server_state=7;
+            row.door_model=current.model_id;row.door_view_state="active-form";row.door_view_settled=true;
+            auto eligibility=evaluate(current,&row);
+            check(eligibility.availability==Availability::open && eligibility.can_plan_manual==TriState::no,
+                  "Exact current model form was not selected or invented an interaction");
+            row.door_view_settled=false;
+            check(evaluate(current,&row).availability==Availability::unknown,"Pending model transition exposed future geometry");
+            row.door_view_settled=true;row.door_view_state="other-form";
+            check(evaluate(current,&row).availability==Availability::unknown,"A different stable model form was accepted");
+            row.door_view_state="active-form";
+            row.entity_property_state=row.server_state=0;
+            check(evaluate(current,&row).availability==Availability::closed,"Nonmatching form was treated as passable");
+            row.entity_property_state=7;
+            check(evaluate(current,&row).availability==Availability::unknown,"Pending property update exposed future geometry");
+            row.server_state=7;
+            check(evaluate(current,&row,{},8000).availability==Availability::unknown,"Stale model state remained passable");
+            row.entity_loaded=false;row.data_valid.reset();row.level_identity_matches=true;
+            row.component_type.clear();row.core_type.clear();row.logic_state.reset();
+            row.level_template="fixture-scroll";row.entity_property_state.reset();row.server_state.reset();
+            row.map_var_binding_verified=true;row.map_var_state=7;
+            check(evaluate(current,&row).availability==Availability::open,"Resident exact property binding lost streamed-out geometry");
+            row.entity_loaded.reset();
+            check(evaluate(current,&row).availability==Availability::open,"No runtime entity hid the independent resident state binding");
+            row.global_var_binding_verified=true;row.global_var_state=0;
+            check(evaluate(current,&row).availability==Availability::unknown,"Conflicting resident state selected a model");
+            check(evaluate(current,nullptr).availability==Availability::unknown,"Authored default supplied runtime state");
+            assets::Json metadata={{"scene_id","fixture-map"},{"effects",std::vector<assets::EffectGeometry>{current}},
+                {"mechanism_graph",{{"nodes",assets::Json::array({{{"id",42},{"template_id","fixture-scroll"},
+                    {"position",{0,0,0}},{"capabilities",assets::Json::array()}}})}}}};
+            auto queries=query_plan(metadata,1);
+            check(queries->inspection_requests.size()==1 && queries->inspection_requests[0].id==42,
+                  "Bound current model did not request its source property");
+        }
         auto scripted=effect;auto script_source=source;
         const std::uint64_t script_id=654321;const std::uint32_t slot_id=2;
         scripted.source_entity=authoring::script_key(script_id,slot_id);

@@ -157,14 +157,20 @@ PlatformSpline platform_spline(View bytes, unsigned id) {
 }
 
 bool supported_platform_mesh_flags(unsigned flags) {
-    constexpr unsigned movable_base=1u, ignore_follow=0x40000u;
-    return (flags & movable_base)!=0 && (flags & ~(movable_base|ignore_follow))==0;
+    // ColliderOptions.NeedStepEvent requests a step notification; native
+    // IsWalkableCollider tests Unwalkable (0x8), not this event bit (0x80).
+    // These are gameplay options, not the unrelated camera-query mask.
+    constexpr unsigned movable_base=1u, need_step_event=0x80u, ignore_follow=0x40000u;
+    return (flags & movable_base)!=0 && (flags & ~(movable_base|need_step_event|ignore_follow))==0;
 }
 namespace {
-void platform_pose_geometry(Connection &link, std::vector<Point> collision) {
+void platform_pose_geometry(Connection &link, std::vector<Point> collision,
+                            const std::vector<Point> &standing_collision) {
     require(link.points.size()>=2 && link.points.size()<=64 && !collision.empty() &&
                 collision.size()%3==0 && collision.size()<=300000,"Invalid platform pose/body geometry");
-    auto support=support_faces(collision);
+    require(!standing_collision.empty() && standing_collision.size()%3==0 &&
+                standing_collision.size()<=collision.size(),"Missing physical platform standing geometry");
+    auto support=support_faces(standing_collision);
     require(!support.empty() && support.size()<=4096 && support.size()*link.points.size()<=65536,
             "Missing or excessive physical platform top surface");
     link.platform_collision=std::move(collision);
@@ -180,7 +186,8 @@ void platform_pose_geometry(Connection &link, std::vector<Point> collision) {
 }
 }
 Connection manual_platform_poses(std::uint64_t source, const std::vector<Point> &knots,
-                                 int first_state, int last_state, std::vector<Point> collision) {
+                                 int first_state, int last_state, std::vector<Point> collision,
+                                 const std::vector<Point> &standing_collision) {
     require(source && knots.size()>=2 && knots.size()<=64 && first_state>=0 &&
                 last_state>first_state && size_t(last_state)<knots.size(),"Invalid manual platform state/knot range");
     Connection link{"platform",source};
@@ -195,7 +202,7 @@ Connection manual_platform_poses(std::uint64_t source, const std::vector<Point> 
         }
         link.points.push_back(p);link.platform_state_indices.push_back(state);
     }
-    platform_pose_geometry(link,std::move(collision));
+    platform_pose_geometry(link,std::move(collision),standing_collision);
     return link;
 }
 
@@ -563,6 +570,7 @@ Json script_instances(const std::map<std::string,FileEntry> &files,Names &names,
 }
 struct PlatformBody {
     std::vector<Point> collision;
+    std::vector<Point> standing_collision;
     Json evidence = Json::array();
 };
 PlatformBody platform_body(const BundleFiles &prefab, const std::string &path,
@@ -620,11 +628,12 @@ PlatformBody platform_body(const BundleFiles &prefab, const std::string &path,
             require(meshes.is_array() && meshes.size()<=128,"Invalid moving-platform mesh count");
             for(const auto &shape:meshes) {
                 if(enabled(shape.at("isTrigger"))) continue;
-                // IgnoreFollow does not remove physical standing support.
-                // Preserve it in diagnostics instead of silently discarding
-                // the complete body or granting autonomous motion semantics.
                 auto gameplay_flags=shape.at("gameplayOption").get<unsigned>();
-                require(supported_platform_mesh_flags(gameplay_flags),"Unsupported platform mesh gameplay flags");
+                const bool standing=supported_platform_mesh_flags(gameplay_flags);
+                // A platform can also contain ordinary solid meshes (flags=0).
+                // Keep them for full-body clearance, but only MovableBase
+                // shapes supply boarding decks; a decoration is not a carrier.
+                require(standing || gameplay_flags==0,"Unsupported platform mesh gameplay flags");
                 auto file_id=shape.at("mesh").at("m_FileID").get<int>();
                 auto mesh_id=shape.at("mesh").at("m_PathID").get<LocalId>();
                 require(file_id>=0 && size_t(file_id)<=file.external_names.size() && mesh_id,
@@ -655,15 +664,18 @@ PlatformBody platform_body(const BundleFiles &prefab, const std::string &path,
                 auto transformed=effect_transform_collision(cache->second,shape_chain,origin,rotation,scale);
                 require(output.collision.size()+transformed.size()<=300000,"Moving platform body budget exceeded");
                 output.collision.insert(output.collision.end(),transformed.begin(),transformed.end());
+                if(standing)output.standing_collision.insert(output.standing_collision.end(),transformed.begin(),transformed.end());
                 output.evidence.push_back({{"class_id",type},{"external",external},{"mesh_object",mesh_id},
                     {"mesh_name",mesh_name},{"triangle_count",transformed.size()/3},{"root_transform_replaced",true},
                     {"gameplay_flags",gameplay_flags},{"ignore_follow",bool(gameplay_flags&0x40000u)},
+                    {"need_step_event",bool(gameplay_flags&0x80u)},{"standing_support",standing},
                     {"position",coordinates(origin)},{"rotation",coordinates(rotation)},{"scale",coordinates(scale)},
                     {"child_transform_chain",shape_chain}});
             }
         }
     }
     require(!output.collision.empty(),"No complete physical moving-platform body");
+    require(!output.standing_collision.empty(),"No physical moving-platform carrier mesh");
     return output;
 }
 void connect(Scene &scene, Devices &devices) {
@@ -893,7 +905,7 @@ void load_connections(Scene &scene, const std::map<std::string, FileEntry> &file
                             require(first && last && *first<*last && *last<d.path.size(),
                                     "Manual platform state range does not index its spline knots");
                             body=platform_body(resolve(path),path,dependency,d.path[size_t(*first)],d.rotation,scale,cancel);
-                            link=manual_platform_poses(id,d.path,int(*first),int(*last),std::move(body.collision));
+                            link=manual_platform_poses(id,d.path,int(*first),int(*last),std::move(body.collision),body.standing_collision);
                         } else {
                             require(nodes && nodes->type==4 && nodes->values.size()>=2 && nodes->values.size()<=64,
                                     "Missing configured platform stop sequence");
@@ -919,7 +931,7 @@ void load_connections(Scene &scene, const std::map<std::string, FileEntry> &file
                                 link.platform_legs.push_back({i-1,i});link.platform_legs.push_back({i,i-1});
                             }
                             body=platform_body(resolve(path),path,dependency,link.points.front(),d.rotation,scale,cancel);
-                            platform_pose_geometry(link,std::move(body.collision));
+                            platform_pose_geometry(link,std::move(body.collision),body.standing_collision);
                         }
                         for(auto &node:scene.mechanism_graph["nodes"])if(node.at("id").get<Id>()==id)
                             node["platform_geometry"]={{"evidence","complete-MultiCollider-cooked-physics"},

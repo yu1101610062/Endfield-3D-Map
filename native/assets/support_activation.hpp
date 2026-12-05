@@ -17,4 +17,12 @@ std::map<std::string, Json> dynamic_activation(std::string_view scene,
                                                const std::map<std::string, Bytes> &decoded_main, View init,
                                                std::uint32_t chunk, std::uint32_t scene_index,
                                                const Cancel &cancel = {});
+// Type-5 prefab resources use the same authored resource/group/root conditions
+// as ECS bodies. Unknown internal shape selectors never acquire root_control.
+// Visibility only selects broadphase candidates; callers must filter the final
+// transformed physical body against the supplied LevelConfig grids again.
+Json dynamic_prefab_support_models(std::string_view scene,
+                                  const std::map<std::string, Bytes> &decoded_main,
+                                  const std::set<Coord> *level_grids, Json &diagnostics,
+                                  const Cancel &cancel = {});
 } // namespace endfield_map::assets

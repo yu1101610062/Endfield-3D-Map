@@ -188,6 +188,18 @@ int main() {
         alternate["shapes"].push_back(projection({{"Bridge/Deck", true}, {"Bridge", false}})["shapes"][0]);
         check(!effect_surface_ready(hierarchy, alternate, witness),
               "Mutually exclusive future shapes were combined");
+        auto movable_on = projection({{"Bridge/Deck", true}});
+        movable_on["shapes"][0]["movable_surfaces"] = {{"Bridge/Deck", true}};
+        check(effect_surface_ready(hierarchy, movable_on, witness),
+              "MovableSurface did not enable its named GameObject");
+        auto disabled_component = hierarchy;
+        disabled_component[0]["enabled"] = false;
+        check(!effect_surface_ready(disabled_component, movable_on, witness),
+              "GameObject activation overrode disabled navigation component");
+        auto movable_off = projection({{"Bridge/Deck", false}});
+        movable_off["shapes"][0]["movable_surfaces"] = {{"Bridge/Deck", false}};
+        check(!effect_surface_ready(hierarchy, movable_off, witness),
+              "MovableSurface failed to hide its navigation GameObject");
         Json transform_chain = Json::array({{{"position", {{"x", 1}, {"y", 0}, {"z", 0}}},
                                              {"rotation", {{"x", 0}, {"y", 0}, {"z", 0}, {"w", 1}}},
                                              {"scale", {{"x", 1}, {"y", 1}, {"z", 1}}}}});
@@ -201,6 +213,9 @@ int main() {
         solid.hierarchy["transform_chain"][0]["active"] = true;
         solid.decoded = true;
         solid.collision = {{0, 0, 0}, {0, 0, 1}, {1, 0, 0}};
+        auto physical = project_effect_colliders({solid}, movable_off);
+        check(physical.size() == 1 && physical[0].collision.empty(),
+              "MovableSurface disabling its GameObject retained that object's collision");
         EffectCollider paper = solid;
         paper.hierarchy["object_path"] = "Paper/Deck";
         for (auto &p : paper.collision)

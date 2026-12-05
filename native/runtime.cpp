@@ -50,14 +50,14 @@ using endfield_map::display::Queries;
 endfield_map::display::Shared *channel = nullptr;
 Queries queries;
 std::optional<Batch> pending;
-size_t device_cursor = 0, inspection_cursor = 0, variable_cursor = 0;
+size_t device_cursor = 0, inspection_cursor = 0, variable_cursor = 0, resource_cursor = 0;
 ULONGLONG next_devices = 0;
 
 void sample_mechanisms(const endfield_map::SampleState &sample) {
     const auto now = GetTickCount64();
     if (!sample.valid || !queries.revision || queries.generation != sample.generation ||
         queries.scene != sample.scene || now < next_devices || pending ||
-        (queries.devices.empty() && queries.inspection.empty() && queries.variables.empty() &&
+        (queries.devices.empty() && queries.inspection.empty() && queries.variables.empty() && queries.resources.empty() &&
          !queries.player))
         return;
     next_devices = now + 50;
@@ -66,6 +66,7 @@ void sample_mechanisms(const endfield_map::SampleState &sample) {
     batch.first = device_cursor;
     batch.inspection_first = inspection_cursor;
     batch.variable_first = variable_cursor;
+    batch.resource_first = resource_cursor;
     auto read = [&](auto &requests, size_t &cursor, auto &rows, size_t limit) {
         if (requests.empty())
             return;
@@ -88,11 +89,21 @@ void sample_mechanisms(const endfield_map::SampleState &sample) {
         }
         variable_cursor = (variable_cursor + batch.variables.size()) % queries.variables.size();
     }
+    if (!queries.resources.empty()) {
+        batch.resources = reader.read_resources(std::span(queries.resources).subspan(resource_cursor), 8);
+        if (batch.resources.empty()) {
+            auto &row = batch.resources.emplace_back();
+            row.request = queries.resources[resource_cursor];
+            row.sampled_ms = now;
+        }
+        resource_cursor = (resource_cursor + batch.resources.size()) % queries.resources.size();
+    }
     if (queries.player &&
         ((!device_cursor && !queries.devices.empty()) ||
          (!inspection_cursor && !queries.inspection.empty()) ||
          (!variable_cursor && !queries.variables.empty()) ||
-         (queries.devices.empty() && queries.inspection.empty() && queries.variables.empty())))
+         (!resource_cursor && !queries.resources.empty()) ||
+         (queries.devices.empty() && queries.inspection.empty() && queries.variables.empty() && queries.resources.empty())))
         batch.player = reader.read_player_interaction_origin();
     pending.emplace(std::move(batch));
 }
@@ -293,7 +304,7 @@ DWORD WINAPI run(void* module) {
                         auto next = request.get<Queries>();
                         std::lock_guard lock(sampler_lock);
                         std::swap(queries, next);
-                        device_cursor = inspection_cursor = variable_cursor = next_devices = 0;
+                        device_cursor = inspection_cursor = variable_cursor = resource_cursor = next_devices = 0;
                         pending.reset();
                     }
                     std::optional<Batch> batch;

@@ -46,7 +46,7 @@ class Software {
     std::vector<float> depth;
     std::array<std::vector<Cluster>, 3> groups;
     std::array<std::vector<assets::Vertex>, 3> spatial;
-    std::weak_ptr<const SceneData> indexed;
+    std::weak_ptr<const assets::RenderMesh> indexed;
     std::weak_ptr<const PlanData> last_plan;
     std::vector<unsigned char> previous, current;
     void index(const assets::RenderMesh &);

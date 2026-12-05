@@ -12,7 +12,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Request, id, kind, template_id, script_id, sl
 namespace endfield_map::display {
 using namespace mechanisms;
 using Json = nlohmann::json;
-constexpr unsigned magic = 0x44504645, version = 1;
+constexpr unsigned magic = 0x44504645, version = 2;
 
 // One producer, one consumer. Only the owner of the slot touches the payload.
 // A slow peer cannot make the Unity callback wait or grow a message queue.
@@ -64,16 +64,18 @@ struct Queries {
     std::uint64_t generation = 0, revision = 0;
     std::vector<Request> devices, inspection;
     std::vector<MapVarRequest> variables;
+    std::vector<ResourceRequest> resources;
     bool player = false;
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Queries, scene, generation, revision, devices, inspection, variables,
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Queries, scene, generation, revision, devices, inspection, variables, resources,
                                    player)
 
 struct Batch {
     std::uint64_t revision = 0;
-    size_t first = 0, inspection_first = 0, variable_first = 0;
+    size_t first = 0, inspection_first = 0, variable_first = 0, resource_first = 0;
     std::vector<Observation> devices, inspection;
     std::vector<MapVarObservation> variables;
+    std::vector<ResourceObservation> resources;
     std::optional<Observation> player;
     Json encode() const {
         auto rows = [](const auto &values) {
@@ -85,7 +87,8 @@ struct Batch {
         return {{"revision", revision},           {"first", first},
                 {"devices", rows(devices)},       {"inspection_first", inspection_first},
                 {"inspection", rows(inspection)}, {"variable_first", variable_first},
-                {"variables", variables},         {"player", player ? observation_json(*player) : Json()}};
+                {"variables", variables},         {"resource_first", resource_first},
+                {"resources", resources},         {"player", player ? observation_json(*player) : Json()}};
     }
 };
 } // namespace endfield_map::display
