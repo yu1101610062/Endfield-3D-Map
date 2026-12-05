@@ -1,0 +1,447 @@
+{
+  "schema": 1,
+  "layouts": [
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_Core_AbilitySystemDataForMemoryPack",
+      "field": "plungingAttackData",
+      "wire": "Beyond.Gameplay.Core.AbilitySystemData.plungingAttackData:unmanaged",
+      "size": 16,
+      "evidence": "AbilitySystemData.Deserialize 0x18b2fb1d9 -> 0x185a42a20 ReadUnmanaged16",
+      "fields": [
+        {
+          "name": "startDuration",
+          "type": "f32",
+          "offset": 0
+        },
+        {
+          "name": "endDuration",
+          "type": "f32",
+          "offset": 4
+        },
+        {
+          "name": "enableOverridePlungingAttackDownSpeed",
+          "type": "bool",
+          "offset": 8
+        },
+        {
+          "name": "overridePlungingAttackDownSpeed",
+          "type": "f32",
+          "offset": 12
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_CommonMaskBlendDataForMemoryPack",
+      "field": "audioBlackScreenBehaviour",
+      "wire": "Beyond.Gameplay.CommonMaskBlendData.audioBlackScreenBehaviour:unmanaged",
+      "size": 16,
+      "evidence": "CommonMaskBlendData.Deserialize 0x1847ff215..0x1847ff259 ReadUnmanaged16; registered fieldOffsets AudioBlackScreenBehaviour minus boxed header16",
+      "fields": [
+        {
+          "name": "presetBehaviour",
+          "type": "u8",
+          "offset": 0
+        },
+        {
+          "name": "customRetainFlags",
+          "type": "u8",
+          "offset": 1
+        },
+        {
+          "name": "isOverrideFadeInTime",
+          "type": "bool",
+          "offset": 2
+        },
+        {
+          "name": "overrideFadeInTimeSeconds",
+          "type": "f32",
+          "offset": 4
+        },
+        {
+          "name": "isOverrideFadeOutTime",
+          "type": "bool",
+          "offset": 8
+        },
+        {
+          "name": "overrideFadeOutTimeSeconds",
+          "type": "f32",
+          "offset": 12
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_View_CameraControlStateInitialParam_ForMemoryPack",
+      "field": "constValue",
+      "wire": "Beyond.Gameplay.Actions.Param<CameraControlStateInitialParam>.constValue:unmanaged",
+      "size": 24,
+      "evidence": "Param<CameraControlStateInitialParam>.Deserialize 0x1850eb865..0x1850eb8ba ReadUnmanaged24; registered fieldOffsets minus boxed header16",
+      "fields": [
+        {
+          "name": "applyHorizontalAngle",
+          "type": "bool",
+          "offset": 0
+        },
+        {
+          "name": "horizontalAngleRelativeToCharacter",
+          "type": "bool",
+          "offset": 1
+        },
+        {
+          "name": "horizontalAngle",
+          "type": "f32",
+          "offset": 4
+        },
+        {
+          "name": "applyVerticalValue",
+          "type": "bool",
+          "offset": 8
+        },
+        {
+          "name": "verticalValue",
+          "type": "f32",
+          "offset": 12
+        },
+        {
+          "name": "applyZoomScale",
+          "type": "bool",
+          "offset": 16
+        },
+        {
+          "name": "zoomScale",
+          "type": "f32",
+          "offset": 20
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_Core_LevelScriptPtr_ForMemoryPack",
+      "field": "constValue",
+      "wire": "Beyond.Gameplay.Actions.Param<LevelScriptPtr>.constValue:unmanaged",
+      "size": 16,
+      "evidence": "Param<LevelScriptPtr>.Deserialize 0x18571f925..0x18571f946 ReadUnmanaged16",
+      "fields": [
+        {
+          "name": "scriptId",
+          "type": "u64",
+          "offset": 0
+        },
+        {
+          "name": "levelId",
+          "type": "i32",
+          "offset": 8
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_Core_WaterVolumePtr_ForMemoryPack",
+      "field": "constValue",
+      "wire": "Beyond.Gameplay.Actions.Param<WaterVolumePtr>.constValue:unmanaged",
+      "size": 8,
+      "evidence": "Param<WaterVolumePtr>.Deserialize 0x185916550 calls 0x185c91ca0 ReadUnmanaged8",
+      "fields": [
+        {
+          "name": "value",
+          "type": "u64",
+          "offset": 0
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_LevelEnemyDataForMemoryPack",
+      "field": "extraDelayToRecycleTime",
+      "wire": "Beyond.Gameplay.LevelEnemyData.extraDelayToRecycleTime:unmanaged",
+      "size": 8,
+      "evidence": "LevelEnemyData.Deserialize 0x1848d1e9d -> 0x185309d30, concrete Nullable<float> formatter fast path 0x185309da9 reads8",
+      "fields": [
+        {
+          "name": "raw_bits",
+          "type": "u64",
+          "offset": 0
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_AI_Config_NpcBehaviorTag_ForMemoryPack",
+      "field": "constValue",
+      "wire": "Beyond.Gameplay.Actions.Param<NpcBehaviorTag>.constValue:unmanaged",
+      "size": 4,
+      "evidence": "Param<NpcBehaviorTag>.Deserialize 0x18b780856 -> 0x1888f2830 ReadUnmanaged4; registered single GameplayTag at unboxed offset0",
+      "fields": [
+        {
+          "name": "tag",
+          "type": "u32",
+          "offset": 0
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_EncounterData_IntroPartForMemoryPack",
+      "field": "teleportSlot0",
+      "wire": "Beyond.Gameplay.EncounterData.IntroPart.teleportSlot:unmanaged",
+      "size": 24,
+      "evidence": "EncounterData.IntroPart.Deserialize 0x185ba6d5d onwards four sequential ReadUnmanaged24; PosRot registered fields position/eulerAngles",
+      "fields": [
+        {
+          "name": "position",
+          "type": "UnityEngine.Vector3",
+          "offset": 0
+        },
+        {
+          "name": "eulerAngles",
+          "type": "UnityEngine.Vector3",
+          "offset": 12
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_EncounterData_IntroPartForMemoryPack",
+      "field": "teleportSlot1",
+      "wire": "Beyond.Gameplay.EncounterData.IntroPart.teleportSlot:unmanaged",
+      "size": 24,
+      "evidence": "EncounterData.IntroPart.Deserialize 0x185ba6d5d onwards four sequential ReadUnmanaged24; PosRot registered fields position/eulerAngles",
+      "fields": [
+        {
+          "name": "position",
+          "type": "UnityEngine.Vector3",
+          "offset": 0
+        },
+        {
+          "name": "eulerAngles",
+          "type": "UnityEngine.Vector3",
+          "offset": 12
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_EncounterData_IntroPartForMemoryPack",
+      "field": "teleportSlot2",
+      "wire": "Beyond.Gameplay.EncounterData.IntroPart.teleportSlot:unmanaged",
+      "size": 24,
+      "evidence": "EncounterData.IntroPart.Deserialize 0x185ba6d5d onwards four sequential ReadUnmanaged24; PosRot registered fields position/eulerAngles",
+      "fields": [
+        {
+          "name": "position",
+          "type": "UnityEngine.Vector3",
+          "offset": 0
+        },
+        {
+          "name": "eulerAngles",
+          "type": "UnityEngine.Vector3",
+          "offset": 12
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_EncounterData_IntroPartForMemoryPack",
+      "field": "teleportSlot3",
+      "wire": "Beyond.Gameplay.EncounterData.IntroPart.teleportSlot:unmanaged",
+      "size": 24,
+      "evidence": "EncounterData.IntroPart.Deserialize 0x185ba6d5d onwards four sequential ReadUnmanaged24; PosRot registered fields position/eulerAngles",
+      "fields": [
+        {
+          "name": "position",
+          "type": "UnityEngine.Vector3",
+          "offset": 0
+        },
+        {
+          "name": "eulerAngles",
+          "type": "UnityEngine.Vector3",
+          "offset": 12
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_Core_AirWallPtr_ForMemoryPack",
+      "field": "constValue",
+      "wire": "Beyond.Gameplay.Actions.Param<AirWallPtr>.constValue:unmanaged",
+      "size": 24,
+      "evidence": "Param<AirWallPtr>.Deserialize 0x185a5e7f0 first field ReadUnmanaged24; see script-ptr-more-parent-native.txt",
+      "fields": [
+        {
+          "name": "useSlotId",
+          "type": "bool",
+          "offset": 0
+        },
+        {
+          "name": "logicId",
+          "type": "u64",
+          "offset": 8
+        },
+        {
+          "name": "slotId",
+          "type": "u32",
+          "offset": 16
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_Core_SpawnerPtr_ForMemoryPack",
+      "field": "constValue",
+      "wire": "Beyond.Gameplay.Actions.Param<SpawnerPtr>.constValue:unmanaged",
+      "size": 8,
+      "evidence": "Param<SpawnerPtr>.Deserialize 0x185c09cf0 first field ReadUnmanaged8; see script-ptr-more-parent-native.txt",
+      "fields": [
+        {
+          "name": "value",
+          "type": "u64",
+          "offset": 0
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_Core_LsmPtr_ForMemoryPack",
+      "field": "constValue",
+      "wire": "Beyond.Gameplay.Actions.Param<LsmPtr>.constValue:unmanaged",
+      "size": 8,
+      "evidence": "Param<LsmPtr>.Deserialize 0x185b37570 first field ReadUnmanaged8; see script-ptr-more-parent-native.txt",
+      "fields": [
+        {
+          "name": "value",
+          "type": "u64",
+          "offset": 0
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_Core_FunctionAreaPtr_ForMemoryPack",
+      "field": "constValue",
+      "wire": "Beyond.Gameplay.Actions.Param<FunctionAreaPtr>.constValue:unmanaged",
+      "size": 8,
+      "evidence": "Param<FunctionAreaPtr>.Deserialize 0x185da3eb0 first field ReadUnmanaged8; see script-ptr-more-parent-native.txt",
+      "fields": [
+        {
+          "name": "value",
+          "type": "u64",
+          "offset": 0
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_Core_EnvironmentVolumePtr_ForMemoryPack",
+      "field": "constValue",
+      "wire": "Beyond.Gameplay.Actions.Param<EnvironmentVolumePtr>.constValue:unmanaged",
+      "size": 8,
+      "evidence": "Param<EnvironmentVolumePtr>.Deserialize 0x185ce4ae0 first field ReadUnmanaged8; see script-ptr-more-parent-native.txt",
+      "fields": [
+        {
+          "name": "value",
+          "type": "u64",
+          "offset": 0
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_Core_SplinePtr_ForMemoryPack",
+      "field": "constValue",
+      "wire": "Beyond.Gameplay.Actions.Param<SplinePtr>.constValue:unmanaged",
+      "size": 4,
+      "evidence": "Param<SplinePtr>.Deserialize 0x18b787620 first field ReadUnmanaged4; see script-ptr-more-parent-native.txt",
+      "fields": [
+        {
+          "name": "value",
+          "type": "i32",
+          "offset": 0
+        }
+      ]
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_Actions_SendLuaEvent1ForMemoryPack",
+      "field": "manualValue",
+      "wire": "native_manual_SendLuaEvent1",
+      "kind": "object",
+      "fields": [
+        {
+          "name": "_ID",
+          "type": "i32"
+        },
+        {
+          "name": "_uid",
+          "type": "native_inline_utf8"
+        },
+        {
+          "name": "_dontLogWarning",
+          "type": "bool"
+        },
+        {
+          "name": "_nextID",
+          "type": "i32"
+        },
+        {
+          "name": "_releaseWhenExecutionFinished",
+          "type": "bool"
+        },
+        {
+          "name": "_eventName",
+          "type": "Beyond.Gameplay.Actions.Param`1<string>"
+        },
+        {
+          "name": "_param1_serialized",
+          "type": "native_inline_utf8"
+        }
+      ],
+      "evidence": "SendLuaEvent1Formatter.Deserialize 0x1886cb584; own header and inline string32; send-lua-manual-formatters.txt"
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_Actions_SendLuaEvent2ForMemoryPack",
+      "field": "manualValue",
+      "wire": "native_manual_SendLuaEvent2",
+      "kind": "object",
+      "fields": [
+        {
+          "name": "_ID",
+          "type": "i32"
+        },
+        {
+          "name": "_uid",
+          "type": "native_inline_utf8"
+        },
+        {
+          "name": "_dontLogWarning",
+          "type": "bool"
+        },
+        {
+          "name": "_nextID",
+          "type": "i32"
+        },
+        {
+          "name": "_releaseWhenExecutionFinished",
+          "type": "bool"
+        },
+        {
+          "name": "_eventName",
+          "type": "Beyond.Gameplay.Actions.Param`1<string>"
+        },
+        {
+          "name": "_param1_serialized",
+          "type": "native_inline_utf8"
+        },
+        {
+          "name": "_param2_serialized",
+          "type": "native_inline_utf8"
+        }
+      ],
+      "evidence": "SendLuaEvent2Formatter.Deserialize 0x1886cb960; own header and inline string32; send-lua-manual-formatters.txt"
+    },
+    {
+      "wrapper": "Beyond.MemoryPack.Beyond_Gameplay_LevelScriptBriefDataForMemoryPack",
+      "field": "dataPath",
+      "wire": "Beyond.Gameplay.LevelScriptBriefData.dataPath:unmanaged",
+      "kind": "u64",
+      "size": 8,
+      "evidence": "LevelScriptBriefData.Deserialize VA 0x1848d2290 header9; 0x1848d2304 checks8, 0x1848d2315 reads64bit, 0x1848d2326 advances8, 0x1848d234d writes dataPath.hash"
+    }
+  ],
+  "types": {
+    "native_inline_utf8": {
+      "kind": "utf8_string32",
+      "evidence": "0x1877d6664 length32 -1 null -> 0x18b7e0ba4 byte count -> encoding codepage 65001 (0x184370fc2)"
+    },
+    "System.Collections.Generic.Dictionary`2<u64,i32>": {
+      "kind": "map",
+      "key": "u64",
+      "value": "i32",
+      "entry_stride": 16,
+      "evidence": "Dictionary<ulong,int>.Deserialize 0x18acd0864 -> 0x18889517c -> 0x1888938bc reads/advances16; key u64@0,value i32@8; last4 padding. Only this concrete instantiation is proved."
+    }
+  }
+}

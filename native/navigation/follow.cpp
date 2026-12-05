@@ -26,6 +26,32 @@ std::shared_ptr<Route> follow_route(const Route &route, Point player) {
     const auto barrier = std::find_if(route.segments.begin(), route.segments.end(),
                                       [](const auto &s) { return s.action == Action::activate; });
     const size_t barrier_index = size_t(barrier - route.segments.begin());
+    auto armed=route.armed_transport;
+    size_t follow_limit=barrier_index;
+    if(barrier!=route.segments.end() && barrier->manual_transport) {
+        if(length(sub(player,barrier->a))<=1.5f) armed=barrier->device;
+        if(armed==barrier->device) {
+            for(size_t i=barrier_index+1;i<route.segments.size();++i) {
+                const auto &ride=route.segments[i];
+                if(ride.action==Action::activate)break;
+                if(ride.action!=Action::platform || ride.stops[0]<0 || ride.stops[1]<0 ||
+                   std::find(ride.gates.begin(),ride.gates.end(),armed)==ride.gates.end())continue;
+                follow_limit=i;
+                const auto q=project(player,ride.a,ride.b);
+                // Reaching the button only arms this instruction. Actual 3D
+                // travel on its directed ride consumes it; nearby floors and
+                // unrelated future corridors cannot acknowledge an operation.
+                if(q.distance<=1.5f && q.t*length(sub(ride.b,ride.a))>2.f) {
+                    auto continued=route;
+                    continued.segments.erase(continued.segments.begin()+barrier_index);
+                    continued.completed_transports.push_back(armed);
+                    continued.armed_transport=0;
+                    return follow_route(continued,player);
+                }
+                break;
+            }
+        }
+    }
     bool final_started = route.final_transition_started;
     if (!final_started && route.endpoint == Endpoint::flight && !route.final_arc.empty() &&
         length(sub(player, route.final_arc.front())) > .8f) {
@@ -43,6 +69,7 @@ std::shared_ptr<Route> follow_route(const Route &route, Point player) {
         out->segments.clear();
         out->distance = 0;
         out->updating = false;
+        out->support_pending = false;
         out->final_transition_started = final_started;
         return out;
     }
@@ -50,9 +77,9 @@ std::shared_ptr<Route> follow_route(const Route &route, Point player) {
     size_t selected = route.segments.size();
     Projection match{};
     for (size_t i = 0; i < route.segments.size(); ++i) {
-        // Only a fresh observed mechanism state can consume an interaction.
-        // Being near a later overlapping corridor is not proof it happened.
-        if (i > barrier_index)
+        // Ordinary interactions still require an observed state change.
+        // A locally armed transport may approach its corresponding ride.
+        if (i > follow_limit)
             break;
         const auto &e = route.segments[i];
         auto q = project(player, e.a, e.b);
@@ -97,10 +124,14 @@ std::shared_ptr<Route> follow_route(const Route &route, Point player) {
     out->origin = player;
     out->start_face = -1;
     out->updating = false;
+    out->support_pending = false;
     out->final_transition_started = final_started;
+    out->armed_transport=armed;
     out->segments.assign(route.segments.begin() + selected, route.segments.end());
     if (out->segments.front().action == Action::walk)
         out->segments.front().a = match.point;
+    if(barrier!=route.segments.end() && barrier->manual_transport && selected>barrier_index)
+        out->segments.insert(out->segments.begin(),*barrier);
     out->distance = 0;
     for (const auto &e : out->segments)
         out->distance += length(sub(e.b, e.a));

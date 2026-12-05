@@ -1,0 +1,175 @@
+0x187de5d00 mov qword ptr [rsp + 8], rbx
+0x187de5d05 mov qword ptr [rsp + 0x10], rsi
+0x187de5d0a push rdi
+0x187de5d0b sub rsp, 0x40
+0x187de5d0f cmp byte ptr [rip + 0x82a6c3c], 0
+0x187de5d16 mov rdi, r8
+0x187de5d19 mov esi, edx
+0x187de5d1b mov rbx, rcx
+0x187de5d1e jne 0x187de5d33
+0x187de5d20 lea rcx, [rip + 0x740c861] ;
+0x187de5d27 call 0x180043d70 ;
+0x187de5d2c mov byte ptr [rip + 0x82a6c1f], 1
+0x187de5d33 mov rax, qword ptr [rip + 0x8280656]
+0x187de5d3a mov rcx, qword ptr [rax + 0x58]
+0x187de5d3e test rcx, rcx
+0x187de5d41 je 0x187de5d63
+0x187de5d43 mov rax, qword ptr [rcx + 0xe8e0]
+0x187de5d4a test rax, rax
+0x187de5d4d je 0x187de5d63
+0x187de5d4f mov rcx, qword ptr [rcx + 0xe8e8]
+0x187de5d56 mov r9, rdi
+0x187de5d59 mov r8d, esi
+0x187de5d5c mov rdx, rbx
+0x187de5d5f call rax
+0x187de5d61 jmp 0x187de5dbf ;
+0x187de5d63 mov rdx, qword ptr [rbx + 0x238]
+0x187de5d6a mov rdi, qword ptr [rbx + 0x230]
+0x187de5d71 test rdx, rdx
+0x187de5d74 jne 0x187de5d7c
+0x187de5d76 call 0x180b95cd4 ;
+0x187de5d7b int3
+0x187de5d7c mov r9, qword ptr [rip + 0x740c805] ;
+0x187de5d83 lea rcx, [rsp + 0x20]
+0x187de5d88 mov r8d, esi
+0x187de5d8b call 0x184300930 ;
+0x187de5d90 test rdi, rdi
+0x187de5d93 jne 0x187de5d9b
+0x187de5d95 call 0x180b95cd4 ;
+0x187de5d9a int3
+0x187de5d9b movsd xmm0, qword ptr [rsp + 0x20]
+0x187de5da1 lea rdx, [rsp + 0x30]
+0x187de5da6 mov eax, dword ptr [rsp + 0x28]
+0x187de5daa xor r8d, r8d
+0x187de5dad mov rcx, rdi
+0x187de5db0 movsd qword ptr [rsp + 0x30], xmm0
+0x187de5db6 mov dword ptr [rsp + 0x38], eax
+0x187de5dba call 0x18676af88 ;
+0x187de5dbf mov rbx, qword ptr [rsp + 0x50]
+0x187de5dc4 mov rsi, qword ptr [rsp + 0x58]
+0x187de5dc9 add rsp, 0x40
+0x187de5dcd pop rdi
+0x187de5dce ret
+0x187de5dcf int3
+0x184f2c480 mov qword ptr [rsp + 8], rbx
+0x184f2c485 mov qword ptr [rsp + 0x10], rdi
+0x184f2c48a push rbp
+0x184f2c48b lea rbp, [rsp - 0x70]
+0x184f2c490 sub rsp, 0x170
+0x184f2c497 cmp byte ptr [rip + 0xb13eccf], 0
+0x184f2c49e mov rdi, rdx
+0x184f2c4a1 mov rbx, rcx
+0x184f2c4a4 je 0x184f2c687
+0x184f2c4aa mov rax, qword ptr [rip + 0xb139edf]
+0x184f2c4b1 mov rcx, qword ptr [rax + 0x60]
+0x184f2c4b5 test rcx, rcx
+0x184f2c4b8 jne 0x18655ea04
+0x184f2c4be cmp qword ptr [rbx + 0x50], 0
+0x184f2c4c3 je 0x18655ebc2
+0x184f2c4c9 movaps xmmword ptr [rsp + 0x160], xmm6
+0x184f2c4d1 lea rcx, [rbp + 0x10]
+0x184f2c4d5 movups xmm6, xmmword ptr [rbx + 0x230]
+0x184f2c4dc xor r8d, r8d
+0x184f2c4df xor edx, edx
+0x184f2c4e1 movaps xmmword ptr [rsp + 0x150], xmm7
+0x184f2c4e9 movsd xmm7, qword ptr [rbx + 0x250]
+0x184f2c4f1 movaps xmmword ptr [rsp + 0x140], xmm8
+0x184f2c4fa movups xmm8, xmmword ptr [rbx + 0x240]
+0x184f2c502 movsd qword ptr [rsp + 0x70], xmm7
+0x184f2c508 movups xmmword ptr [rsp + 0x60], xmm8
+0x184f2c50e call 0x18431ddd0 ; Beyond.Gameplay.Core.EntityPtr.op_Implicit
+0x184f2c513 mov rcx, rax
+0x184f2c516 movaps xmmword ptr [rbp - 0x20], xmm6
+0x184f2c51a mov rax, qword ptr [rip + 0xb139e6f]
+0x184f2c521 movaps xmmword ptr [rbp - 0x10], xmm8
+0x184f2c526 movsd qword ptr [rbp], xmm7
+0x184f2c52b mov r10, qword ptr [rax + 0x70]
+0x184f2c52f test r10, r10
+0x184f2c532 jne 0x18655ea29
+0x184f2c538 mov rax, r10
+0x184f2c53b movups xmm0, xmmword ptr [rcx]
+0x184f2c53e movups xmm1, xmmword ptr [rcx + 0x10]
+0x184f2c542 movaps xmmword ptr [rbp - 0x80], xmm0
+0x184f2c546 movsd xmm0, qword ptr [rcx + 0x20]
+0x184f2c54b movsd qword ptr [rbp - 0x60], xmm0
+0x184f2c550 movaps xmmword ptr [rbp - 0x70], xmm1
+0x184f2c554 test r10, r10
+0x184f2c557 jne 0x18655ea7f
+0x184f2c55d movups xmm2, xmmword ptr [rcx]
+0x184f2c560 movd edx, xmm6
+0x184f2c564 movd eax, xmm2
+0x184f2c568 cmp dl, al
+0x184f2c56a jne 0x184f2c591
+0x184f2c56c test dl, dl
+0x184f2c56e jne 0x18655eac3
+0x184f2c574 psrldq xmm6, 8
+0x184f2c579 psrldq xmm2, 8
+0x184f2c57e movq rcx, xmm6
+0x184f2c583 movq rax, xmm2
+0x184f2c588 cmp rcx, rax
+0x184f2c58b je 0x184f2c69f
+0x184f2c591 xor al, al
+0x184f2c593 movaps xmm8, xmmword ptr [rsp + 0x140]
+0x184f2c59c movaps xmm7, xmmword ptr [rsp + 0x150]
+0x184f2c5a4 movaps xmm6, xmmword ptr [rsp + 0x160]
+0x184f2c5ac test al, al
+0x184f2c5ae jne 0x18655ebc2
+0x184f2c5b4 xor edx, edx
+0x184f2c5b6 mov rcx, rbx
+0x184f2c5b9 call 0x184f2c6e0 ; Beyond.Gameplay.Core.InteractiveVerticalRopeComponent._TryEnsureTargetEntity
+0x184f2c5be test al, al
+0x184f2c5c0 je 0x18655ebc2
+0x184f2c5c6 mov rax, qword ptr [rbx + 0x50]
+0x184f2c5ca test rax, rax
+0x184f2c5cd je 0x184f2c681
+0x184f2c5d3 mov rcx, qword ptr [rip + 0xb139db6]
+0x184f2c5da mov rdx, qword ptr [rcx + 0x70]
+0x184f2c5de test rdx, rdx
+0x184f2c5e1 jne 0x18655eb5f
+0x184f2c5e7 mov rax, qword ptr [rax + 0xb0]
+0x184f2c5ee test rax, rax
+0x184f2c5f1 je 0x184f2c681
+0x184f2c5f7 movsd xmm0, qword ptr [rax + 0x90]
+0x184f2c5ff mov rax, qword ptr [rbx + 0x258]
+0x184f2c606 movsd qword ptr [rsp + 0x30], xmm0
+0x184f2c60c test rax, rax
+0x184f2c60f je 0x184f2c681
+0x184f2c611 mov rdx, qword ptr [rcx + 0x70]
+0x184f2c615 test rdx, rdx
+0x184f2c618 jne 0x18655eb94
+0x184f2c61e mov rax, qword ptr [rax + 0xb0]
+0x184f2c625 test rax, rax
+0x184f2c628 je 0x184f2c681
+0x184f2c62a movsd xmm0, qword ptr [rax + 0x90]
+0x184f2c632 movsd qword ptr [rsp + 0x20], xmm0
+0x184f2c638 movss xmm0, dword ptr [rsp + 0x34]
+0x184f2c63e subss xmm0, dword ptr [rsp + 0x24]
+0x184f2c644 mov qword ptr [rbp + 0x90], 0
+0x184f2c64f mov byte ptr [rbp + 0x90], 1
+0x184f2c656 andps xmm0, xmmword ptr [rip + 0x77a8d63] ;
+0x184f2c65d movss dword ptr [rbp + 0x94], xmm0
+0x184f2c665 mov rax, qword ptr [rbp + 0x90]
+0x184f2c66c lea r11, [rsp + 0x170]
+0x184f2c674 mov rbx, qword ptr [r11 + 0x10]
+0x184f2c678 mov rdi, qword ptr [r11 + 0x18]
+0x184f2c67c mov rsp, r11
+0x184f2c67f pop rbp
+0x184f2c680 ret
+0x184f2c681 call 0x180b95cd4 ;
+0x184f2c686 int3
+0x184f2c687 lea rcx, [rip + 0xa23668a] ;
+0x184f2c68e call 0x180043d70 ;
+0x184f2c693 mov byte ptr [rip + 0xb13ead3], 1
+0x184f2c69a jmp 0x184f2c4aa ;
+0x184f2c69f mov al, 1
+0x184f2c6a1 jmp 0x184f2c593 ;
+0x184f2c6a6 int3
+0x184f2c6a7 int3
+0x184f2c6a8 int3
+0x184f2c6a9 int3
+0x184f2c6aa int3
+0x184f2c6ab int3
+0x184f2c6ac int3
+0x184f2c6ad int3
+0x184f2c6ae int3
+0x184f2c6af int3

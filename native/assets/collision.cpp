@@ -68,7 +68,7 @@ Point collision_transform(const ColliderShape &s, Point p) {
     require(valid(q), "Invalid collision coordinate");
     return q;
 }
-std::vector<ColliderShape> collision_shapes(View init, View streaming, std::uint32_t version, Json &counts) {
+std::vector<ColliderShape> collision_shapes(View init, View streaming, Json &counts) {
     Flat f{init}, g{streaming};
     auto a = f.vector(f.table(f.at<unsigned>(0)).at(5));
     auto b = g.vector(g.table(g.at<unsigned>(0)).at(5));
@@ -116,9 +116,7 @@ std::vector<ColliderShape> collision_shapes(View init, View streaming, std::uint
                     r.skip(4);
                 auto scale = point(r);
                 r.skip(4);
-                constexpr unsigned modifiers = 0x2 | 0x4 | 0x8 | 0x100 | 0x200 | 0x800 | 0x1000 | 0x8000 |
-                                               0x10000 | 0x20000 | 0x40000 | 0x80000;
-                if ((layer & 3) != 1 || (flags && !(box && version == 29286495 && !(flags & ~modifiers)))) {
+                if (!supported_static_collider(box, layer, flags)) {
                     count(counts, "excluded_options_or_trigger");
                     continue;
                 }

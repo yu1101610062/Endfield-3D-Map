@@ -6,6 +6,7 @@
 #include "traversal/detector.hpp"
 #include "navigation/worker.hpp"
 #include "mechanisms/policy.hpp"
+#include "mechanisms/support_policy.hpp"
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -21,6 +22,7 @@ struct SceneData {
     std::shared_ptr<const traversal::Surfaces> surfaces;
     std::shared_ptr<const navigation::Scene> navigation;
     std::shared_ptr<const mechanisms::QueryPlan> mechanism_queries;
+    mechanisms::SupportQueryPlan support_queries;
 };
 struct PlanData {
     std::uint64_t generation = 0, revision = 0;
@@ -58,6 +60,7 @@ struct SharedState {
     std::atomic<std::shared_ptr<const navigation::Route>> diagnostic_route;
     std::atomic<std::shared_ptr<const mechanisms::Snapshot>> mechanisms;
     std::atomic<std::shared_ptr<const std::vector<mechanisms::Observation>>> mechanism_observations;
+    std::atomic<std::shared_ptr<const std::vector<mechanisms::MapVarObservation>>> map_var_observations;
     std::atomic<std::shared_ptr<navigation::ProgressChannel>> navigation_progress;
     std::atomic<unsigned> drawn_route_segments{0};
     TimingSeries cpu, gpu, cpu_context, cpu_ui;

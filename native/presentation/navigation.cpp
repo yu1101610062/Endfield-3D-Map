@@ -8,6 +8,7 @@ void Ui::draw_navigation(ImDrawList *draw, const View &view, int mode, const Sce
         return;
     auto r = view.rect;
     const auto cyan = IM_COL32(95, 255, 224, 255), amber = IM_COL32(255, 195, 75, 255),
+               puzzle_color = IM_COL32(193, 139, 255, 255),
                next_color = IM_COL32(255, 116, 78, 255), shadow = IM_COL32(4, 15, 21, 235);
     const auto observations = state().mechanisms.load();
     const auto observation_time = GetTickCount64();
@@ -25,11 +26,16 @@ void Ui::draw_navigation(ImDrawList *draw, const View &view, int mode, const Sce
                 }
         return value.value_or(mechanisms::Availability::unknown);
     };
+    auto is_puzzle = [&](std::uint64_t id) {
+        if(observations_current) for(const auto &d:observations->devices) if(d.id==id) return d.manual_puzzle;
+        return false;
+    };
     const navigation::Segment *next_action = nullptr;
     float approach_distance = 0;
-    if (route && !route->updating && !route->mechanisms_pending &&
+    if (route && !route->updating &&
         (route->status == Status::ready || route->status == Status::approach_only)) {
         for (const auto &s : route->segments) {
+            if(s.state_pending) break;
             if (s.action != navigation::Action::walk) {
                 next_action = &s;
                 break;
@@ -40,7 +46,8 @@ void Ui::draw_navigation(ImDrawList *draw, const View &view, int mode, const Sce
     const bool jumping = next_action && (next_action->action == navigation::Action::jump ||
                                          next_action->action == navigation::Action::drop);
     const bool activating = next_action && next_action->action == navigation::Action::activate;
-    const char *entry_name = activating ? "开关位置" : jumping ? "起跳点" : "装置入口";
+    const char *entry_name = activating ? (next_action->manual_transport ? "平台按钮" :
+        next_action->manual_puzzle ? "解谜操作区" : "开关位置") : jumping ? "起跳点" : "装置入口";
     if (route) {
         for (const auto &s : route->segments) {
             if (mode == 3 && std::min(s.a.y, s.b.y) > view.center.y + view.height_band)
@@ -66,6 +73,7 @@ void Ui::draw_navigation(ImDrawList *draw, const View &view, int mode, const Sce
                 // its physical anchor before line clipping can discard it.
                 if (r.contains(a[0], a[1])) {
                     auto color = availability(s.device) == mechanisms::Availability::open ? cyan : amber;
+                    if(s.manual_puzzle && !s.state_pending) color=puzzle_color;
                     draw->AddCircleFilled({a[0], a[1]}, 8, shadow, 16);
                     draw->AddQuad({a[0]-6,a[1]}, {a[0],a[1]-6}, {a[0]+6,a[1]}, {a[0],a[1]+6}, color, 2);
                     draw->AddCircleFilled({a[0],a[1]}, 2, color, 8);
@@ -76,10 +84,11 @@ void Ui::draw_navigation(ImDrawList *draw, const View &view, int mode, const Sce
             if (!clip_guide(r, a, b))
                 continue;
             auto p = ImVec2{a[0], a[1]}, q = ImVec2{b[0], b[1]};
-            bool conditional = s.needs_check || route->updating || route->mechanisms_pending ||
+            bool conditional = s.needs_check || route->updating || s.state_pending ||
                                route->status == Status::approach_only ||
                                (s.device && availability(s.device) != mechanisms::Availability::open);
             auto color = conditional ? amber : cyan;
+            if(s.manual_puzzle && !s.state_pending) color=puzzle_color;
             draw->AddLine(p, q, shadow, 5);
             if (conditional) {
                 float len = std::hypot(q.x - p.x, q.y - p.y);
@@ -171,10 +180,11 @@ void Ui::draw_navigation(ImDrawList *draw, const View &view, int mode, const Sce
     }
     else if(route->updating) {
         auto p=navigation_worker.progress_channel()->latest.load();
-        text=route->mechanisms_pending ? "路线机关不可用 · 原路线仅供参考"
+        text=route->support_pending ? "当前落脚面暂未匹配 · 保留参考路线"
+             : route->mechanisms_pending ? "路线机关不可用 · 原路线仅供参考"
                                       : "已偏离路线 · 原路线供参考";
         if(p && p->active) text+="\n"+navigation::progress_text(*p);
-        else text+="\n等待落地或重新规划";
+        else text+=route->support_pending ? "\n落地后继续跟随或更新" : "\n等待落地或重新规划";
     } else {
         switch (route->status) {
         case Status::none:
@@ -198,12 +208,14 @@ void Ui::draw_navigation(ImDrawList *draw, const View &view, int mode, const Sce
             text = "等待落地后重新规划";
             break;
         case Status::no_route:
-            text = route->error == "mechanism-disconnected"
+            text = route->error == "navigation-graph-disconnected"
+                       ? "当前路网尚未连通到目标\n仅确认机关状态仍不足以接通路线"
+                       : route->error == "mechanism-disconnected"
                        ? "当前路线仍未接通\n未找到可达的机关接通方案" : "当前路网未连通";
             break;
         case Status::conditions_unconfirmed:
             text = route->error == "mechanism-search-limit"
-                       ? "机关条件搜索尚未完成确认\n暂不显示未经确认的通路"
+                       ? "机关搜索达到上限\n尚未判定能否到达，可重新规划"
                        : route->error == "current-support-unconfirmed"
                            ? "当前落脚面或机关状态尚未确认"
                            : "机关状态未确认\n暂未找到已确认可通行的路线";
@@ -221,8 +233,10 @@ void Ui::draw_navigation(ImDrawList *draw, const View &view, int mode, const Sce
             break;
         default: {
             char b[96];
+            const bool unchecked = std::any_of(route->segments.begin(),route->segments.end(),
+                [](const auto &segment){return segment.needs_check && !segment.manual_puzzle;});
             std::snprintf(b, sizeof(b), "导航 %.0fm%s", route->distance,
-                          route->needs_check ? " · 含待核实通路" : "");
+                          unchecked ? " · 含待核实通路" : "");
             text = b;
             break;
         }
@@ -245,7 +259,9 @@ void Ui::draw_navigation(ImDrawList *draw, const View &view, int mode, const Sce
             else text += "\n接近目标触及位置 · 请在游戏中确认收集";
         }
         if (route->mechanisms_pending)
-            text = "路线机关状态待确认\n保留橙色参考线，暂不保证通行";
+            text = "已找到参考路线 · 部分机关待确认\n橙色虚线路段暂不保证通行";
+        else if(std::any_of(route->segments.begin(),route->segments.end(),[](const auto &s){return s.manual_puzzle;}))
+            text += "\n紫色路段需要解谜 · 前置条件已满足";
         if (route->selected >= 0 && navigation_target.unresolved_height()) {
             auto c = route->candidates[route->selected];
             char b[128];
@@ -268,7 +284,11 @@ void Ui::draw_navigation(ImDrawList *draw, const View &view, int mode, const Sce
                 text += "冲刺 ";
             const auto device_state = availability(next_action->device);
             if (activating) {
-                if (device_state == mechanisms::Availability::open)
+                if (next_action->manual_puzzle && !next_action->state_pending)
+                    text += next_action->manual_transport ? "操作按钮呼叫平台，登台后乘坐到对岸" :
+                        next_action->manual_action=="complete-drawing-and-exit-scroll"
+                        ? "完成绘制并退出画卷，再沿紫色通路继续" : "完成这里的解谜，再沿紫色通路继续";
+                else if (device_state == mechanisms::Availability::open)
                     text += "机关已开启 · 正在更新路线";
                 else if (device_state == mechanisms::Availability::closed)
                     text += "操作开关开启机关\n确认机关实际开启后继续";
@@ -277,7 +297,7 @@ void Ui::draw_navigation(ImDrawList *draw, const View &view, int mode, const Sce
                 else
                     text += "机关状态未知 · 等待确认后继续";
             } else if (next_action->action == navigation::Action::bridge) {
-                text += "彩虹桥";
+                text += is_puzzle(next_action->device) ? "解谜通路" : "彩虹桥";
                 if (device_state == mechanisms::Availability::open)
                     text += " · 已开启";
                 else if (device_state == mechanisms::Availability::closed)

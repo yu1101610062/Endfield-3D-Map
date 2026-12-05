@@ -15,6 +15,7 @@ struct Scene {
     std::vector<Point> triangles;
     std::vector<unsigned> owners;
     std::vector<assets::Connection> connections;
+    std::vector<assets::SupportPatch> supports;
     assets::Json floors = assets::Json::array();
     std::shared_ptr<const traversal::Surfaces> surfaces;
 };
@@ -56,6 +57,11 @@ struct Segment {
     std::uint64_t control = 0;
     std::array<std::uint64_t, 2> support_devices{}; // both decks of a jump, including hidden endpoint dependencies
     std::array<int, 2> stops{-1, -1}; // authored lift floor indices, not nearest height ranks
+    std::vector<std::uint64_t> gates; // all doors crossed by the body or flight trajectory
+    bool state_pending = false; // this segment depends on an unread/unloaded device
+    bool manual_puzzle = false; // confirmed conditional form, user completes its puzzle
+    std::string manual_action;
+    bool manual_transport = false; // a directed call/ride instruction, not a permanent world unlock
 };
 struct Route {
     Status status = Status::none;
@@ -71,22 +77,30 @@ struct Route {
     float distance = 0;
     bool needs_check = false;
     bool updating = false; // retained reference corridor during an off-route replan
+    bool support_pending = false; // preserve corridor while no static floor matches a moving actor
     std::string error;
     std::uint64_t mechanism_revision = 0;
     bool mechanisms_pending = false; // retained reference; current device availability is not confirmed
+    std::vector<std::uint64_t> active_supports; // collision phase used by this corridor
     Endpoint endpoint = Endpoint::ground;
     bool target_visible = false, target_search_limited = false;
     Point target_contact{};
     std::vector<Point> final_arc;
     bool final_transition_started = false;
+    std::uint64_t armed_transport = 0;
+    std::vector<std::uint64_t> completed_transports; // consumed only after actual movement along its ride
 };
 struct Options {
     bool lazy_validation = true;
     bool gpu = true;
     size_t mechanism_state_limit = 250000;
     size_t mechanism_transition_limit = 12000000;
-    bool allow_activation = true; // search usable routes first; physical switch visits are a fallback
+    bool allow_activation = true; // prefer usable routes on the current graph, then reachable physical controls
+    bool allow_unconfirmed = false; // explicitly labelled reference corridor; never opens known closed devices
+    bool staged_mechanism_search = true; // yield to route search between geometry batches
+    bool mechanism_state_heuristic = true; // relaxed reachable controls, preserving directed gates
     size_t target_flight_limit = 4096; // local collection trajectories, never a world-height cutoff
+    size_t candidate_threads = 8; // pure geometry broad phase; graph/state changes stay on the planning worker
 };
 // Construction, spatial indexing and reverse shortest-path caching run off the game/render thread.
 class Planner {

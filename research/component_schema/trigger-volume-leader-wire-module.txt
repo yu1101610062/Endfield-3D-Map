@@ -1,0 +1,259 @@
+0x185588b70 mov qword ptr [rsp + 0x18], rbx
+0x185588b75 push rdi
+0x185588b76 sub rsp, 0x20
+0x185588b7a cmp byte ptr [rip + 0xaaea26f], 0
+0x185588b81 mov rbx, rdx
+0x185588b84 mov rdi, rcx
+0x185588b87 je 0x185588d36
+0x185588b8d mov rcx, qword ptr [rbx]
+0x185588b90 mov byte ptr [rsp + 0x38], 0
+0x185588b95 test rcx, rcx
+0x185588b98 jne 0x186614ae8
+0x185588b9e lea rdx, [rsp + 0x38]
+0x185588ba3 mov rcx, rdi
+0x185588ba6 call 0x1843ea700
+0x185588bab test al, al
+0x185588bad je 0x186614b2d
+0x185588bb3 mov qword ptr [rsp + 0x30], rsi
+0x185588bb8 cmp qword ptr [rbx], 0
+0x185588bbc jne 0x185588beb
+0x185588bbe mov rcx, qword ptr [rip + 0x9ba981b]
+0x185588bc5 call 0x180013990
+0x185588bca mov rsi, rax
+0x185588bcd test rax, rax
+0x185588bd0 je 0x185588d30
+0x185588bd6 xor edx, edx
+0x185588bd8 mov rcx, rax
+0x185588bdb call 0x185588e20 .ctor
+0x185588be0 mov rcx, rbx
+0x185588be3 mov qword ptr [rbx], rsi
+0x185588be6 call 0x180014790
+0x185588beb movzx esi, byte ptr [rsp + 0x38]
+0x185588bf0 cmp sil, 9
+0x185588bf4 jne 0x186614af5
+0x185588bfa mov rsi, qword ptr [rbx]
+0x185588bfd mov rcx, rdi
+0x185588c00 call 0x1843ea760
+0x185588c05 test rsi, rsi
+0x185588c08 je 0x185588d30
+0x185588c0e xor r8d, r8d
+0x185588c11 movzx edx, al
+0x185588c14 mov rcx, rsi
+0x185588c17 call 0x1848d7200 set___enterCheckOnGround__
+0x185588c1c mov rsi, qword ptr [rbx]
+0x185588c1f mov rcx, rdi
+0x185588c22 call 0x1843e9fe0
+0x185588c27 test rsi, rsi
+0x185588c2a je 0x185588d30
+0x185588c30 xor r8d, r8d
+0x185588c33 mov edx, eax
+0x185588c35 mov rcx, rsi
+0x185588c38 call 0x184810fc0 set___exitShapeStartIndex__
+0x185588c3d mov rsi, qword ptr [rbx]
+0x185588c40 mov rcx, rdi
+0x185588c43 call 0x1843ea760
+0x185588c48 test rsi, rsi
+0x185588c4b je 0x185588d30
+0x185588c51 xor r8d, r8d
+0x185588c54 movzx edx, al
+0x185588c57 mov rcx, rsi
+0x185588c5a call 0x1843e6340 set___isImportant__
+0x185588c5f mov rdx, qword ptr [rip + 0x9c2d31a]
+0x185588c66 mov rcx, rdi
+0x185588c69 mov rsi, qword ptr [rbx]
+0x185588c6c call 0x184bf6730
+0x185588c71 test rsi, rsi
+0x185588c74 je 0x185588d30
+0x185588c7a xor r8d, r8d
+0x185588c7d mov rdx, rax
+0x185588c80 mov rcx, rsi
+0x185588c83 call 0x1847fd540 set___shapeList__
+0x185588c88 mov rsi, qword ptr [rbx]
+0x185588c8b mov rcx, rdi
+0x185588c8e call 0x1843e9fe0
+0x185588c93 test rsi, rsi
+0x185588c96 je 0x185588d30
+0x185588c9c xor r8d, r8d
+0x185588c9f mov edx, eax
+0x185588ca1 mov rcx, rsi
+0x185588ca4 call 0x184810f80 set___slotId__
+0x185588ca9 mov rsi, qword ptr [rbx]
+0x185588cac mov rcx, rdi
+0x185588caf call 0x1843e9fe0
+0x185588cb4 test rsi, rsi
+0x185588cb7 je 0x185588d30
+0x185588cb9 xor r8d, r8d
+0x185588cbc mov edx, eax
+0x185588cbe mov rcx, rsi
+0x185588cc1 call 0x184810fa0 set___triggerCountLimit__
+0x185588cc6 mov rsi, qword ptr [rbx]
+0x185588cc9 mov rcx, rdi
+0x185588ccc call 0x1843ea760
+0x185588cd1 test rsi, rsi
+0x185588cd4 je 0x185588d30
+0x185588cd6 xor r8d, r8d
+0x185588cd9 movzx edx, al
+0x185588cdc mov rcx, rsi
+0x185588cdf call 0x185588d80 set___triggerOnPole__
+0x185588ce4 mov rsi, qword ptr [rbx]
+0x185588ce7 mov rcx, rdi
+0x185588cea call 0x1843ea760
+0x185588cef test rsi, rsi
+0x185588cf2 je 0x185588d30
+0x185588cf4 xor r8d, r8d
+0x185588cf7 movzx edx, al
+0x185588cfa mov rcx, rsi
+0x185588cfd call 0x1848d7360 set___waitSrvRes__
+0x185588d02 mov rbx, qword ptr [rbx]
+0x185588d05 mov rcx, rdi
+0x185588d08 call 0x1843ea760
+0x185588d0d test rbx, rbx
+0x185588d10 je 0x185588d30
+0x185588d12 xor r8d, r8d
+0x185588d15 movzx edx, al
+0x185588d18 mov rcx, rbx
+0x185588d1b call 0x185588da0 set___usePointCheck__
+0x185588d20 mov rsi, qword ptr [rsp + 0x30]
+0x185588d25 mov rbx, qword ptr [rsp + 0x40]
+0x185588d2a add rsp, 0x20
+0x185588d2e pop rdi
+0x185588d2f ret
+0x185588d30 call 0x180b95cd4
+0x185588d35 int3
+0x185588d36 lea rcx, [rip + 0x9ba9783]
+0x185588d3d call 0x180043d70
+0x185588d42 lea rcx, [rip + 0x9ba9697]
+0x185588d49 call 0x180043d70
+0x185588d4e lea rcx, [rip + 0x9c2d22b]
+0x185588d55 call 0x180043d70
+0x185588d5a lea rcx, [rip + 0x9c3889f]
+0x185588d61 call 0x180043d70
+0x185588d66 mov byte ptr [rip + 0xaaea083], 1
+0x185588d6d jmp 0x185588b8d
+0x185588d72 int3
+0x185588d73 int3
+0x185588d74 int3
+0x185588d75 int3
+0x185588d76 int3
+0x185588d77 int3
+0x185588d78 int3
+0x185588d79 int3
+0x185588d7a int3
+0x185588d7b int3
+0x185588d7c int3
+0x185588d7d int3
+0x185588d7e int3
+0x185588d7f int3
+MODULE
+0x185af16d0 push rdi
+0x185af16d2 sub rsp, 0x20
+0x185af16d6 cmp byte ptr [rip + 0xa57fd74], 0
+0x185af16dd jne 0x185af1822
+0x185af16e3 lea rcx, [rip + 0x9641ad6]
+0x185af16ea call 0x180043d70
+0x185af16ef lea rcx, [rip + 0x9641afa]
+0x185af16f6 call 0x180043d70
+0x185af16fb lea rcx, [rip + 0x9641ade]
+0x185af1702 call 0x180043d70
+0x185af1707 lea rcx, [rip + 0x964095a]
+0x185af170e call 0x180043d70
+0x185af1713 lea rcx, [rip + 0x964093e]
+0x185af171a call 0x180043d70
+0x185af171f lea rcx, [rip + 0x9640962]
+0x185af1726 call 0x180043d70
+0x185af172b lea rcx, [rip + 0x9640946]
+0x185af1732 call 0x180043d70
+0x185af1737 lea rcx, [rip + 0x96408e2]
+0x185af173e call 0x180043d70
+0x185af1743 lea rcx, [rip + 0x96408be]
+0x185af174a call 0x180043d70
+0x185af174f lea rcx, [rip + 0x96408ea]
+0x185af1756 call 0x180043d70
+0x185af175b lea rcx, [rip + 0x9641456]
+0x185af1762 call 0x180043d70
+0x185af1767 lea rcx, [rip + 0x96408c2]
+0x185af176e call 0x180043d70
+0x185af1773 lea rcx, [rip + 0x9640996]
+0x185af177a call 0x180043d70
+0x185af177f lea rcx, [rip + 0x9640972]
+0x185af1786 call 0x180043d70
+0x185af178b lea rcx, [rip + 0x96409a6]
+0x185af1792 call 0x180043d70
+0x185af1797 lea rcx, [rip + 0x9640982]
+0x185af179e call 0x180043d70
+0x185af17a3 lea rcx, [rip + 0x964090e]
+0x185af17aa call 0x180043d70
+0x185af17af lea rcx, [rip + 0x96408ea]
+0x185af17b6 call 0x180043d70
+0x185af17bb lea rcx, [rip + 0x9640926]
+0x185af17c2 call 0x180043d70
+0x185af17c7 lea rcx, [rip + 0x9640902]
+0x185af17ce call 0x180043d70
+0x185af17d3 lea rcx, [rip + 0x96409b6]
+0x185af17da call 0x180043d70
+0x185af17df lea rcx, [rip + 0x964099a]
+0x185af17e6 call 0x180043d70
+0x185af17eb lea rcx, [rip + 0x968b266]
+0x185af17f2 call 0x180043d70
+0x185af17f7 lea rcx, [rip + 0x968b262]
+0x185af17fe call 0x180043d70
+0x185af1803 lea rcx, [rip + 0x968b28e]
+0x185af180a call 0x180043d70
+0x185af180f lea rcx, [rip + 0x96cfdea]
+0x185af1816 call 0x180043d70
+0x185af181b mov byte ptr [rip + 0xa57fc2f], 1
+0x185af1822 mov rcx, qword ptr [rip + 0x968b26f]
+0x185af1829 call 0x180013990
+0x185af182e mov rdi, rax
+0x185af1831 test rax, rax
+0x185af1834 je 0x185af1bb4
+0x185af183a mov r8, qword ptr [rip + 0x968b21f]
+0x185af1841 mov edx, 0x15
+0x185af1846 mov rcx, rax
+0x185af1849 mov qword ptr [rsp + 0x30], rbx
+0x185af184e call 0x18556a480
+0x185af1853 mov rcx, qword ptr [rip + 0x96cfda6]
+0x185af185a mov rbx, qword ptr [rip + 0x964195f]
+0x185af1861 cmp dword ptr [rcx + 0xe0], 0
+0x185af1868 jne 0x185af186f
+0x185af186a call 0x180014160
+0x185af186f xor edx, edx
+0x185af1871 mov rcx, rbx
+0x185af1874 call 0x184080810
+0x185af1879 mov r9, qword ptr [rip + 0x968b1d8]
+0x185af1880 xor r8d, r8d
+0x185af1883 mov rdx, rax
+0x185af1886 mov rcx, rdi
+0x185af1889 call 0x1851ef450
+0x185af188e mov rcx, qword ptr [rip + 0x964195b]
+0x185af1895 xor edx, edx
+0x185af1897 call 0x184080810
+0x185af189c mov r9, qword ptr [rip + 0x968b1b5]
+0x185af18a3 mov r8d, 1
+0x185af18a9 mov rdx, rax
+0x185af18ac mov rcx, rdi
+0x185af18af call 0x1851ef450
+0x185af18b4 mov rcx, qword ptr [rip + 0x9641925]
+0x185af18bb xor edx, edx
+0x185af18bd call 0x184080810
+0x185af18c2 mov r9, qword ptr [rip + 0x968b18f]
+0x185af18c9 mov r8d, 2
+0x185af18cf mov rdx, rax
+0x185af18d2 mov rcx, rdi
+0x185af18d5 call 0x1851ef450
+0x185af18da mov rcx, qword ptr [rip + 0x9640787]
+0x185af18e1 xor edx, edx
+0x185af18e3 call 0x184080810
+0x185af18e8 mov r9, qword ptr [rip + 0x968b169]
+0x185af18ef mov r8d, 3
+0x185af18f5 mov rdx, rax
+0x185af18f8 mov rcx, rdi
+0x185af18fb call 0x1851ef450
+0x185af1900 mov rcx, qword ptr [rip + 0x9640751]
+0x185af1907 xor edx, edx
+0x185af1909 call 0x184080810
+0x185af190e mov r9, qword ptr [rip + 0x968b143]
+0x185af1915 mov r8d, 4
+0x185af191b mov rdx, rax
+0x185af191e mov rcx, rdi
+0x185af1921 call 0x1851ef450

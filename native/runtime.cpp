@@ -8,6 +8,8 @@
 #include "presentation/state.hpp"
 #include "presentation/graphics.hpp"
 #include "launch_cooldown.hpp"
+#include "mechanisms/interaction_json.hpp"
+#include "mechanisms/effect_state.hpp"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -49,6 +51,11 @@ void sample_mechanisms(const endfield_map::SampleState &sample) {
     using namespace endfield_map;
     static std::shared_ptr<const mechanisms::QueryPlan> owner;
     static std::vector<mechanisms::Observation> rows;
+    static std::vector<mechanisms::Observation> inspection_rows;
+    static mechanisms::Observation player_origin;
+    static std::size_t inspection_cursor = 0;
+    static std::vector<mechanisms::MapVarObservation> map_rows;
+    static std::size_t map_cursor=0;
     static std::size_t cursor = 0;
     static ULONGLONG next = 0;
     auto &shared = presentation::state();
@@ -58,17 +65,47 @@ void sample_mechanisms(const endfield_map::SampleState &sample) {
     if (!scene || scene->generation != sample.generation ||
         !scene->mechanism_queries || scene->mechanism_queries->scene != sample.scene) {
         owner.reset(); rows.clear(); cursor = 0; next = 0;
+        player_origin={};
+        inspection_rows.clear(); inspection_cursor = 0;
+        map_rows.clear(); map_cursor=0; shared.map_var_observations.store({});
         shared.mechanisms.store({}); shared.mechanism_observations.store({});
         return;
     }
     if (owner != scene->mechanism_queries) {
         owner = scene->mechanism_queries;
         rows.assign(owner->requests.size(), {});
+        inspection_rows.assign(owner->inspection_requests.size(), {}); inspection_cursor = 0;
+        map_rows.assign(scene->support_queries.requests.size(),{}); map_cursor=0;
         cursor = 0; next = 0;
-        shared.mechanisms.store(mechanisms::interpret(*owner, rows, now));
+        auto base=mechanisms::interpret(*owner, rows, now);
+        auto supports=mechanisms::with_support_states(*base,scene->support_queries,map_rows,now);
+        auto observed=rows;observed.insert(observed.end(),inspection_rows.begin(),inspection_rows.end());
+        if(!owner->manual_transports.empty()) {
+            player_origin=reader.read_player_interaction_origin();observed.push_back(player_origin);
+        }
+        const auto composed=GetTickCount64();
+        auto accesses=mechanisms::with_access_states(*supports,*owner,observed,composed);
+        auto transports=mechanisms::with_manual_transport_states(*accesses,*owner,observed,composed);
+        shared.mechanisms.store(mechanisms::with_effect_states(*transports,*owner,observed,map_rows,composed));
     }
-    if (now < next || owner->requests.empty()) return;
+    if (now < next || (owner->requests.empty() && map_rows.empty() && inspection_rows.empty())) return;
     next = now + 50;
+    bool map_complete=false;
+    if(!map_rows.empty()) {
+        auto values=reader.read_map_vars(std::span(scene->support_queries.requests).subspan(map_cursor),8);
+        if(values.empty()) {
+            map_rows[map_cursor]={}; map_rows[map_cursor].request=scene->support_queries.requests[map_cursor];
+            map_rows[map_cursor++].sampled_ms=now;
+        } else for(auto &v:values) {
+            if(map_cursor>=map_rows.size()) break;
+            if(mechanisms::map_var_key(v.request)==mechanisms::map_var_key(scene->support_queries.requests[map_cursor]))
+                map_rows[map_cursor]=std::move(v);
+            else map_rows[map_cursor]={};
+            ++map_cursor;
+        }
+        if(map_cursor==map_rows.size()) {map_cursor=0;map_complete=true;}
+    }
+    if(!owner->requests.empty()) {
     auto batch = reader.read_mechanisms(std::span(owner->requests).subspan(cursor), 8);
     if (batch.empty()) {
         rows[cursor] = {}; rows[cursor].id = owner->requests[cursor].id;
@@ -84,13 +121,45 @@ void sample_mechanisms(const endfield_map::SampleState &sample) {
             ++cursor;
         }
     }
-    if (cursor == rows.size()) {
+    }
+    const bool mechanisms_complete=cursor==rows.size();
+    bool inspection_complete = false;
+    if (!inspection_rows.empty()) {
+        auto batch = reader.read_mechanisms(std::span(owner->inspection_requests).subspan(inspection_cursor), 4);
+        if (batch.empty()) {
+            inspection_rows[inspection_cursor] = {};
+            inspection_rows[inspection_cursor].id = owner->inspection_requests[inspection_cursor].id;
+            inspection_rows[inspection_cursor++].sampled_ms = now;
+        } else for (auto &row : batch) {
+            if (inspection_cursor >= inspection_rows.size()) break;
+            auto &destination = inspection_rows[inspection_cursor];
+            if (row.id == owner->inspection_requests[inspection_cursor].id) destination = std::move(row);
+            else { destination = {}; destination.error = "sample-id-mismatch"; }
+            ++inspection_cursor;
+        }
+        if (inspection_cursor == inspection_rows.size()) { inspection_cursor = 0; inspection_complete = true; }
+    }
+    if (mechanisms_complete || map_complete || inspection_complete) {
         auto previous = shared.mechanisms.load();
         const auto completed = GetTickCount64();
-        shared.mechanisms.store(mechanisms::interpret(*owner, rows, completed, previous.get()));
-        shared.mechanism_observations.store(std::make_shared<const std::vector<mechanisms::Observation>>(rows));
-        cursor = 0;
-        next = completed + 250;
+        auto base=mechanisms::interpret(*owner, rows, completed);
+        auto supports=mechanisms::with_support_states(*base,scene->support_queries,map_rows,completed);
+        auto observed=rows; observed.insert(observed.end(),inspection_rows.begin(),inspection_rows.end());
+        if(!owner->manual_transports.empty()) {
+            player_origin=reader.read_player_interaction_origin();observed.push_back(player_origin);
+        }
+        const auto composed=GetTickCount64();
+        auto accesses=mechanisms::with_access_states(*supports,*owner,observed,composed);
+        auto transports=mechanisms::with_manual_transport_states(*accesses,*owner,observed,composed);
+        shared.mechanisms.store(mechanisms::with_effect_states(*transports,*owner,observed,map_rows,composed,previous.get()));
+        shared.map_var_observations.store(std::make_shared<const std::vector<mechanisms::MapVarObservation>>(map_rows));
+        if(mechanisms_complete) cursor = 0;
+    }
+    if (mechanisms_complete || inspection_complete) {
+        auto observed = std::make_shared<std::vector<mechanisms::Observation>>(rows);
+        observed->insert(observed->end(), inspection_rows.begin(), inspection_rows.end());
+        if(player_origin.interaction.nav_origin_verified)observed->push_back(player_origin);
+        shared.mechanism_observations.store(std::move(observed));
     }
 }
 
@@ -127,22 +196,51 @@ void write_navigation_diagnostics() noexcept {
             Json report = {{"scene", devices->scene}, {"generation", devices->generation},
                 {"revision", devices->revision}, {"sample_ms", devices->received_ms},
                 {"devices", Json::array()}, {"controls", Json::array()}};
+            if (scene && scene->metadata.contains("mechanism_graph")) {
+                const auto &graph = scene->metadata["mechanism_graph"];
+                report["graph"] = {{"schema", graph.value("schema", 0)},
+                                    {"nodes", graph.value("nodes", Json::array()).size()},
+                                    {"relations", graph.value("relations", Json::array()).size()}};
+            }
             for (const auto &d : devices->devices) report["devices"].push_back({
                 {"id", d.id}, {"availability", int(d.availability)}, {"can_activate", int(d.can_activate)},
-                {"permanent", d.permanent_unlock}, {"raw_state", d.raw_state}, {"evidence", d.evidence}, {"available_stops", d.available_stops}});
-            for (const auto &c : devices->controls) report["controls"].push_back({
-                {"id", c.id}, {"target", c.target}, {"position", {c.position.x, c.position.y, c.position.z}},
-                {"can_activate", int(c.can_activate)}, {"permanent", c.permanent_unlock}});
+                {"permanent", d.permanent_unlock}, {"raw_state", d.raw_state}, {"evidence", d.evidence},
+                {"manual_puzzle", d.manual_puzzle}, {"manual_action", d.manual_action}, {"available_stops", d.available_stops}});
+            for (const auto &c : devices->controls)
+                report["controls"].push_back({{"id", c.id},
+                                              {"target", c.target},
+                                              {"position", {c.position.x, c.position.y, c.position.z}},
+                                              {"can_activate", int(c.can_activate)},
+                                              {"permanent", c.permanent_unlock},
+                                              {"manual_puzzle", c.manual_puzzle}, {"interaction_regions", c.regions},
+                                              {"evidence", c.evidence}});
             if (auto observations = state.mechanism_observations.load()) {
                 report["observations"] = Json::array();
-                for (const auto &o : *observations) report["observations"].push_back({
-                    {"id", o.id}, {"sample_ms", o.sampled_ms}, {"template", o.actual_template},
-                    {"component", o.component_type}, {"entity_loaded", o.entity_loaded ? Json(*o.entity_loaded) : Json()},
-                    {"server_state", o.server_state ? Json(*o.server_state) : Json()},
-                    {"logic_state", o.logic_state ? Json(*o.logic_state) : Json()}, {"error", o.error}});
+                for (const auto &o : *observations) {
+                    auto row=endfield_map::mechanisms::observation_json(o);
+                    // Retain diagnostic aliases consumed by existing captures.
+                    row["sample_ms"]=o.sampled_ms; row["template"]=o.actual_template;
+                    row["component"]=o.component_type;
+                    row["locked_gameplay"]=o.root_locked_gameplay?Json(*o.root_locked_gameplay):Json();
+                    row["locked_progress"]=o.root_locked_progress?Json(*o.root_locked_progress):Json();
+                    report["observations"].push_back(std::move(row));
+                }
             }
             data["mechanisms"] = std::move(report);
         }
+        if(auto observations=state.map_var_observations.load()) {
+            data["support_map_vars"]=Json::array();
+            for(const auto &o:*observations) {
+                auto row=Json(o);
+                row["map_id"]=o.request.map_id;row["int_key"]=o.request.int_key?Json(*o.request.int_key):Json();
+                row["string_key"]=o.request.string_key;row["sample_ms"]=o.sampled_ms;
+                data["support_map_vars"].push_back(std::move(row));
+            }
+        }
+        if(scene && scene->metadata.contains("support_diagnostics"))
+            data["support_extraction"]=scene->metadata["support_diagnostics"];
+        if(scene && scene->metadata.contains("effect_diagnostics"))
+            data["effect_extraction"]=scene->metadata["effect_diagnostics"];
         if(auto channel=state.navigation_progress.load())
             if(auto p=channel->latest.load(); p && p->generation==sample.generation && endfield_map::same_target(p->target,t))
                 data["planning"]=endfield_map::navigation::progress_json(*p);
@@ -160,6 +258,7 @@ void write_navigation_diagnostics() noexcept {
                 {"final_transition_started", r.final_transition_started},
                 {"target_contact", {r.target_contact.x,r.target_contact.y,r.target_contact.z}},
                 {"updating", r.updating},
+                {"support_pending", r.support_pending},
                 {"mechanisms_pending", r.mechanisms_pending},
                 {"origin", {r.origin.x, r.origin.y, r.origin.z}},
                 {"destination", {r.destination.x, r.destination.y, r.destination.z}},
@@ -172,6 +271,11 @@ void write_navigation_diagnostics() noexcept {
                 data["route"]["candidates"].push_back({{"position", {c.point.x, c.point.y, c.point.z}},
                     {"face", c.face}, {"tier", c.tier}, {"tier_index", c.tier_index}});
             data["route"]["first_action"] = nullptr;
+            data["route"]["door_dependencies"] = Json::array();
+            for (std::size_t i = 0; i < r.segments.size(); ++i)
+                if (!r.segments[i].gates.empty())
+                    data["route"]["door_dependencies"].push_back(
+                        {{"segment", i}, {"doors", r.segments[i].gates}});
             float approach_distance = 0;
             for (const auto& e : r.segments) {
                 if (e.action != endfield_map::navigation::Action::walk) {
@@ -179,7 +283,7 @@ void write_navigation_diagnostics() noexcept {
                         {"action", endfield_map::navigation::action_name(e.action)},
                         {"a", {e.a.x,e.a.y,e.a.z}}, {"b", {e.b.x,e.b.y,e.b.z}},
                         {"approach_distance", approach_distance},
-                        {"device", e.device}, {"sprint", e.sprint}, {"needs_check", e.needs_check}};
+                        {"device", e.device}, {"sprint", e.sprint}, {"needs_check", e.needs_check}, {"manual_puzzle", e.manual_puzzle}};
                     break;
                 }
                 const auto dx = e.b.x-e.a.x, dy = e.b.y-e.a.y, dz = e.b.z-e.a.z;

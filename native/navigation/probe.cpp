@@ -1,4 +1,8 @@
 #include "planner.hpp"
+#include "effects.hpp"
+#include "mechanisms/interaction_json.hpp"
+#include "mechanisms/support_policy.hpp"
+#include "mechanisms/effect_state.hpp"
 #include "win32_raii.hpp"
 #include <psapi.h>
 #include <chrono>
@@ -21,12 +25,79 @@ int wmain(int argc, wchar_t **argv) {
         auto initial_memory = process_memory();
         assets::Installation installed(argv[1]);
         auto loaded = installed.load(request.at("scene"));
+        // Explicit offline fixture only: hold an exported graph constant while
+        // comparing search implementations. Never imported by the live Mod.
+        if (request.contains("replay_scene_metadata")) {
+            const auto name=request.at("replay_scene_metadata").get<std::string>();
+            auto metadata=assets::Json::parse(assets::read_file(
+                std::filesystem::path(std::u8string(name.begin(),name.end()))));
+            assets::require(metadata.at("scene_id")==loaded.id &&
+                metadata.at("resource_version")==assets::scene_metadata(loaded).at("resource_version"),
+                "Replay scene or resource version mismatch");
+            for (auto &support : metadata.at("supports"))
+                for (const char *field : {"faces","collision"}) {
+                    auto &value=support.at(field);
+                    if (!value.is_binary()) value=assets::Json::binary(value.at("bytes").get<assets::Bytes>());
+                }
+            loaded.connections=metadata.at("connections").get<std::vector<assets::Connection>>();
+            loaded.supports=metadata.at("supports").get<std::vector<assets::SupportPatch>>();
+            loaded.effects=metadata.at("effects").get<std::vector<assets::EffectGeometry>>();
+            loaded.floor_regions=metadata.at("floor_regions");
+        }
         navigation::Scene s;
         s.id = loaded.id;
+        s.generation = request.value("generation", std::uint64_t{});
         s.faces = assets::navigation_faces(loaded.geometry);
         s.triangles = std::move(loaded.geometry.triangles);
         s.owners = std::move(loaded.geometry.triangle_faces);
         s.connections = loaded.connections;
+        auto effects=navigation::effect_connections(loaded.effects);
+        s.connections.insert(s.connections.end(),effects.begin(),effects.end());
+        s.supports = loaded.supports;
+        std::vector<assets::Vertex> replay_collision;
+        // Controlled offline experiment: resource-derived collision tops omitted
+        // by the baked AI mesh. Never enabled by the runtime or saved as a route.
+        if (request.contains("replay_surfaces")) {
+            const auto name = request.at("replay_surfaces").get<std::string>();
+            const auto input = assets::Json::parse(assets::read_file(
+                std::filesystem::path(std::u8string(name.begin(),name.end()))));
+            assets::require(input.is_array() && input.size() <= 250000, "Replay surface limit exceeded");
+            const auto begin = s.faces.size();
+            std::map<std::array<int, 6>, std::pair<int, int>> borders;
+            for (const auto &triangle : input) {
+                assets::NavigationFace face;
+                face.count = 3;
+                for (unsigned k = 0; k < 3; ++k) {
+                    auto p = triangle.at(k).get<std::array<float, 3>>();
+                    assets::require(std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]),
+                                    "Nonfinite replay surface");
+                    face.points[k] = {p[0], p[1], p[2]};
+                    replay_collision.push_back({face.points[k],0});
+                }
+                auto a = presentation::sub(face.points[1], face.points[0]);
+                auto b = presentation::sub(face.points[2], face.points[0]);
+                assets::Point n{a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x};
+                if (n.y <= .707107f * std::sqrt(presentation::dot(n, n))) continue;
+                int id = int(s.faces.size());
+                for (int k = 0; k < 3; ++k) {
+                    auto keypoint = [](assets::Point p) { return std::array{
+                        int(std::lround(p.x*1000)),int(std::lround(p.y*1000)),int(std::lround(p.z*1000))}; };
+                    auto x = keypoint(face.points[k]), y = keypoint(face.points[(k+1)%3]);
+                    if (y < x) std::swap(x,y);
+                    std::array<int, 6> key{x[0],x[1],x[2],y[0],y[1],y[2]};
+                    auto [it, fresh] = borders.emplace(key,std::pair{id,k});
+                    if (!fresh) {
+                        auto [other, side] = it->second;
+                        face.neighbours[k] = other;
+                        s.faces[other].neighbours[side] = id;
+                    }
+                }
+                s.faces.push_back(face);
+                s.owners.push_back(unsigned(id));
+                for (unsigned k = 0; k < 3; ++k) s.triangles.push_back(face.points[k]);
+            }
+            std::cerr << "Replayed resource surface faces=" << s.faces.size()-begin << '\n';
+        }
         // Offline sensitivity control only; never changes the live Mod's input.
         if (request.value("omit_bridges_control", false))
             std::erase_if(s.connections, [](const auto &link) { return link.kind == "bridge"; });
@@ -34,6 +105,32 @@ int wmain(int argc, wchar_t **argv) {
         auto collision_start = std::chrono::steady_clock::now();
         s.surfaces = traversal::load_scene(std::filesystem::path(argv[0]).parent_path(),
                                             assets::scene_metadata(loaded));
+        if (!replay_collision.empty() && s.surfaces && s.surfaces->obstacles) {
+            auto replay = std::make_shared<traversal::Surfaces>(*s.surfaces);
+            const auto &old = *replay->obstacles;
+            std::vector<auto_camera::Terrain::ComputeNode> nodes;
+            std::vector<auto_camera::Terrain::ComputeTriangle> triangles;
+            old.terrain.append_compute(nodes,triangles);
+            for (const auto &t : triangles)
+                for (auto p : {t.a,t.b,t.c}) replay_collision.push_back({p,0});
+            replay->obstacles = std::make_shared<traversal::Obstacles>(old.center,old.radius,old.half_height,
+                auto_camera::Terrain(std::span<const assets::Vertex>{},replay_collision));
+            s.surfaces = std::move(replay);
+        }
+        if (s.surfaces && s.surfaces->obstacles && request.contains("debug_collision_bounds")) {
+            const auto box = request.at("debug_collision_bounds").get<std::array<float, 6>>();
+            std::vector<auto_camera::Terrain::ComputeNode> nodes;
+            std::vector<auto_camera::Terrain::ComputeTriangle> triangles;
+            s.surfaces->obstacles->terrain.append_compute(nodes, triangles);
+            auto clipped = assets::Json::array();
+            for (const auto &t : triangles) {
+                if (std::max({t.a.x,t.b.x,t.c.x}) < box[0] || std::min({t.a.x,t.b.x,t.c.x}) > box[3] ||
+                    std::max({t.a.y,t.b.y,t.c.y}) < box[1] || std::min({t.a.y,t.b.y,t.c.y}) > box[4] ||
+                    std::max({t.a.z,t.b.z,t.c.z}) < box[2] || std::min({t.a.z,t.b.z,t.c.z}) > box[5]) continue;
+                clipped.push_back({{t.a.x,t.a.y,t.a.z},{t.b.x,t.b.y,t.b.z},{t.c.x,t.c.y,t.c.z}});
+            }
+            std::ofstream(std::filesystem::path(argv[3]).wstring()+L".collision.json") << clipped.dump();
+        }
         double collision_ms =
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - collision_start)
                 .count();
@@ -49,9 +146,15 @@ int wmain(int argc, wchar_t **argv) {
         }
         auto start = std::chrono::steady_clock::now();
         navigation::Options options;
+        options.allow_unconfirmed = request.value("allow_unconfirmed", true);
+        options.staged_mechanism_search = request.value("staged_mechanism_search", true);
+        options.mechanism_state_heuristic = request.value("mechanism_state_heuristic", true);
+        options.mechanism_state_limit = request.value("mechanism_state_limit", options.mechanism_state_limit);
+        options.mechanism_transition_limit = request.value("mechanism_transition_limit", options.mechanism_transition_limit);
         options.target_flight_limit = request.value("target_flight_limit", size_t{4096});
         options.gpu = request.value("gpu", true);
         options.lazy_validation = request.value("lazy_validation", true);
+        options.candidate_threads = request.value("candidate_threads", size_t{8});
         auto progress_path = std::filesystem::path(argv[3]);
         progress_path += L".progress.jsonl";
         std::ofstream progress_file(progress_path);
@@ -59,6 +162,98 @@ int wmain(int argc, wchar_t **argv) {
             progress_file << navigation::progress_json(p).dump() << '\n';
             progress_file.flush();
         });
+        // Offline replay of a captured Mod snapshot; this never reads or writes
+        // the game. Explicit overrides belong in the diagnostic input file.
+        if (request.contains("mechanisms")) {
+            const auto &m = request.at("mechanisms");
+            auto snapshot = std::make_shared<mechanisms::Snapshot>();
+            snapshot->scene = m.at("scene");
+            snapshot->generation = m.at("generation");
+            snapshot->revision = m.at("revision");
+            for (const auto &entry : m.at("devices")) {
+                int state = entry.at("availability"), can = entry.at("can_activate");
+                assets::require(state >= 0 && state <= 3 && can >= -1 && can <= 1,
+                                "Invalid replay mechanism state");
+                mechanisms::DeviceState device;
+                device.id = entry.at("id");
+                device.availability = mechanisms::Availability(state);
+                device.can_activate = mechanisms::TriState(can);
+                device.permanent_unlock = entry.at("permanent");
+                device.manual_puzzle=entry.value("manual_puzzle",false);
+                device.manual_action=entry.value("manual_action","");
+                device.evidence=entry.value("evidence","");
+                device.available_stops = entry.value("available_stops", std::vector<int>{});
+                snapshot->devices.push_back(std::move(device));
+            }
+            for (const auto &entry : m.at("controls")) {
+                auto p = entry.at("position").get<std::array<float, 3>>();
+                int can = entry.at("can_activate");
+                assets::require(can >= -1 && can <= 1, "Invalid replay activation state");
+                snapshot->controls.push_back({entry.at("id"), entry.at("target"), {p[0], p[1], p[2]},
+                                              mechanisms::TriState(can), entry.at("permanent")});
+                snapshot->controls.back().manual_puzzle=entry.value("manual_puzzle",false);
+                if(entry.contains("interaction_regions") && entry["interaction_regions"].is_array())
+                    snapshot->controls.back().regions=entry["interaction_regions"].get<std::vector<mechanisms::InteractionRegion>>();
+            }
+            std::vector<mechanisms::MapVarObservation> variables;
+            const auto now=m.value("sample_ms",std::uint64_t{1000});
+            for(const auto &entry:request.value("support_map_vars",assets::Json::array())) {
+                mechanisms::MapVarObservation observation;
+                if(entry.contains("request")) {
+                    variables.push_back(entry.get<mechanisms::MapVarObservation>());continue;
+                }
+                observation.request.map_id=entry.at("map_id");
+                if(entry.contains("int_key") && entry["int_key"].is_number_integer())
+                    observation.request.int_key=entry["int_key"].get<std::int32_t>();
+                observation.request.string_key=entry.value("string_key","");
+                observation.resolved_string_key=entry.value("resolved_string_key","");
+                observation.resolved_property=entry.value("resolved_property","");
+                observation.resolved_map_id=entry.value("resolved_map_id","");
+                observation.map_scope_source=entry.value("map_scope_source","");
+                observation.sampled_ms=entry.value("sample_ms",now);
+                if(entry.contains("synced") && entry["synced"].is_boolean()) observation.synced=entry["synced"].get<bool>();
+                if(entry.contains("found") && entry["found"].is_boolean()) observation.found=entry["found"].get<bool>();
+                if(entry.contains("value") && entry["value"].is_number_integer()) observation.value=entry["value"].get<std::int64_t>();
+                variables.push_back(std::move(observation));
+            }
+            auto support_plan=mechanisms::support_query_plan(assets::scene_metadata(loaded));
+            if(request.value("reinterpret_observations",false)) {
+                // Explicit raw-snapshot mode runs the production policy against
+                // the newly compiled capabilities. Never silently promote an old
+                // partial diagnostic row into a complete runtime observation.
+                auto plan=mechanisms::query_plan(assets::scene_metadata(loaded),s.generation);
+                const auto all=m.at("observations").get<std::vector<mechanisms::Observation>>();
+                std::vector<mechanisms::Observation> ordered;
+                for(const auto &r:plan->requests) {
+                    const auto found=std::find_if(all.begin(),all.end(),[&](const auto &o){return o.id==r.id;});
+                    ordered.push_back(found==all.end()?mechanisms::Observation{}:*found);
+                }
+                auto base=mechanisms::interpret(*plan,ordered,now);
+                auto supports=mechanisms::with_support_states(*base,support_plan,variables,now);
+                auto accesses=mechanisms::with_access_states(*supports,*plan,all,now);
+                auto transports=mechanisms::with_manual_transport_states(*accesses,*plan,all,now);
+                planner.set_mechanisms(mechanisms::with_effect_states(*transports,*plan,all,variables,now));
+            } else if(request.value("replay_manual_transport_observations",false)) {
+                // Re-evaluate only the new manual operations while preserving
+                // unrelated captured state. Partial legacy rows stay unknown.
+                const auto plan=mechanisms::query_plan(assets::scene_metadata(loaded),s.generation);
+                const auto all=m.at("observations").get<std::vector<mechanisms::Observation>>();
+                planner.set_mechanisms(mechanisms::with_manual_transport_states(*snapshot,*plan,all,now));
+            } else if (request.value("replay_exact_device_states",false)) {
+                snapshot->received_ms=now;
+                planner.set_mechanisms(snapshot);
+            } else {
+                // A captured snapshot already contains derived support states.
+                // Rebuild those from the recorded variables once, rather than
+                // misreading their duplicate ids as an identity collision.
+                std::erase_if(snapshot->devices,[&](const auto &d) {
+                    return support_plan.definitions.contains(d.id) &&
+                        (d.evidence=="authored-unconditional-support" || d.evidence=="support-load-unconfirmed" ||
+                         d.evidence=="client-mapvar-support-load");
+                });
+                planner.set_mechanisms(mechanisms::with_support_states(*snapshot,support_plan,variables,now));
+            }
+        }
         double build_ms =
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
         auto indexed_memory = process_memory();
@@ -116,6 +311,13 @@ int wmain(int argc, wchar_t **argv) {
             }
         auto coords = [](assets::Point v) { return assets::Json::array({v.x, v.y, v.z}); };
         assets::Json out = {{"status", int(r.status)},
+                            {"replayed_scene_metadata",request.value("replay_scene_metadata",std::string{})},
+                            {"replayed_exact_device_states",request.value("replay_exact_device_states",false)},
+                            {"staged_mechanism_search",options.staged_mechanism_search},
+                            {"mechanism_state_heuristic",options.mechanism_state_heuristic},
+                            {"replayed_resource_surfaces", request.contains("replay_surfaces")},
+                            {"mechanism_snapshot_used", request.contains("mechanisms")},
+                            {"raw_observations_reinterpreted",request.value("reinterpret_observations",false)},
                             {"endpoint", navigation::endpoint_name(r.endpoint)},
                             {"target_visible", r.target_visible},
                             {"target_search_limited", r.target_search_limited},
@@ -137,6 +339,8 @@ int wmain(int argc, wchar_t **argv) {
                             {"approach", coords(r.approach)},
                             {"distance", r.distance},
                             {"needs_check", r.needs_check},
+                            {"mechanisms_pending",r.mechanisms_pending},
+                            {"support_extraction",loaded.support_diagnostics},
                             {"selected", r.selected},
                             {"destination", coords(r.destination)},
                             {"nodes", planner.node_count()},
@@ -169,7 +373,11 @@ int wmain(int argc, wchar_t **argv) {
                                        {"action", navigation::action_name(e.action)},
                                        {"check", e.needs_check},
                                        {"sprint", e.sprint},
-                                       {"device", e.device}});
+                                       {"stops",e.stops},
+                                       {"device", e.device},
+                                       {"gates", e.gates}, {"state_pending",e.state_pending}, {"control",e.control},
+                                       {"support_devices",e.support_devices}, {"manual_puzzle",e.manual_puzzle},
+                                       {"manual_action",e.manual_action},{"manual_transport",e.manual_transport}});
         std::ofstream file(argv[3]);
         file << out.dump(2);
         if (request.value("debug_graph", false)) {

@@ -1,0 +1,539 @@
+#include "supports.hpp"
+#include <cmath>
+#include <numeric>
+#include <unordered_map>
+
+namespace endfield_map::assets {
+namespace {
+struct Flat {
+    View bytes;
+    template <class T> T at(size_t p) const { return Cursor(slice(bytes, p, sizeof(T))).get<T>(); }
+    size_t ref(size_t p) const {
+        require(p != 0, "Missing support reference");
+        auto offset = at<unsigned>(p);
+        require(offset <= bytes.size() && p < bytes.size() - offset, "Invalid support reference");
+        return p + offset;
+    }
+    std::vector<size_t> table(size_t p) const {
+        auto v = std::int64_t(p) - at<std::int32_t>(p);
+        require(v >= 0 && size_t(v) < bytes.size(), "Invalid support table");
+        auto n = at<std::uint16_t>(size_t(v));
+        require(n >= 4 && n % 2 == 0 && n < 1024, "Invalid support field count");
+        std::vector<size_t> fields;
+        for (size_t i = 4; i < n; i += 2) {
+            auto offset = at<std::uint16_t>(size_t(v) + i);
+            fields.push_back(offset ? p + offset : 0);
+        }
+        return fields;
+    }
+    std::vector<size_t> vector(size_t p) const {
+        p = ref(p);
+        auto n = checked_size(at<unsigned>(p), 1000000);
+        slice(bytes, p + 4, n * 4);
+        std::vector<size_t> rows;
+        rows.reserve(n);
+        for (size_t i = 0; i < n; ++i)
+            rows.push_back(ref(p + 4 + i * 4));
+        return rows;
+    }
+    std::string string(size_t p) const {
+        p = ref(p);
+        auto s = slice(bytes, p + 4, checked_size(at<unsigned>(p), 32768));
+        return {reinterpret_cast<const char *>(s.data()), s.size()};
+    }
+    std::map<unsigned, size_t> properties(const std::vector<size_t> &row) const {
+        if (row.size() < 4 || !row[3])
+            return {};
+        auto object = table(ref(row[3]));
+        if (object.size() < 6 || !object[3] || !object[5])
+            return {};
+        auto keys = ref(object[3]);
+        auto values = vector(object[5]);
+        require(at<unsigned>(keys) == values.size(), "Support property count mismatch");
+        std::map<unsigned, size_t> result;
+        for (size_t i = 0; i < values.size(); ++i)
+            require(result.emplace(at<unsigned>(keys + 4 + 4 * i), values[i]).second,
+                    "Duplicate support property");
+        return result;
+    }
+    View blob(size_t p) const {
+        auto a = table(p), b = table(ref(a.at(0)));
+        auto q = ref(b.at(0));
+        return slice(bytes, q + 4, at<unsigned>(q));
+    }
+};
+using Matrix = std::array<std::array<float, 3>, 3>;
+Point point(Cursor &r) { return {r.get<float>(), r.get<float>(), r.get<float>()}; }
+bool valid(Point p) {
+    return std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z) &&
+           std::abs(p.x) < 1e6f && std::abs(p.y) < 1e6f && std::abs(p.z) < 1e6f;
+}
+Matrix rotation(Cursor &r) {
+    auto x = r.get<float>(), y = r.get<float>(), z = r.get<float>(), w = r.get<float>();
+    require(std::abs(x * x + y * y + z * z + w * w - 1) < .001f, "Invalid support quaternion");
+    return {{{1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)},
+             {2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)},
+             {2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)}}};
+}
+void increment(Json &counts, const char *key, size_t n = 1) {
+    counts[key] = counts.value(key, size_t{}) + n;
+}
+ColliderShape pose(Point origin, const Matrix &root, Point local, const Matrix &rot, Point scale) {
+    require(valid(origin) && valid(local) && valid(scale) && scale.x > 0 && scale.y > 0 && scale.z > 0 &&
+                scale.x < 2000 && scale.y < 2000 && scale.z < 2000, "Invalid support pose");
+    ColliderShape shape;
+    shape.matrix = root;
+    shape.position = origin;
+    shape.position = collision_transform(shape, local);
+    std::array<float, 3> s{scale.x, scale.y, scale.z};
+    for (int x = 0; x < 3; ++x)
+        for (int y = 0; y < 3; ++y) {
+            shape.matrix[x][y] = 0;
+            for (int z = 0; z < 3; ++z)
+                shape.matrix[x][y] += root[x][z] * rot[z][y] * s[y];
+        }
+    return shape;
+}
+Point normal(Point a, Point b, Point c) {
+    Point u{b.x - a.x, b.y - a.y, b.z - a.z}, v{c.x - a.x, c.y - a.y, c.z - a.z};
+    return {u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x};
+}
+bool standing(Point a, Point b, Point c) {
+    const auto n = normal(a, b, c);
+    const auto length = std::sqrt(double(n.x) * n.x + double(n.y) * n.y + double(n.z) * n.z);
+    // cos(46 degrees), matching the actual character slope limit. Winding is
+    // significant: the underside of a thin roof is never a standing surface.
+    return length > 1e-6 && n.y >= .694658370459 * length;
+}
+using VertexKey = std::array<std::uint32_t, 3>;
+VertexKey key(Point p) {
+    return {std::bit_cast<std::uint32_t>(p.x == 0 ? 0.f : p.x),
+            std::bit_cast<std::uint32_t>(p.y == 0 ? 0.f : p.y),
+            std::bit_cast<std::uint32_t>(p.z == 0 ? 0.f : p.z)};
+}
+void join(std::vector<NavigationFace> &faces) {
+    using EdgeKey = std::array<VertexKey, 2>;
+    std::map<EdgeKey, std::vector<std::pair<unsigned, unsigned>>> edges;
+    for (unsigned i = 0; i < faces.size(); ++i) {
+        auto &face = faces[i];
+        face.neighbours.fill(-1);
+        for (unsigned e = 0; e < face.count; ++e) {
+            EdgeKey edge{key(face.points[e]), key(face.points[(e + 1) % face.count])};
+            std::sort(edge.begin(), edge.end());
+            edges[edge].emplace_back(i, e);
+        }
+    }
+    for (const auto &[edge, rows] : edges)
+        if (rows.size() == 2) {
+            faces[rows[0].first].neighbours[rows[0].second] = std::int32_t(rows[1].first);
+            faces[rows[1].first].neighbours[rows[1].second] = std::int32_t(rows[0].first);
+        }
+}
+template <class T> Json packed(const std::vector<T> &values) {
+    static_assert(std::is_trivially_copyable_v<T>);
+    Bytes bytes(values.size() * sizeof(T));
+    if (!bytes.empty())
+        std::memcpy(bytes.data(), values.data(), bytes.size());
+    return Json::binary(std::move(bytes));
+}
+template <class T> std::vector<T> unpacked(const Json &j, size_t maximum) {
+    require(j.is_binary(), "Missing support binary data");
+    const auto &bytes = j.get_binary();
+    require(bytes.size() % sizeof(T) == 0 && bytes.size() <= maximum, "Invalid support binary size");
+    std::vector<T> values(bytes.size() / sizeof(T));
+    if (!bytes.empty())
+        std::memcpy(values.data(), bytes.data(), bytes.size());
+    return values;
+}
+} // namespace
+
+std::uint64_t support_id(std::string_view scene, std::string_view chunk, unsigned row, unsigned shape) {
+    std::uint64_t hash = 14695981039346656037ULL;
+    auto byte = [&](std::uint8_t value) { hash = (hash ^ value) * 1099511628211ULL; };
+    for (auto s : {scene, chunk}) {
+        for (unsigned char c : s)
+            byte(c);
+        byte(0);
+    }
+    for (auto value : {row, shape})
+        for (unsigned i = 0; i < 4; ++i)
+            byte(std::uint8_t(value >> (i * 8)));
+    return support_id_namespace | (hash & 0x00ffffffffffffffULL);
+}
+
+std::vector<SupportShape> support_shapes(View init, View streaming, Json &counts, const Cancel &cancel) {
+    Flat f{init}, g{streaming};
+    auto a = f.vector(f.table(f.at<unsigned>(0)).at(5));
+    auto b = g.vector(g.table(g.at<unsigned>(0)).at(5));
+    require(a.size() == b.size(), "Support chunk pair mismatch");
+    std::vector<SupportShape> result;
+    for (size_t i = 0; i < a.size(); ++i) {
+        if (i % 256 == 0)
+            cancellation(cancel);
+        try {
+            auto init_row = f.table(a[i]), row = g.table(b[i]);
+            if (row.size() < 4 || !row[1] || g.at<std::uint8_t>(row[1]) != 5)
+                continue;
+            auto properties = g.properties(row);
+            if (!properties.contains(0x09000000) && !properties.contains(0x05000000))
+                continue;
+            SupportShape source;
+            source.row = unsigned(i);
+            source.name = init_row.empty() || !init_row[0] ? "" : f.string(init_row[0]);
+            source.provenance = {{"init_row", i}, {"streaming_row", i}, {"property_keys", Json::array()},
+                                 {"init_property_keys", Json::array()}};
+            for (const auto &[k, v] : properties)
+                source.provenance["property_keys"].push_back(k);
+            for (const auto &[k, v] : f.properties(init_row))
+                source.provenance["init_property_keys"].push_back(k);
+            if (init_row.size() > 2 && init_row[2])
+                source.provenance["init_field_2"] = f.at<unsigned>(init_row[2]);
+            source.activation = {{"kind", "unknown"}, {"reason", "resource-group activation unresolved"}};
+            auto append = [&](SupportShape shape) {
+                if (!supported_static_collider(shape.collider.box, shape.layer, shape.flags)) {
+                    increment(counts, "excluded_options_or_trigger");
+                    return;
+                }
+                shape.walkable = supported_dynamic_support(shape.flags, shape.layer);
+                shape.provenance["flags"] = shape.flags;
+                shape.provenance["layer"] = shape.layer;
+                shape.provenance["support_eligible"] = shape.walkable;
+                result.push_back(std::move(shape));
+            };
+            if (auto it = properties.find(0x09000000); it != properties.end()) {
+                increment(counts, "compound_bodies");
+                auto raw = g.blob(it->second);
+                Cursor r(raw);
+                auto origin = point(r);
+                auto root = rotation(r);
+                std::array<unsigned, 9> h{};
+                for (auto &v : h)
+                    v = r.get<unsigned>();
+                size_t prefix = h[3], boxes = h[4], rounds = h[5], other = h[6], meshes = h[7], convex = h[8];
+                require(raw.size() == 64 + 28 * prefix + 56 * boxes + 52 * rounds + 48 * other +
+                                          60 * (meshes + convex), "Unknown dynamic compound layout");
+                increment(counts, "omitted_round_shapes", rounds + other);
+                increment(counts, "omitted_convex_shapes", convex);
+                for (size_t k = 0; k < boxes + meshes; ++k) {
+                    bool box = k < boxes;
+                    size_t index = box ? k : k - boxes;
+                    r.seek(box ? 64 + 28 * prefix + 56 * index
+                               : raw.size() - 60 * (meshes + convex) + 60 * index);
+                    auto local = point(r);
+                    auto rot = rotation(r);
+                    auto flags = r.get<unsigned>();
+                    r.skip(4);
+                    auto layer = r.get<unsigned>();
+                    if (!box)
+                        r.skip(4);
+                    auto scale = point(r);
+                    r.skip(4);
+                    auto shape = source;
+                    shape.collider = pose(origin, root, local, rot, scale);
+                    shape.collider.box = box;
+                    // Disjoint shape namespaces inside an authored row.
+                    shape.shape = (box ? 0x10000000u : 0x20000000u) | unsigned(index);
+                    shape.flags = flags;
+                    shape.layer = layer;
+                    shape.provenance["kind"] = box ? "compound_box" : "compound_mesh";
+                    shape.provenance["shape_index"] = index;
+                    if (!box) {
+                        auto mesh = properties.find(0x09010000 + unsigned(index));
+                        require(mesh != properties.end(), "Missing dynamic mesh reference");
+                        shape.collider.mesh = g.at<std::uint64_t>(mesh->second);
+                        require(shape.collider.mesh != 0, "Null dynamic mesh reference");
+                    }
+                    append(std::move(shape));
+                }
+            }
+            if (auto it = properties.find(0x05000000); it != properties.end()) {
+                increment(counts, "single_bodies");
+                auto raw = g.blob(it->second);
+                require(raw.size() == 72 && properties.contains(0x05010000), "Unknown dynamic single layout");
+                Cursor r(raw);
+                auto origin = point(r);
+                auto rot = rotation(r);
+                r.skip(12);
+                auto scale = point(r);
+                r.skip(8);
+                auto shape = source;
+                shape.flags = r.get<unsigned>();
+                shape.layer = r.get<unsigned>();
+                shape.shape = 0x30000000u;
+                shape.collider = pose({}, Matrix{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}, origin, rot, scale);
+                shape.collider.mesh = g.at<std::uint64_t>(properties.at(0x05010000));
+                require(shape.collider.mesh != 0, "Null dynamic single mesh");
+                shape.provenance["kind"] = "single_mesh";
+                shape.provenance["shape_index"] = 0;
+                append(std::move(shape));
+            }
+        } catch (const std::exception &e) {
+            increment(counts, "unsupported_bodies");
+            counts["last_body_error"] = e.what();
+        }
+    }
+    return result;
+}
+
+std::vector<NavigationFace> support_faces(const std::vector<Point> &triangles, const Cancel &cancel) {
+    require(triangles.size() % 3 == 0, "Invalid support triangle list");
+    std::vector<NavigationFace> result;
+    std::set<std::array<VertexKey, 3>> seen;
+    for (size_t i = 0; i < triangles.size(); i += 3) {
+        if (i % 3072 == 0)
+            cancellation(cancel);
+        const auto a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
+        require(valid(a) && valid(b) && valid(c), "Invalid support coordinate");
+        if (!standing(a, b, c))
+            continue;
+        std::array<VertexKey, 3> vertices{key(a), key(b), key(c)};
+        std::sort(vertices.begin(), vertices.end());
+        if (!seen.insert(vertices).second)
+            continue;
+        NavigationFace face;
+        face.count = 3;
+        face.points = {a, b, c};
+        result.push_back(face);
+    }
+    join(result);
+    return result;
+}
+
+void remove_covered_support_faces(std::vector<SupportPatch> &patches, const Geometry &base, Json &counts,
+                                  const Cancel &cancel) {
+    constexpr float cell = 8.f;
+    std::map<std::pair<int, int>, std::vector<const Face *>> index;
+    auto tile = [](float value) { return int(std::floor(value / cell)); };
+    for (const auto &face : base.faces) {
+        if (face.points.size() < 3)
+            continue;
+        auto a = face.points[0], b = a;
+        for (auto p : face.points) {
+            a = {std::min(a.x, p.x), std::min(a.y, p.y), std::min(a.z, p.z)};
+            b = {std::max(b.x, p.x), std::max(b.y, p.y), std::max(b.z, p.z)};
+        }
+        if ((tile(b.x) - tile(a.x) + 1LL) * (tile(b.z) - tile(a.z) + 1LL) > 4096)
+            continue;
+        for (int x = tile(a.x); x <= tile(b.x); ++x)
+            for (int z = tile(a.z); z <= tile(b.z); ++z)
+                index[{x, z}].push_back(&face);
+    }
+    auto contains = [&](const Face &face, const NavigationFace &tri) {
+        const auto a = face.points[0], n = normal(a, face.points[1], face.points[2]);
+        if (std::abs(n.y) < 1e-5)
+            return false;
+        for (unsigned i = 0; i < tri.count; ++i) {
+            const auto p = tri.points[i];
+            const auto height = a.y - (n.x * (p.x - a.x) + n.z * (p.z - a.z)) / n.y;
+            if (std::abs(height - p.y) > .08f)
+                return false;
+            bool positive = false, negative = false;
+            for (size_t e = 0; e < face.points.size(); ++e) {
+                const auto u = face.points[e], v = face.points[(e + 1) % face.points.size()];
+                auto side = double(v.x - u.x) * (p.z - u.z) - double(v.z - u.z) * (p.x - u.x);
+                positive |= side > 1e-5;
+                negative |= side < -1e-5;
+            }
+            if (positive && negative)
+                return false;
+        }
+        return true;
+    };
+    for (auto &patch : patches) {
+        cancellation(cancel);
+        std::erase_if(patch.faces, [&](const auto &face) {
+            auto it = index.find({tile(face.points[0].x), tile(face.points[0].z)});
+            if (it == index.end())
+                return false;
+            for (auto base_face : it->second)
+                if (contains(*base_face, face)) {
+                    increment(counts, "covered_faces");
+                    return true;
+                }
+            return false;
+        });
+        join(patch.faces);
+    }
+}
+
+void to_json(Json &j, const SupportPatch &p) {
+    static_assert(sizeof(Point) == 12 && sizeof(NavigationFace) == 104);
+    static_assert(std::endian::native == std::endian::little);
+    j = {{"id", p.id}, {"name", p.name}, {"chunk", p.chunk}, {"row", p.row}, {"shape", p.shape},
+         {"resource_group", p.resource_group}, {"activation", p.activation}, {"provenance", p.provenance},
+         {"encoding", "le-f32-nav104-point12-v1"}, {"faces", packed(p.faces)}, {"collision", packed(p.collision)}};
+}
+void deduplicate_support_patches(std::vector<SupportPatch> &patches, Json &counts, const Cancel &cancel) {
+    std::sort(patches.begin(), patches.end(), [](const auto &a, const auto &b) { return a.id < b.id; });
+    std::map<std::uint64_t, std::vector<size_t>> buckets;
+    std::vector<SupportPatch> unique;
+    for (auto &patch : patches) {
+        cancellation(cancel);
+        std::uint64_t hash = 14695981039346656037ULL;
+        auto digest = [&](const void *value, size_t size) {
+            auto bytes = static_cast<const std::uint8_t *>(value);
+            for (size_t i = 0; i < size; ++i)
+                hash = (hash ^ bytes[i]) * 1099511628211ULL;
+        };
+        digest(patch.collision.data(), patch.collision.size() * sizeof(Point));
+        digest(patch.faces.data(), patch.faces.size() * sizeof(NavigationFace));
+        auto &bucket = buckets[hash];
+        auto equivalent = [&](size_t index) {
+            const auto &other = unique[index];
+            if (patch.resource_group != other.resource_group || patch.activation != other.activation ||
+                patch.faces.size() != other.faces.size() || patch.collision.size() != other.collision.size())
+                return false;
+            return (patch.faces.empty() || std::memcmp(patch.faces.data(), other.faces.data(),
+                                                      patch.faces.size() * sizeof(NavigationFace)) == 0) &&
+                   (patch.collision.empty() || std::memcmp(patch.collision.data(), other.collision.data(),
+                                                          patch.collision.size() * sizeof(Point)) == 0);
+        };
+        auto found = std::find_if(bucket.begin(), bucket.end(), equivalent);
+        if (found != bucket.end()) {
+            auto &aliases = unique[*found].provenance["duplicate_sources"];
+            if (!aliases.is_array())
+                aliases = Json::array();
+            aliases.push_back({{"id", patch.id}, {"chunk", patch.chunk}, {"row", patch.row},
+                               {"shape", patch.shape}, {"name", patch.name}});
+            increment(counts, "duplicate_patches");
+        } else {
+            bucket.push_back(unique.size());
+            unique.push_back(std::move(patch));
+        }
+    }
+    patches = std::move(unique);
+}
+namespace {
+constexpr float footprint_cell_size = 4.f;
+int footprint_cell(float x) { return int(std::floor(x / footprint_cell_size)); }
+}
+SupportFootprintIndex::SupportFootprintIndex(const std::vector<Point> &collision, const Cancel &cancel)
+    : faces(support_faces(collision, cancel)), components(faces.size()) {
+    std::iota(components.begin(), components.end(), 0);
+    auto root = [&](unsigned i) {
+        while (components[i] != i) {
+            components[i] = components[components[i]];
+            i = components[i];
+        }
+        return i;
+    };
+    for (unsigned i = 0; i < faces.size(); ++i)
+        for (unsigned e = 0; e < faces[i].count; ++e)
+            if (faces[i].neighbours[e] >= 0) {
+                auto a = root(i), b = root(unsigned(faces[i].neighbours[e]));
+                if (a != b)
+                    components[b] = a;
+            }
+    for (unsigned i = 0; i < faces.size(); ++i)
+        components[i] = root(i);
+    size_t entries = 0;
+    auto insert = [&](auto &cells, auto &large, unsigned index, Point a, Point b) {
+        const int x0 = footprint_cell(std::min(a.x, b.x)), x1 = footprint_cell(std::max(a.x, b.x)),
+                  z0 = footprint_cell(std::min(a.z, b.z)), z1 = footprint_cell(std::max(a.z, b.z));
+        const auto n = (std::int64_t(x1) - x0 + 1) * (std::int64_t(z1) - z0 + 1);
+        // Rare unusually large faces are scanned on demand instead of expanding
+        // an unbounded cell table. The footprint check remains conservative.
+        if (n > 4096 || entries + size_t(n) > 1000000) {
+            large.push_back(index);
+            return;
+        }
+        entries += size_t(n);
+        for (int x = x0; x <= x1; ++x)
+            for (int z = z0; z <= z1; ++z)
+                cells[{x, z}].push_back(index);
+    };
+    for (unsigned i = 0; i < faces.size(); ++i) {
+        if (i % 256 == 0)
+            cancellation(cancel);
+        const auto &f = faces[i];
+        auto low = f.points[0], high = low;
+        for (unsigned k = 0; k < f.count; ++k) {
+            const auto p = f.points[k];
+            low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+            high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+            if (f.neighbours[k] < 0) {
+                const auto index = unsigned(boundaries.size());
+                const auto q = f.points[(k + 1) % f.count];
+                boundaries.push_back({p, q});
+                boundary_components.push_back(components[i]);
+                insert(boundary_cells, large_boundaries, index, p, q);
+            }
+        }
+        insert(face_cells, large_faces, i, low, high);
+    }
+}
+bool SupportFootprintIndex::contains(Point feet, float radius, float height_tolerance) const {
+    if (!valid(feet) || !std::isfinite(radius) || radius <= 0 || radius > 4 ||
+        !std::isfinite(height_tolerance) || height_tolerance < 0 || height_tolerance > 1)
+        return false;
+    std::vector<unsigned> candidates = large_faces;
+    if (auto it = face_cells.find({footprint_cell(feet.x), footprint_cell(feet.z)}); it != face_cells.end())
+        candidates.insert(candidates.end(), it->second.begin(), it->second.end());
+    std::set<unsigned> possible;
+    for (auto index : candidates) {
+        const auto &f = faces[index];
+        const auto a = f.points[0], b = f.points[1], c = f.points[2];
+        const auto determinant = double(b.x - a.x) * (c.z - a.z) - double(b.z - a.z) * (c.x - a.x);
+        if (std::abs(determinant) <= 1e-8)
+            continue;
+        const auto u = (double(feet.x - a.x) * (c.z - a.z) - double(feet.z - a.z) * (c.x - a.x)) / determinant;
+        const auto v = (double(b.x - a.x) * (feet.z - a.z) - double(b.z - a.z) * (feet.x - a.x)) / determinant;
+        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1.000001 &&
+            std::abs(a.y + u * (b.y - a.y) + v * (c.y - a.y) - feet.y) <= height_tolerance)
+            possible.insert(components[index]);
+    }
+    if (possible.empty())
+        return false;
+    auto exclude = [&](unsigned index) {
+        auto component = boundary_components[index];
+        if (!possible.contains(component))
+            return;
+        const auto a = boundaries[index][0], b = boundaries[index][1];
+        const double dx = b.x - a.x, dz = b.z - a.z, px = feet.x - a.x, pz = feet.z - a.z;
+        const auto length = dx * dx + dz * dz;
+        const auto t = length > 1e-12 ? std::clamp((px * dx + pz * dz) / length, 0., 1.) : 0.;
+        const auto x = px - t * dx, z = pz - t * dz;
+        if (x * x + z * z < double(radius) * radius - 1e-8)
+            possible.erase(component);
+    };
+    for (auto index : large_boundaries)
+        exclude(index);
+    for (int x = footprint_cell(feet.x - radius); x <= footprint_cell(feet.x + radius); ++x)
+        for (int z = footprint_cell(feet.z - radius); z <= footprint_cell(feet.z + radius); ++z)
+            if (auto it = boundary_cells.find({x, z}); it != boundary_cells.end())
+                for (auto index : it->second)
+                    exclude(index);
+    return !possible.empty();
+}
+void from_json(const Json &j, SupportPatch &patch) {
+    SupportPatch p;
+    p.id = j.at("id");
+    require((p.id & 0xff00000000000000ULL) == support_id_namespace, "Invalid support ID namespace");
+    p.name = j.at("name");
+    p.chunk = j.at("chunk");
+    require(p.name.size() <= 32768 && p.chunk.size() <= 1024, "Invalid support source name");
+    p.row = j.at("row");
+    p.shape = j.at("shape");
+    p.resource_group = j.value("resource_group", std::uint64_t{});
+    p.activation = j.at("activation");
+    p.provenance = j.at("provenance");
+    require(p.activation.is_object() && p.provenance.is_object() &&
+                j.at("encoding") == "le-f32-nav104-point12-v1", "Invalid support metadata");
+    p.faces = unpacked<NavigationFace>(j.at("faces"), support_byte_budget);
+    p.collision = unpacked<Point>(j.at("collision"), support_byte_budget);
+    require(p.collision.size() % 3 == 0 &&
+                p.faces.size() * sizeof(NavigationFace) + p.collision.size() * sizeof(Point) <= support_byte_budget,
+            "Support geometry budget exceeded");
+    for (const auto &face : p.faces) {
+        require(face.count == 3 && face.area < 32 && standing(face.points[0], face.points[1], face.points[2]),
+                "Invalid support face");
+        for (unsigned k = 0; k < face.count; ++k)
+            require(valid(face.points[k]), "Invalid support vertex");
+        for (auto neighbour : face.neighbours)
+            require(neighbour >= -1 && neighbour < std::int64_t(p.faces.size()), "Invalid support adjacency");
+    }
+    for (auto vertex : p.collision)
+        require(valid(vertex), "Invalid support collision");
+    patch = std::move(p);
+}
+} // namespace endfield_map::assets

@@ -1,0 +1,23 @@
+{
+  "resource_version": 29286495,
+  "metadata_sha256": "37c838f5ec9f5bee914b2b88b0ea7684a1b61b87b1cf13d5fd5d86b9778d794f",
+  "assembly_sha256": "92a1dc8de00d43a18b62f4042f5d87df8a069d71ea9a71762c97677451a9e616",
+  "source": "GameAssembly MemoryPack.Beyond.dll BaseComponentDataForMemoryPackFormatter.cctor VA 0x1856d5e10",
+  "metadata_version": 29,
+  "types_array_va": "0x18e40c3f0",
+  "components": 341,
+  "wire_types": 4399,
+  "production_schema_sha256": "56f41b9b532852e2be155f7e852f33e002a301d56f7aa1a0bde65b513cb99ebc",
+  "action_unions": 1387,
+  "condition_unions": 51,
+  "union_counts": {
+    "actions": 1387,
+    "conditions": 51,
+    "getters": 1109,
+    "headers": 248,
+    "script_triggers": 3,
+    "script_modules": 21,
+    "game_conditions": 360
+  },
+  "field_layouts": 20
+}

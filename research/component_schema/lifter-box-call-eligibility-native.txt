@@ -1,0 +1,116 @@
+0x187de6244 mov qword ptr [rsp + 8], rbx
+0x187de6249 mov qword ptr [rsp + 0x10], rsi
+0x187de624e push rdi
+0x187de624f sub rsp, 0x20
+0x187de6253 mov rax, qword ptr [rip + 0x8280136]
+0x187de625a mov rsi, rcx
+0x187de625d xor ebx, ebx
+0x187de625f mov rcx, qword ptr [rax + 0x58]
+0x187de6263 test rcx, rcx
+0x187de6266 je 0x187de6288
+0x187de6268 mov rax, qword ptr [rcx + 0xe9f0]
+0x187de626f test rax, rax
+0x187de6272 je 0x187de6288
+0x187de6274 mov rcx, qword ptr [rcx + 0xe9f8]
+0x187de627b mov r9, r8
+0x187de627e mov r8d, edx
+0x187de6281 mov rdx, rsi
+0x187de6284 call rax
+0x187de6286 jmp 0x187de62b6 ;
+0x187de6288 xor r8d, r8d
+0x187de628b mov qword ptr [rsp + 0x48], rbx
+0x187de6290 lea rdx, [rsp + 0x48]
+0x187de6295 mov rcx, rsi
+0x187de6298 call 0x187de62c8 ; Beyond.Gameplay.Core.LifterForBoxGameCoreComponent.CheckIfStuck
+0x187de629d mov dil, al
+0x187de62a0 test al, al
+0x187de62a2 je 0x187de62b1
+0x187de62a4 xor edx, edx
+0x187de62a6 mov rcx, rsi
+0x187de62a9 call 0x187de6888 ; Beyond.Gameplay.Core.LifterForBoxGameCoreComponent.ShowStuckToast
+0x187de62ae mov bl, dil
+0x187de62b1 xor bl, 1
+0x187de62b4 mov al, bl
+0x187de62b6 mov rbx, qword ptr [rsp + 0x30]
+0x187de62bb mov rsi, qword ptr [rsp + 0x38]
+0x187de62c0 add rsp, 0x20
+0x187de62c4 pop rdi
+0x187de62c5 ret
+0x187de62c6 int3
+0x187de62c7 int3
+0x187de62c8 mov qword ptr [rsp + 8], rbx
+0x187de62cd mov qword ptr [rsp + 0x10], rsi
+0x187de62d2 mov qword ptr [rsp + 0x18], rdi
+0x187de62d7 push r14
+0x187de62d9 sub rsp, 0x50
+0x187de62dd cmp byte ptr [rip + 0x82a667c], 0
+0x187de62e4 mov rdi, r8
+0x187de62e7 mov r14, rdx
+0x187de62ea mov rbx, rcx
+0x187de62ed jne 0x187de636e
+0x187de62ef lea rcx, [rip + 0x737fa7a] ; Beyond.Gameplay.Core.GameWorld
+0x187de62f6 call 0x180043d70 ;
+0x187de62fb lea rcx, [rip + 0x735ef66] ; Beyond.Gameplay.InteractiveLogicBoxForBoxGame
+0x187de6302 call 0x180043d70 ;
+0x187de6307 lea rcx, [rip + 0x7eff052] ;
+0x187de630e call 0x180043d70 ;
+0x187de6313 lea rcx, [rip + 0x73386ee] ;
+0x187de631a call 0x180043d70 ;
+0x187de631f lea rcx, [rip + 0x7eff022] ;
+0x187de6326 call 0x180043d70 ;
+0x187de632b lea rcx, [rip + 0x7eff046] ;
+0x187de6332 call 0x180043d70 ;
+0x187de6337 lea rcx, [rip + 0x73386b2] ;
+0x187de633e call 0x180043d70 ;
+0x187de6343 lea rcx, [rip + 0x73385ee] ;
+0x187de634a call 0x180043d70 ;
+0x187de634f lea rcx, [rip + 0x740c232] ;
+0x187de6356 call 0x180043d70 ;
+0x187de635b lea rcx, [rip + 0x7ed679e] ; System.Collections.Generic.List`1<Beyond.Gameplay.InteractiveLogicBoxForBoxGame>
+0x187de6362 call 0x180043d70 ;
+0x187de6367 mov byte ptr [rip + 0x82a65f2], 1
+0x187de636e mov rax, qword ptr [rip + 0x828001b]
+0x187de6375 mov rcx, qword ptr [rax + 0x58]
+0x187de6379 test rcx, rcx
+0x187de637c je 0x187de63b2
+0x187de637e mov rax, qword ptr [rcx + 0xe9e0]
+0x187de6385 test rax, rax
+0x187de6388 je 0x187de63b2
+0x187de638a mov rcx, qword ptr [rcx + 0xe9e8]
+0x187de6391 mov r9, rdi
+0x187de6394 mov r8, r14
+0x187de6397 mov rdx, rbx
+0x187de639a call rax
+0x187de639c mov rbx, qword ptr [rsp + 0x60]
+0x187de63a1 mov rsi, qword ptr [rsp + 0x68]
+0x187de63a6 mov rdi, qword ptr [rsp + 0x70]
+0x187de63ab add rsp, 0x50
+0x187de63af pop r14
+0x187de63b1 ret
+0x187de63b2 mov rcx, qword ptr [rip + 0x7ed6747] ; System.Collections.Generic.List`1<Beyond.Gameplay.InteractiveLogicBoxForBoxGame>
+0x187de63b9 call 0x180013990 ;
+0x187de63be mov rdi, rax
+0x187de63c1 test rax, rax
+0x187de63c4 je 0x187de6552
+0x187de63ca mov rdx, qword ptr [rip + 0x7efefa7] ;
+0x187de63d1 mov rcx, rax
+0x187de63d4 call 0x184a59ac0 ;
+0x187de63d9 mov rcx, r14
+0x187de63dc mov qword ptr [r14], rdi
+0x187de63df call 0x180014790 ;
+0x187de63e4 xor edx, edx
+0x187de63e6 mov rcx, rbx
+0x187de63e9 call 0x187de6a44 ; Beyond.Gameplay.Core.LifterForBoxGameCoreComponent._CalcCenter
+0x187de63ee mov rcx, qword ptr [rbx + 0x2c0]
+0x187de63f5 test rcx, rcx
+0x187de63f8 je 0x187de6552
+0x187de63fe mov rdx, qword ptr [rip + 0x7338603] ;
+0x187de6405 call 0x1840fe5e0 ;
+0x187de640a mov rax, qword ptr [rip + 0x737f95f] ; Beyond.Gameplay.Core.GameWorld
+0x187de6411 mov rdx, rbx
+0x187de6414 mov rsi, qword ptr [rbx + 0x238]
+0x187de641b mov rcx, qword ptr [rax + 0xb8]
+0x187de6422 mov rdi, qword ptr [rcx + 0x1f0]
+0x187de6429 mov ecx, 0x52
+0x187de642e call 0x180003b50 ;
+0x187de6433 test rsi, rsi

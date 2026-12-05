@@ -36,7 +36,7 @@ class Ui {
     Orbit orbit;
     auto_camera::Worker camera_worker;
     traversal::Detector detector;
-    navigation::Worker navigation_worker;
+    navigation::Worker navigation_worker{[] { navigation::Options o; o.allow_unconfirmed=true; return o; }()};
     std::shared_ptr<const navigation::Route> route;
     TrackingTarget navigation_target;
     int target_floor_selection = -1;

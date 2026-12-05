@@ -1,0 +1,158 @@
+freeJump
+187dda8b8 mov qword ptr [rsp + 8], rbx
+187dda8bd push rdi
+187dda8be sub rsp, 0x30
+187dda8c2 cmp byte ptr [rip + 0x82b2019], 0
+187dda8c9 mov rdi, rdx
+187dda8cc mov rbx, rcx
+187dda8cf jne 0x187dda8fc
+187dda8d1 lea rcx, [rip + 0x734ef58]
+187dda8d8 call 0x180043d70
+187dda8dd lea rcx, [rip + 0x734e7dc]
+187dda8e4 call 0x180043d70
+187dda8e9 lea rcx, [rip + 0x736b380]
+187dda8f0 call 0x180043d70
+187dda8f5 mov byte ptr [rip + 0x82b1fe6], 1
+187dda8fc mov rax, qword ptr [rip + 0x828ba8d]
+187dda903 mov rcx, qword ptr [rax + 0x58]
+187dda907 test rcx, rcx
+187dda90a je 0x187dda929
+187dda90c mov rax, qword ptr [rcx + 0xdcf0]
+187dda913 test rax, rax
+187dda916 je 0x187dda929
+187dda918 mov rcx, qword ptr [rcx + 0xdcf8]
+187dda91f mov r8, rdi
+187dda922 mov rdx, rbx
+187dda925 call rax
+187dda927 jmp 0x187dda959
+187dda929 mov rcx, qword ptr [rbx + 0x150]
+187dda930 test rcx, rcx
+187dda933 jne 0x187dda93b
+187dda935 call 0x180b95cd4
+187dda93a int3
+187dda93b mov rax, qword ptr [rip + 0x734e77e]
+187dda942 mov r9b, 1
+187dda945 mov rdx, qword ptr [rip + 0x736b324]
+187dda94c xor r8d, r8d
+187dda94f mov qword ptr [rsp + 0x20], rax
+187dda954 call 0x184a042b0
+187dda959 mov rbx, qword ptr [rsp + 0x40]
+187dda95e add rsp, 0x30
+187dda962 pop rdi
+187dda963 ret
+RefreshBounce
+187dd9e44 push rbx
+187dd9e46 sub rsp, 0x20
+187dd9e4a mov rax, qword ptr [rip + 0x828c53f]
+187dd9e51 mov rbx, rcx
+187dd9e54 mov rcx, qword ptr [rax + 0x58]
+187dd9e58 test rcx, rcx
+187dd9e5b je 0x187dd9e7e
+187dd9e5d mov rax, qword ptr [rcx + 0xde30]
+187dd9e64 test rax, rax
+187dd9e67 je 0x187dd9e7e
+187dd9e69 mov rcx, qword ptr [rcx + 0xde38]
+187dd9e70 mov r8, rdx
+187dd9e73 mov rdx, rbx
+187dd9e76 add rsp, 0x20
+187dd9e7a pop rbx
+187dd9e7b jmp rax
+187dd9e7e cmp byte ptr [rbx + 0x24a], 0
+187dd9e85 je 0x187dd9eb2
+187dd9e87 xor edx, edx
+187dd9e89 mov rcx, rbx
+187dd9e8c call 0x187dd8ec8
+187dd9e91 test al, al
+187dd9e93 jne 0x187dd9eb2
+187dd9e95 xor edx, edx
+187dd9e97 mov rcx, rbx
+187dd9e9a call 0x187dd9844
+187dd9e9f test al, al
+187dd9ea1 jne 0x187dd9eb2
+187dd9ea3 xor edx, edx
+187dd9ea5 mov rcx, rbx
+187dd9ea8 add rsp, 0x20
+187dd9eac pop rbx
+187dd9ead jmp 0x187dd9d68
+187dd9eb2 xor edx, edx
+187dd9eb4 mov rcx, rbx
+187dd9eb7 add rsp, 0x20
+187dd9ebb pop rbx
+187dd9ebc jmp 0x187dd9ddc
+187dd9ec1 int3
+187dd9ec2 int3
+187dd9ec3 int3
+OnRealEnter
+187dd9d68 push rbx
+187dd9d6a sub rsp, 0x20
+187dd9d6e mov rax, qword ptr [rip + 0x828c61b]
+187dd9d75 mov rbx, rcx
+187dd9d78 mov rcx, qword ptr [rax + 0x58]
+187dd9d7c test rcx, rcx
+187dd9d7f je 0x187dd9da2
+187dd9d81 mov rax, qword ptr [rcx + 0xde10]
+187dd9d88 test rax, rax
+187dd9d8b je 0x187dd9da2
+187dd9d8d mov rcx, qword ptr [rcx + 0xde18]
+187dd9d94 mov r8, rdx
+187dd9d97 mov rdx, rbx
+187dd9d9a add rsp, 0x20
+187dd9d9e pop rbx
+187dd9d9f jmp rax
+187dd9da2 cmp byte ptr [rbx + 0x281], 0
+187dd9da9 jne 0x187dd9dd4
+187dd9dab xor edx, edx
+187dd9dad mov byte ptr [rbx + 0x281], 1
+187dd9db4 mov rcx, rbx
+187dd9db7 call 0x187ddab68
+187dd9dbc xor edx, edx
+187dd9dbe mov rcx, rbx
+187dd9dc1 test al, al
+187dd9dc3 jne 0x187dd9dcf
+187dd9dc5 add rsp, 0x20
+187dd9dc9 pop rbx
+187dd9dca jmp 0x187dda4d8
+187dd9dcf call 0x187dda484
+187dd9dd4 add rsp, 0x20
+187dd9dd8 pop rbx
+187dd9dd9 ret
+187dd9dda int3
+187dd9ddb int3
+isLocked
+187dd8ec8 mov qword ptr [rsp + 8], rbx
+187dd8ecd push rdi
+187dd8ece sub rsp, 0x20
+187dd8ed2 cmp byte ptr [rip + 0x82b39f8], 0
+187dd8ed9 mov rdi, rdx
+187dd8edc mov rbx, rcx
+187dd8edf jne 0x187dd8ef4
+187dd8ee1 lea rcx, [rip + 0x736b010]
+187dd8ee8 call 0x180043d70
+187dd8eed mov byte ptr [rip + 0x82b39dd], 1
+187dd8ef4 mov rax, qword ptr [rip + 0x828d495]
+187dd8efb mov rcx, qword ptr [rax + 0x58]
+187dd8eff test rcx, rcx
+187dd8f02 je 0x187dd8f21
+187dd8f04 mov rax, qword ptr [rcx + 0xdaa0]
+187dd8f0b test rax, rax
+187dd8f0e je 0x187dd8f21
+187dd8f10 mov rcx, qword ptr [rcx + 0xdaa8]
+187dd8f17 mov r8, rdi
+187dd8f1a mov rdx, rbx
+187dd8f1d call rax
+187dd8f1f jmp 0x187dd8f50
+187dd8f21 mov ecx, 0x52
+187dd8f26 mov rdx, rbx
+187dd8f29 call 0x180003b50
+187dd8f2e mov rcx, qword ptr [rip + 0x736afc3]
+187dd8f35 mov ebx, eax
+187dd8f37 call 0x180003870
+187dd8f3c mov rcx, qword ptr [rip + 0x736afb5]
+187dd8f43 mov rdx, qword ptr [rcx + 0xb8]
+187dd8f4a cmp ebx, dword ptr [rdx + 4]
+187dd8f4d sete al
+187dd8f50 mov rbx, qword ptr [rsp + 0x30]
+187dd8f55 add rsp, 0x20
+187dd8f59 pop rdi
+187dd8f5a ret
+187dd8f5b int3

@@ -1,0 +1,152 @@
+{
+  "source": "AbstractBehaviorData MemoryPack formatter .cctor 0x185810960",
+  "entries": [
+    {
+      "tag": 0,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCAINavMeshCtrlBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCAINavMeshCtrlBehaviorData",
+      "slot": "0x18f185750",
+      "evidence_va": "0x185810b19"
+    },
+    {
+      "tag": 1,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCAudioBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCAudioBehaviorData",
+      "slot": "0x18f185760",
+      "evidence_va": "0x185810b3f"
+    },
+    {
+      "tag": 2,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCAudioPositionBehaviourDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCAudioPositionBehaviourData",
+      "slot": "0x18f185738",
+      "evidence_va": "0x185810b65"
+    },
+    {
+      "tag": 3,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCAudioRTPCBehaviourDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCAudioRTPCBehaviourData",
+      "slot": "0x18f185748",
+      "evidence_va": "0x185810b8b"
+    },
+    {
+      "tag": 4,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCAudioSpatialAuidoBehaviourDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCAudioSpatialAuidoBehaviourData",
+      "slot": "0x18f185720",
+      "evidence_va": "0x185810bb1"
+    },
+    {
+      "tag": 5,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCBehaviorData",
+      "slot": "0x18f185728",
+      "evidence_va": "0x185810bd7"
+    },
+    {
+      "tag": 6,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCCameraImpulseBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCCameraImpulseBehaviorData",
+      "slot": "0x18f185700",
+      "evidence_va": "0x185810bfd"
+    },
+    {
+      "tag": 7,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCDestructibleBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCDestructibleBehaviorData",
+      "slot": "0x18f185710",
+      "evidence_va": "0x185810c23"
+    },
+    {
+      "tag": 8,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCDitherTransparentBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCDitherTransparentBehaviorData",
+      "slot": "0x18f1856e0",
+      "evidence_va": "0x185810c49"
+    },
+    {
+      "tag": 9,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCEffectAlphaBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCEffectAlphaBehaviorData",
+      "slot": "0x18f1856f0",
+      "evidence_va": "0x185810c6f"
+    },
+    {
+      "tag": 10,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCEffectBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCEffectBehaviorData",
+      "slot": "0x18f1856d0",
+      "evidence_va": "0x185810c95"
+    },
+    {
+      "tag": 11,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCEffectLengthBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCEffectLengthBehaviorData",
+      "slot": "0x18f1856d8",
+      "evidence_va": "0x185810cbb"
+    },
+    {
+      "tag": 12,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCEmissiveBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCEmissiveBehaviorData",
+      "slot": "0x18f1856c0",
+      "evidence_va": "0x185810ce1"
+    },
+    {
+      "tag": 13,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCInkWashAdjustBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCInkWashAdjustBehaviorData",
+      "slot": "0x18f1856c8",
+      "evidence_va": "0x185810d07"
+    },
+    {
+      "tag": 14,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCMovableSurfaceBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCMovableSurfaceBehaviorData",
+      "slot": "0x18f1856a8",
+      "evidence_va": "0x185810d2d"
+    },
+    {
+      "tag": 15,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCNodePunchBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCNodePunchBehaviorData",
+      "slot": "0x18f1856b0",
+      "evidence_va": "0x185810d53"
+    },
+    {
+      "tag": 16,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCNodeShakeBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCNodeShakeBehaviorData",
+      "slot": "0x18f185690",
+      "evidence_va": "0x185810d79"
+    },
+    {
+      "tag": 17,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCRelativeCameraBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCRelativeCameraBehaviorData",
+      "slot": "0x18f185698",
+      "evidence_va": "0x185810d9f"
+    },
+    {
+      "tag": 18,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCSetActiveBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCSetActiveBehaviorData",
+      "slot": "0x18f185660",
+      "evidence_va": "0x185810dc5"
+    },
+    {
+      "tag": 19,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCUVAnimationBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCUVAnimationBehaviorData",
+      "slot": "0x18f185678",
+      "evidence_va": "0x185810deb"
+    },
+    {
+      "tag": 20,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Core_ModelViewStateController_MVSCWetnessDecalSetterBehaviorDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.Core.ModelViewStateController.MVSCWetnessDecalSetterBehaviorData",
+      "slot": "0x18f185650",
+      "evidence_va": "0x185810e11"
+    }
+  ]
+}

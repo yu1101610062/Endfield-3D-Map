@@ -1,0 +1,52 @@
+1888f2830 mov qword ptr [rsp + 8], rbx
+1888f2835 push rdi
+1888f2836 sub rsp, 0x20
+1888f283a cmp dword ptr [rcx + 0x30], 4
+1888f283e mov rdi, rcx
+1888f2841 jge 0x1888f2850
+1888f2843 xor r8d, r8d
+1888f2846 mov edx, 4
+1888f284b call 0x18b7e03dc
+1888f2850 mov rbx, qword ptr [rdi + 0x50]
+1888f2854 mov edx, 4
+1888f2859 mov rcx, rdi
+1888f285c mov ebx, dword ptr [rbx]
+1888f285e call 0x1843ea7e0
+1888f2863 mov eax, ebx
+1888f2865 mov rbx, qword ptr [rsp + 0x30]
+1888f286a add rsp, 0x20
+1888f286e pop rdi
+1888f286f ret
+1888f2870 mov qword ptr [rsp + 8], rbx
+1888f2875 push rdi
+1888f2876 sub rsp, 0x20
+1888f287a cmp dword ptr [rcx + 0x30], 0x38
+1888f287e mov rdi, rdx
+1888f2881 mov rbx, rcx
+1888f2884 jge 0x1888f2894
+1888f2886 xor r8d, r8d
+1888f2889 lea edx, [r8 + 0x38]
+1888f288d call 0x18b7e03dc
+1888f2892 jmp 0x1888f2898
+1888f2894 mov rax, qword ptr [rcx + 0x50]
+1888f2898 movups xmm1, xmmword ptr [rax]
+1888f289b mov edx, 0x38
+1888f28a0 mov rcx, rbx
+1888f28a3 movups xmm2, xmmword ptr [rax + 0x10]
+1888f28a7 movups xmm3, xmmword ptr [rax + 0x20]
+1888f28ab movsd xmm0, qword ptr [rax + 0x30]
+1888f28b0 movups xmmword ptr [rdi], xmm1
+1888f28b3 movups xmmword ptr [rdi + 0x10], xmm2
+1888f28b7 movups xmmword ptr [rdi + 0x20], xmm3
+1888f28bb movsd qword ptr [rdi + 0x30], xmm0
+1888f28c0 mov rbx, qword ptr [rsp + 0x30]
+1888f28c5 add rsp, 0x20
+1888f28c9 pop rdi
+1888f28ca jmp 0x1843ea7e0
+1888f28cf int3
+1888f28d0 mov qword ptr [rsp + 8], rbx
+1888f28d5 push rdi
+1888f28d6 sub rsp, 0x20
+1888f28da cmp dword ptr [rcx + 0x30], 8
+1888f28de mov rdi, rcx
+1888f28e1 jge 0x1888f28f0

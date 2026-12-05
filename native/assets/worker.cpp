@@ -1,4 +1,5 @@
 #include "worker.hpp"
+#include "packet.hpp"
 #include "scene.hpp"
 #include "worker_protocol.hpp"
 #include "win32_raii.hpp"
@@ -39,22 +40,6 @@ void prepare_collision(Installation &installed, Scene &scene, const Cancel &canc
         cancellation(cancel);
         scene.warnings.push_back(std::string("Static collision cache unavailable: ") + e.what());
     }
-}
-template <class T> Json binary_vector(const std::vector<T> &v) {
-    const auto *p = reinterpret_cast<const std::uint8_t *>(v.data());
-    return Json::binary(Bytes(p, p + v.size() * sizeof(T)));
-}
-Json mesh_packet(const Scene &scene, const Cancel &cancel) {
-    auto mesh = make_mesh(scene.geometry, cancel);
-    auto meta = scene_metadata(scene);
-    meta["mesh"] = {{"triangles", binary_vector(mesh.triangles)},
-                    {"lines", binary_vector(mesh.lines)},
-                    {"sides", binary_vector(mesh.sides)},
-                    {"bounds", {mesh.low.x, mesh.low.y, mesh.low.z, mesh.high.x, mesh.high.y, mesh.high.z}}};
-    meta["navigation"] = {{"faces", binary_vector(navigation_faces(scene.geometry))},
-                          {"triangles", binary_vector(scene.geometry.triangles)},
-                          {"owners", binary_vector(scene.geometry.triangle_faces)}};
-    return meta;
 }
 } // namespace
 int worker_main(std::span<const std::wstring> arguments) noexcept {
@@ -160,7 +145,7 @@ int run_worker(std::uintptr_t map_value, std::uintptr_t command_value, std::uint
             Json packet;
             if (request.kind == ipc::Kind::scene) {
                 prepare_collision(*installed, *scene, cancelled);
-                packet = mesh_packet(*scene, cancelled);
+                payload = encode_scene_packet(*scene, cancelled);
             } else if (request.kind == ipc::Kind::plan) {
                 auto hit = std::find_if(plans.begin(), plans.end(), [&](const auto &p) {
                     return p.scene == scene->id && p.tier == request.tier;
@@ -186,7 +171,12 @@ int run_worker(std::uintptr_t map_value, std::uintptr_t command_value, std::uint
             else
                 throw std::runtime_error("Unsupported worker request");
             cancellation(cancelled);
-            payload = Json::to_cbor(packet);
+            if(request.kind != ipc::Kind::scene) {
+                payload = Json::to_cbor(packet);
+                packet = Json(); // Release the large binary/metadata JSON before compression.
+                payload = encode_packet(std::move(payload), {}, cancelled);
+            }
+            static_assert(packet_transport_limit == ipc::bulk_capacity);
             checked_size(payload.size(), ipc::bulk_capacity);
             reply.bytes = unsigned(payload.size());
             reply.crc = crc32(payload);

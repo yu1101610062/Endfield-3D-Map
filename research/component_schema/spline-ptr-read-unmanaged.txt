@@ -1,0 +1,19 @@
+0x1888f2830 mov qword ptr [rsp + 8], rbx
+0x1888f2835 push rdi
+0x1888f2836 sub rsp, 0x20
+0x1888f283a cmp dword ptr [rcx + 0x30], 4
+0x1888f283e mov rdi, rcx
+0x1888f2841 jge 0x1888f2850
+0x1888f2843 xor r8d, r8d
+0x1888f2846 mov edx, 4
+0x1888f284b call 0x18b7e03dc
+0x1888f2850 mov rbx, qword ptr [rdi + 0x50]
+0x1888f2854 mov edx, 4
+0x1888f2859 mov rcx, rdi
+0x1888f285c mov ebx, dword ptr [rbx]
+0x1888f285e call 0x1843ea7e0
+0x1888f2863 mov eax, ebx
+0x1888f2865 mov rbx, qword ptr [rsp + 0x30]
+0x1888f286a add rsp, 0x20
+0x1888f286e pop rdi
+0x1888f286f ret

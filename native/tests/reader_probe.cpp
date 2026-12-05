@@ -1,12 +1,33 @@
 // Diagnostic only, never installed. Called by the offline test bridge on Unity's main thread.
 #include "il2cpp_reader.hpp"
 #include "mechanisms/policy.hpp"
+#include "mechanisms/interaction_json.hpp"
 #include <array>
 #include <cmath>
 #include <nlohmann/json.hpp>
 namespace {
 template <class T> nlohmann::json optional_json(const std::optional<T> &value) {
     return value ? nlohmann::json(*value) : nlohmann::json(nullptr);
+}
+endfield_map::mechanisms::MapVarRequest mapvar_request(const nlohmann::json &entry) {
+    endfield_map::mechanisms::MapVarRequest request;
+    request.map_id = entry.at("map_id").get<std::string>();
+    if (entry.contains("int_key") && !entry.at("int_key").is_null())
+        request.int_key = entry.at("int_key").get<std::int32_t>();
+    request.string_key = entry.value("string_key", std::string{});
+    request.property = entry.value("property", std::string{});
+    return request;
+}
+nlohmann::json mapvar_json(const endfield_map::mechanisms::MapVarObservation &observation) {
+    return {{"map_id", observation.request.map_id}, {"int_key", optional_json(observation.request.int_key)},
+        {"string_key", observation.request.string_key}, {"property", observation.request.property},
+        {"sampled_ms", observation.sampled_ms}, {"synced", optional_json(observation.synced)},
+        {"found", optional_json(observation.found)}, {"value", optional_json(observation.value)},
+        {"resolved_string_key", observation.resolved_string_key},
+        {"resolved_map_id", observation.resolved_map_id}, {"map_scope_source", observation.map_scope_source},
+        {"resolved_property", observation.resolved_property}, {"source", observation.source},
+        {"value_signature", observation.value_signature}, {"method_signatures", observation.method_signatures},
+        {"error", observation.error}};
 }
 const char *availability_name(endfield_map::mechanisms::Availability value) {
     using A = endfield_map::mechanisms::Availability;
@@ -54,8 +75,8 @@ extern "C" __declspec(dllexport) unsigned MapReadSample(char *output, unsigned c
 
 // The caller must dispatch this diagnostic export on Unity's main thread.
 // Input: [{"id":42200021131,"kind":"bridge","template_id":"...","position":[x,y,z]}, ...].
-// Optional wrapper: {"resource_version":29286495,"requests":[...]}. The version
-// is a caller/fixture input for policy verification, never detected by this probe.
+// Optional wrapper: {"requests":[...], "resource_version":...}. A supplied
+// version is echoed for diagnostics only. The probe does not detect it.
 // Like production, it returns only a bounded prefix; a later call supplies the remainder.
 extern "C" __declspec(dllexport) unsigned MapReadMechanisms(const char *request_json, char *output,
                                                             unsigned capacity) noexcept {
@@ -67,7 +88,9 @@ extern "C" __declspec(dllexport) unsigned MapReadMechanisms(const char *request_
         const auto &entries = input.is_object() ? input.at("requests") : input;
         if (!entries.is_array() || entries.size() > 32) return 0;
         endfield_map::mechanisms::QueryPlan plan;
-        plan.version = input.is_object() ? input.at("resource_version").get<std::uint32_t>() : 29286495u;
+        std::optional<std::uint32_t> reported_version;
+        if (input.is_object() && input.contains("resource_version"))
+            reported_version = input.at("resource_version").get<std::uint32_t>();
         std::vector<endfield_map::mechanisms::Request> requests;
         for (auto &entry : entries) {
             endfield_map::mechanisms::Request request;
@@ -75,6 +98,15 @@ extern "C" __declspec(dllexport) unsigned MapReadMechanisms(const char *request_
             request.id = entry.at("id").get<std::uint64_t>();
             request.kind = entry.at("kind").get<std::string>();
             request.template_id = entry.value("template_id", std::string{});
+            request.script_id = entry.value("script_id", std::uint64_t{});
+            request.slot_id = entry.value("slot_id", std::uint32_t{});
+            request.capabilities=entry.value("capabilities",std::vector<endfield_map::mechanisms::Capability>{});
+            if(request.capabilities.size()>64) return 0;
+            if (entry.contains("map_var_bindings")) {
+                const auto &bindings = entry.at("map_var_bindings");
+                if (!bindings.is_array() || bindings.size() > 4) return 0;
+                for (const auto &binding : bindings) request.map_var_bindings.push_back(mapvar_request(binding));
+            }
             if (!request.id || request.kind.size() > 32 || request.template_id.size() > 256) return 0;
             const auto position = entry.value("position", std::array<float, 3>{});
             for (auto value : position) if (!std::isfinite(value) || std::abs(value) > 1e6f) return 0;
@@ -89,34 +121,13 @@ extern "C" __declspec(dllexport) unsigned MapReadMechanisms(const char *request_
         auto observations = reader.read_mechanisms(requests, requests.size());
         nlohmann::json result = {{"scene", sample.scene}, {"generation", sample.generation},
                                 {"valid", sample.valid}, {"read_only", true},
-                                {"resource_version", plan.version},
-                                {"version_source", input.is_object() ? "diagnostic-request-override" : "diagnostic-fixture"},
+                                {"resource_version", optional_json(reported_version)},
+                                {"version_source", reported_version ? "diagnostic-request-override" : "unspecified"},
                                 {"version_detected_from_process", false},
                                 {"requested_count", requests.size()}, {"read_count", observations.size()},
                                 {"observations", nlohmann::json::array()}};
-        for (const auto &o : observations) {
-            nlohmann::json row = {{"id", o.id}, {"sampled_ms", o.sampled_ms},
-                                 {"actual_template", o.actual_template}, {"component_type", o.component_type},
-                                 {"core_type", o.core_type}, {"error", o.error}};
-#define RAW_FIELD(name) row[#name] = optional_json(o.name)
-            RAW_FIELD(node_found); RAW_FIELD(data_found); RAW_FIELD(data_valid);
-            RAW_FIELD(server_destroyed); RAW_FIELD(entity_loaded); RAW_FIELD(entity_disabled);
-            RAW_FIELD(entity_released); RAW_FIELD(info_locked_gameplay); RAW_FIELD(root_locked_gameplay);
-            RAW_FIELD(root_locked_progress); RAW_FIELD(root_original_locked);
-            RAW_FIELD(root_completely_uninteractable); RAW_FIELD(logic_interactable);
-            RAW_FIELD(expanded); RAW_FIELD(logic_can_interact); RAW_FIELD(logic_pass_show_options);
-            RAW_FIELD(can_trigger_by_button); RAW_FIELD(has_electric_power);
-            RAW_FIELD(server_state); RAW_FIELD(logic_state); RAW_FIELD(countdown);
-            RAW_FIELD(server_is_locked); RAW_FIELD(entity_is_locked); RAW_FIELD(entity_property_state);
-            RAW_FIELD(server_available_list); RAW_FIELD(available_list);
-            RAW_FIELD(progress_condition_present); RAW_FIELD(progress_condition_passes);
-            RAW_FIELD(logic_initialized); RAW_FIELD(logic_started); RAW_FIELD(logic_released);
-            RAW_FIELD(logic_hidden); RAW_FIELD(logic_paused); RAW_FIELD(logic_enabled);
-            RAW_FIELD(lift_max_floor); RAW_FIELD(lift_moving);
-            RAW_FIELD(platform_current_index); RAW_FIELD(platform_target_index);
-#undef RAW_FIELD
-            result["observations"].push_back(std::move(row));
-        }
+        for (const auto &o : observations)
+            result["observations"].push_back(endfield_map::mechanisms::observation_json(o));
         const auto interpreted = endfield_map::mechanisms::interpret(plan, observations, GetTickCount64());
         nlohmann::json snapshot = {{"scene", interpreted->scene}, {"generation", interpreted->generation},
                                   {"revision", interpreted->revision}, {"received_ms", interpreted->received_ms},
@@ -138,4 +149,29 @@ extern "C" __declspec(dllexport) unsigned MapReadMechanisms(const char *request_
     } catch (...) {
         return 0;
     }
+}
+
+// Unity main thread only. Reads explicitly requested map/key pairs, independent
+// of streamed entities. No world enumeration or game-state mutation.
+extern "C" __declspec(dllexport) unsigned MapReadMapVars(const char *request_json, char *output,
+                                                         unsigned capacity) noexcept {
+    try {
+        if (!request_json || !output || capacity < 2 || strnlen_s(request_json, 32769) > 32768) return 0;
+        static endfield_map::Reader reader;
+        if (!reader.frame_callback() && !reader.connect(GetModuleHandleW(L"GameAssembly.dll"))) return 0;
+        const auto input = nlohmann::json::parse(request_json);
+        if (!input.is_array() || input.size() > 32) return 0;
+        std::vector<endfield_map::mechanisms::MapVarRequest> requests;
+        for (const auto &entry : input) requests.push_back(mapvar_request(entry));
+        const auto sample = reader.sample_state();
+        const auto observations = reader.read_map_vars(requests, requests.size());
+        nlohmann::json result = {{"scene", sample.scene}, {"generation", sample.generation},
+            {"read_only", true}, {"requested_count", requests.size()}, {"read_count", observations.size()},
+            {"observations", nlohmann::json::array()}};
+        for (const auto &observation : observations) result["observations"].push_back(mapvar_json(observation));
+        const auto text = result.dump();
+        if (text.size() + 1 > capacity) return 0;
+        std::memcpy(output, text.c_str(), text.size() + 1);
+        return unsigned(text.size());
+    } catch (...) { return 0; }
 }

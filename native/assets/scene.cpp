@@ -1,6 +1,9 @@
 #include "scene.hpp"
 #include "connections.hpp"
 #include "collision.hpp"
+#include "supports.hpp"
+#include "support_activation.hpp"
+#include "effects.hpp"
 #include <regex>
 #include <cmath>
 #include <numeric>
@@ -9,6 +12,7 @@ namespace endfield_map::assets {
 namespace {
 constexpr auto ui_dir = "Data/Json/UILevelMapLoadConfig/";
 constexpr auto level_dir = "Data/Json/LevelConfig/";
+constexpr auto map_config_dir = "Data/Json/MapConfig/";
 constexpr auto manifest_path = "Data/Bundles/Windows/manifest.hgmmap";
 constexpr auto gameplay = "Data/Json/GameplayConfig/";
 int floor_div(int x, int n) {
@@ -207,7 +211,8 @@ void Installation::manifest(View payload) {
         auto path = text_at(a.get<unsigned>(), true);
         auto bundle = a.get<unsigned>();
         bool dynamic = path.find("/gameplay/ai/navmesh/moveablesurface/") != path.npos ||
-                       path.find("/gameplay/interactives/postmodels/") != path.npos;
+                       path.find("/gameplay/interactives/postmodels/") != path.npos ||
+                       path.find("/gameplay/dynamicdecorations/") != path.npos;
         bool collision = path.find(".fbx##") != path.npos;
         if (path.find("/navmeshchunks/") == path.npos && path.find("/levelmap/") == path.npos && !dynamic &&
             !collision)
@@ -221,6 +226,19 @@ void Installation::manifest(View payload) {
         }
         if (dynamic) {
             dynamic_navigation_assets.emplace(path, filename);
+            if (!dynamic_dependencies.contains(filename)) {
+                require(bs >= 20, "Missing manifest dependency layout");
+                b.seek(4 + bundle * bs + 16);
+                Cursor deps(sections[3]); deps.seek(b.get<unsigned>());
+                auto length = checked_size(deps.get<unsigned>(), 4096);
+                auto &names = dynamic_dependencies[filename];
+                for(size_t n=0;n<length;++n) {
+                    auto dependency=deps.get<unsigned>();
+                    require(dependency<bundles,"Invalid manifest dependency index");
+                    b.seek(4+dependency*bs+4);
+                    names.push_back("Data/Bundles/Windows/"+text_at(b.get<unsigned>(),false));
+                }
+            }
             continue;
         }
         std::smatch match;
@@ -289,16 +307,44 @@ void Installation::labels() {
 Installation::Installation(const std::filesystem::path &game, const Cancel &cancel)
     : data(game / L"Endfield_Data"), indexes(catalog_paths(data)) {
     auto cat = read_catalog(data, indexes.at("775A31D1"), [](const auto &n) {
-        return ((n.starts_with(level_dir) || n.starts_with(ui_dir) ||
-                 n.starts_with("Data/Json/LevelData/")) &&
+        return ((n.starts_with(level_dir) || n.starts_with(ui_dir) || n.starts_with(map_config_dir) ||
+                 n.starts_with("Data/Json/LevelData/") || n.starts_with("Data/Json/LevelScriptData/")) &&
                 n.ends_with(".json")) ||
                (n.starts_with("Data/Json/StringPool/StringPool") && n.ends_with(".byte")) ||
                n == "Data/Json/Interactive/InteractiveTable.json" ||
-               n.starts_with("Data/Json/Interactive/InteractiveData/");
+               n.starts_with("Data/Json/Interactive/InteractiveData/") ||
+               n.starts_with("Data/Json/Interactive/ModelViewStateControllerData/");
     });
     version = cat.version;
     for (auto &[name, file] : cat.files) {
         cancellation(cancel);
+        if(name.starts_with(map_config_dir)) {
+            try {
+                const auto cfg=Json::parse(file.read());
+                auto path=cfg.value("streamingMapConfigPath","");
+                std::replace(path.begin(),path.end(),'\\','/');
+                const auto slash=path.find('/');
+                require(slash!=std::string::npos && slash>0 && path.find("..") == std::string::npos,
+                        "Invalid authored dynamic scope path");
+                const auto scope=path.substr(0,slash);
+                const auto ids=cfg.value("levelStrIds",Json::array());
+                require(ids.is_array() && !ids.empty(),"Missing authored scene membership");
+                for(const auto &id:ids) {
+                    require(id.is_string(),"Invalid authored scene membership");
+                    const auto key=id.get<std::string>();
+                    Json entry={{"scope",scope},{"shared",cfg.value("isSeamless",false) || ids.size()!=1},
+                                {"declared_seamless",cfg.value("isSeamless",false)},
+                                {"source",name},{"streaming_path",path}};
+                    if(dynamic_scene_scopes.contains(key) && (dynamic_scene_scopes[key].is_null() ||
+                        dynamic_scene_scopes[key].value("scope","")!=scope))
+                        dynamic_scene_scopes[key]=nullptr;
+                    else if(!dynamic_scene_scopes.contains(key))dynamic_scene_scopes[key]=std::move(entry);
+                }
+            }catch(const std::exception &e) {
+                mechanism_warnings.push_back("Dynamic scope configuration: "+name+": "+e.what());
+            }
+            continue;
+        }
         if (!name.starts_with(level_dir) && !name.starts_with(ui_dir)) {
             connection_files.emplace(name, file);
             continue;
@@ -314,12 +360,23 @@ Installation::Installation(const std::filesystem::path &game, const Cancel &canc
         } else if (scene != "LoadListConfig")
             configs[scene] = Json::parse(bytes);
     }
+    // Resource scopes can also be shared by non-seamless gameplay instances.
+    // A single MapConfig's membership count is not the physical stream scope.
+    std::map<std::string,std::set<std::string>> scope_members;
+    for(const auto &[scene,binding]:dynamic_scene_scopes.items())
+        if(binding.is_object())scope_members[binding.at("scope").get<std::string>()].insert(scene);
+    for(auto &[scene,binding]:dynamic_scene_scopes.items())if(binding.is_object()) {
+        const auto count=scope_members.at(binding.at("scope").get<std::string>()).size();
+        binding["scope_scene_count"]=count;binding["shared"]=count>1;
+    }
     auto mc = read_catalog(data, indexes.at("1CDDBF1F"), [](const auto &n) { return n == manifest_path; });
     require(mc.version == version, "Inconsistent resource manifest version");
     manifest(mc.files.at(manifest_path).read());
     std::set<std::string> required;
     for (const auto &[asset, bundle] : dynamic_navigation_assets)
         required.insert(bundle);
+    for (const auto &[bundle, dependencies] : dynamic_dependencies)
+        required.insert(dependencies.begin(),dependencies.end());
     for (auto &[scene, rows] : nav)
         for (auto &[coord, path] : rows)
             required.insert(path);
@@ -358,10 +415,15 @@ Installation::Installation(const std::filesystem::path &game, const Cancel &canc
     labels();
     cancellation(cancel);
     try {
-        mechanism_scenes = build_mechanisms(config_json(std::string(gameplay) + "LevelBasicInfoTable.json"),
+        interactive_scenes = build_mechanisms(config_json(std::string(gameplay) + "LevelBasicInfoTable.json"),
                                             config_json(std::string(gameplay) + "WorldEntityRegistry.json"),
                                             config_json(std::string(gameplay) + "LevelMapMark.json"),
-                                            table("TrackMapPointTable"), mechanism_warnings);
+                                            table("TrackMapPointTable"), mechanism_warnings,true);
+        mechanism_scenes=interactive_scenes;
+        for(auto &[scene,rows]:mechanism_scenes.items())
+            rows.erase(std::remove_if(rows.begin(),rows.end(),[](const Json &row){return !row.value("displayable",true);}),rows.end());
+        for(auto &[scene,rows]:interactive_scenes.items())
+            rows.erase(std::remove_if(rows.begin(),rows.end(),[](const Json &row){return !row.contains("entity_id") && !row.contains("script_id");}),rows.end());
     } catch (const std::exception &e) {
         mechanism_warnings.push_back(std::string("Mechanism data unavailable: ") + e.what());
     }
@@ -414,7 +476,7 @@ Geometry Installation::navigation(const Chunks &chunks, std::vector<std::string>
         warnings.push_back(std::to_string(failed) + " navigation bundles unavailable: " + first);
     return out;
 }
-Scene Installation::load(const std::string &id, const Cancel &cancel) {
+Scene Installation::load(const std::string &id, const Cancel &cancel, bool allow_empty_geometry) {
     require(levels.contains(id) || configs.contains(id), "Unknown installed scene");
     Scene out;
     out.id = id;
@@ -490,21 +552,410 @@ Scene Installation::load(const std::string &id, const Cancel &cancel) {
             }
         }
     }
-    require(!out.geometry.faces.empty() || out.has_plan, "No native plan or readable scene-owned geometry");
+    require(allow_empty_geometry || !out.geometry.faces.empty() || out.has_plan, "No native plan or readable scene-owned geometry");
+    if(out.geometry.faces.empty() && !out.has_plan) {
+        out.geometry_kind="unavailable";
+        out.warnings.push_back("No native plan or readable scene-owned geometry");
+    }
     out.mechanisms = mechanism_scenes.value(id, Json::array());
-    load_connections(out, connection_files, cancel, [&](const std::string &asset) {
-        auto key = asset;
-        std::transform(key.begin(), key.end(), key.begin(),
-                       [](unsigned char c) { return char(std::tolower(c)); });
-        auto it = dynamic_navigation_assets.find(key);
-        require(it != dynamic_navigation_assets.end(), "Dynamic navigation asset missing from manifest");
-        auto file = files.find(it->second);
-        require(file != files.end(), "Dynamic navigation bundle not installed");
+    out.interactives = interactive_scenes.value(id, Json::array());
+    if (interactive_models.is_null())
+        interactive_models = config_json("Data/Json/GameplayConfig/ModelTable.json");
+    load_connections(
+        out, connection_files, cancel, [&](const std::string &asset) { return dynamic_asset(asset, cancel); },
+        interactive_models, [&](const std::string &asset, const std::string &external) {
+            return dynamic_dependency(asset, external, cancel);
+        });
+    try {
+        out.supports = support_patches(id, out.geometry, out.support_diagnostics, cancel);
+    } catch (const std::exception &e) {
         cancellation(cancel);
-        return unpack_vfs(file->second.read());
-    });
+        out.support_diagnostics["complete"] = false;
+        out.support_diagnostics["error"] = e.what();
+        out.warnings.push_back(std::string("Dynamic support extraction unavailable: ") + e.what());
+    }
+    try {
+        effect_geometry(out, cancel);
+    } catch (const std::exception &e) {
+        cancellation(cancel);
+        out.effect_diagnostics["complete"] = false;
+        out.effect_diagnostics["error"] = e.what();
+        out.warnings.push_back(std::string("Effect geometry extraction unavailable: ") + e.what());
+    }
     out.warnings.insert(out.warnings.end(), mechanism_warnings.begin(), mechanism_warnings.end());
     return out;
+}
+void Installation::effect_geometry(Scene &scene, const Cancel &cancel) {
+    const auto scope=dynamic_scene_scopes.value(scene.id,Json());
+    if (!scope.is_object()) {
+        scene.effect_diagnostics = {{"complete", false}, {"reason", "authored dynamic scope unavailable or ambiguous"}};
+        return;
+    }
+    const auto prefix = "Data/DynamicStreaming/PC/Scene/" + scope.at("scope").get<std::string>() + "/fb_main_";
+    const std::string hashes = "Data/ExtendData/Main/StringPathHash.bin";
+    std::map<std::string, Bytes> main;
+    std::optional<FileEntry> paths;
+    size_t budget = 0;
+    for (const auto &[group, catalog] : indexes) {
+        cancellation(cancel);
+        auto source = read_catalog(data, catalog, [&](const auto &name) {
+            return name == hashes || (name.starts_with(prefix) && name.ends_with(".bytes"));
+        });
+        if (source.files.empty()) continue;
+        require(source.version == version, "Effect geometry catalog version changed");
+        for (const auto &[name, file] : source.files) {
+            if (name == hashes) { paths = file; continue; }
+            if (main.contains(name)) continue;
+            auto bytes = file.read();
+            budget += bytes.size();
+            require(budget <= allocation_limit, "Effect metadata budget exceeded");
+            main.emplace(name, std::move(bytes));
+        }
+    }
+    require(paths.has_value(), "Effect model path table is missing");
+    Json operations = Json::object();
+    try { operations = config_json("Data/Json/GameplayConfig/PaintingScrollConfigTable.json"); }
+    catch (const std::exception &e) {
+        cancellation(cancel);
+        scene.warnings.push_back(std::string("Operation effect configuration unavailable: ") + e.what());
+    }
+    auto path_bytes = paths->read(256u * 1024 * 1024);
+    load_effect_geometry(scene, main, path_bytes, operations,
+                         [&](const std::string &path) { return dynamic_asset(path, cancel); }, cancel, connection_files);
+    scene.effect_diagnostics["resource_scope"]=scope;
+    scene.effect_diagnostics["resolved_scope"]=scope.at("scope");
+    scene.effect_diagnostics["main_files"]=main.size();
+}
+BundleFiles Installation::dynamic_asset(const std::string &asset, const Cancel &cancel) {
+    auto key = asset;
+    std::transform(key.begin(), key.end(), key.begin(),
+                   [](unsigned char c) { return char(std::tolower(c)); });
+    auto it = dynamic_navigation_assets.find(key);
+    require(it != dynamic_navigation_assets.end(), "Dynamic navigation asset missing from manifest");
+    auto file = files.find(it->second);
+    require(file != files.end(), "Dynamic navigation bundle not installed");
+    cancellation(cancel);
+    return unpack_vfs(file->second.read());
+}
+BundleFiles Installation::dynamic_dependency(const std::string &asset, const std::string &external,
+                                              const Cancel &cancel) {
+    auto key=asset;
+    std::transform(key.begin(),key.end(),key.begin(),[](unsigned char c){return char(std::tolower(c));});
+    const auto &owner=dynamic_navigation_assets.at(key);
+    auto name=external.substr(external.find_last_of("/\\")+1);
+    require(name.starts_with("CAB-") && name.size()==36 &&
+                name.find_first_not_of("0123456789abcdefABCDEF-",4)==name.npos,
+            "Unsupported external serialized file identity");
+    auto cache_key=std::pair{owner,name};
+    if(auto cached=dependency_locations.find(cache_key);cached!=dependency_locations.end()) {
+        auto bundle=unpack_vfs(files.at(cached->second).read());
+        require(bundle.contains(name),"Dependency identity changed");
+        return {{name,std::move(bundle.at(name))}};
+    }
+    std::optional<std::string> found;
+    BundleFiles output;
+    // Only authored direct dependencies are eligible. Never search unrelated
+    // installed bundles or resolve an external mesh by a similar model name.
+    for(const auto &path:dynamic_dependencies.at(owner)) {
+        cancellation(cancel);
+        auto file=files.find(path);
+        if(file==files.end()) continue;
+        auto bundle=unpack_vfs(file->second.read());
+        if(!bundle.contains(name)) continue;
+        require(!found,"Ambiguous direct dependency serialized file");
+        found=path; output={{name,std::move(bundle.at(name))}};
+    }
+    require(found.has_value(),"External mesh missing from direct dependencies");
+    dependency_locations.emplace(std::move(cache_key),*found);
+    return output;
+}
+std::vector<SupportPatch> Installation::support_patches(const std::string &id, const Geometry &base,
+                                                       Json &counts, const Cancel &cancel) {
+    counts = {{"generator_revision", support_generator_revision}, {"complete", false}};
+    const auto scope=dynamic_scene_scopes.value(id,Json());
+    if(!scope.is_object()) {
+        counts["reason"] = "authored dynamic scope unavailable or ambiguous";
+        return {};
+    }
+    counts["resource_scope"]=scope;
+    counts["resolved_scope"]=scope.at("scope");
+    counts["level_keys"]=Json::array();
+    const std::set<Coord> *scope_grids=nullptr;
+    if(scope.value("shared",true)) {
+        const auto authored=levels.find(id);
+        if(authored==levels.end() || !authored->second.valid || authored->second.grids.empty()) {
+            counts["reason"]="shared dynamic scope lacks authored LevelConfig spatial grids";return {};
+        }
+        scope_grids=&authored->second.grids;
+    }
+    const auto prefix = "Data/DynamicStreaming/PC/Scene/" + scope.at("scope").get<std::string>() + "/";
+    // For a single-scene scope, enumerate actual authored layer keys instead
+    // of inventing layer 00 or interpreting a suffix in the scene name.
+    const auto init_prefix = prefix + "fb_init_";
+    const auto stream_prefix = prefix + "fb_streaming_";
+    const auto main_prefix = prefix + "fb_main_";
+    const std::string map_config_prefix = "Data/Json/MapConfig/";
+    const std::string hashes = "Data/ExtendData/Main/StringPathHash.bin";
+    std::map<std::string, FileEntry> sources;
+    for (const auto &[group, index] : indexes) {
+        cancellation(cancel);
+        auto catalog = read_catalog(data, index, [&](const auto &name) {
+            return name == hashes || (name.starts_with(map_config_prefix) && name.ends_with(".json")) ||
+                                     ((name.starts_with(init_prefix) || name.starts_with(stream_prefix) ||
+                                      name.starts_with(main_prefix)) &&
+                                      name.ends_with(".bytes"));
+        });
+        if (catalog.files.empty())
+            continue;
+        require(catalog.version == version, "Dynamic support catalog version changed");
+        for (auto &[name, file] : catalog.files)
+            sources.emplace(name, std::move(file));
+    }
+    struct Instance {
+        SupportShape shape;
+        std::string chunk, init;
+    };
+    std::vector<Instance> shapes;
+    auto increment = [&](const char *key, size_t n = 1) { counts[key] = counts.value(key, size_t{}) + n; };
+    std::map<int, Json> map_configs;
+    std::set<int> ambiguous_maps;
+    for (auto it = sources.lower_bound(map_config_prefix);
+         it != sources.end() && it->first.starts_with(map_config_prefix); ++it) {
+        cancellation(cancel);
+        try {
+            const auto config = Json::parse(it->second.read());
+            if (!config.contains("mapId") || !config["mapId"].is_number_integer() ||
+                !config.contains("mapIdStr") || !config["mapIdStr"].is_string())
+                continue;
+            const auto key = config.at("mapId").get<int>();
+            const auto name = config.at("mapIdStr").get<std::string>();
+            if (key < 0 || name.empty() || name.size() > 128)
+                continue;
+            auto [old, inserted] = map_configs.emplace(key, config);
+            if (!inserted && old->second.at("mapIdStr") != name)
+                ambiguous_maps.insert(key);
+        } catch (const std::exception &e) {
+            increment("unsupported_map_configs");
+            counts["last_map_config_error"] = e.what();
+        }
+    }
+    for (auto key : ambiguous_maps)
+        map_configs.erase(key);
+    counts["map_configs"] = map_configs.size();
+    std::map<std::string, Bytes> main_files;
+    size_t main_bytes = 0;
+    for (auto it = sources.lower_bound(main_prefix);
+         it != sources.end() && it->first.starts_with(main_prefix); ++it) {
+        cancellation(cancel);
+        auto bytes = it->second.read();
+        main_bytes += bytes.size();
+        require(main_bytes <= allocation_limit, "Dynamic activation metadata budget exceeded");
+        main_files.emplace(it->first, std::move(bytes));
+    }
+    counts["activation_main_files"] = main_files.size();
+    std::set<DynamicChunkKey> spatial_chunks;
+    if(scope_grids)spatial_chunks=dynamic_chunks_for_grids(main_files,*scope_grids,counts["spatial_scope"],cancel);
+    auto decode = [](const FileEntry &file) {
+        auto bytes = file.read();
+        Cursor r(bytes);
+        const auto size = r.get<unsigned>();
+        return lz4_decode(r.take(bytes.size() - 4), size, true);
+    };
+    for (auto it = sources.lower_bound(init_prefix);
+         it != sources.end() && it->first.starts_with(init_prefix); ++it) {
+        cancellation(cancel);
+        const auto layer_end=it->first.find('_',init_prefix.size());
+        if(layer_end==std::string::npos)continue;
+        const auto layer_key=it->first.substr(init_prefix.size(),layer_end-init_prefix.size());
+        require(!layer_key.empty() && layer_key.find_first_not_of("0123456789")==std::string::npos,
+                "Invalid authored Dynamic SceneIndex");
+        const auto authored_scene_index=std::stoull(layer_key);
+        require(authored_scene_index<=std::numeric_limits<std::uint32_t>::max(),"Dynamic SceneIndex overflow");
+        auto chunk_text=it->first.substr(layer_end+1);
+        require(chunk_text.ends_with(".bytes"),"Invalid dynamic chunk filename");chunk_text.resize(chunk_text.size()-6);
+        require(!chunk_text.empty() && chunk_text.find_first_not_of("0123456789")==std::string::npos,
+                "Invalid authored Dynamic Chunk");
+        const auto chunk=std::stoull(chunk_text);
+        require(chunk<=std::numeric_limits<std::uint32_t>::max(),"Dynamic chunk ID overflow");
+        if(scope_grids && !spatial_chunks.contains({std::uint32_t(authored_scene_index),std::uint32_t(chunk)})) {
+            increment("spatially_unrelated_chunks");continue;
+        }
+        if(std::find(counts["level_keys"].begin(),counts["level_keys"].end(),Json(layer_key))==counts["level_keys"].end())
+            counts["level_keys"].push_back(layer_key);
+        const auto stream = stream_prefix + it->first.substr(init_prefix.size());
+        auto other = sources.find(stream);
+        if (other == sources.end()) {
+            increment("missing_chunks");
+            continue;
+        }
+        try {
+            auto init_bytes = decode(it->second), stream_bytes = decode(other->second);
+            auto rows = support_shapes(init_bytes, stream_bytes, counts, cancel);
+            std::map<std::string, Json> activation;
+            try {
+                activation = dynamic_activation(id, main_files, init_bytes, std::uint32_t(chunk),
+                                                std::uint32_t(authored_scene_index),cancel);
+            } catch (const std::exception &e) {
+                cancellation(cancel);
+                increment("unresolved_activation_chunks");
+                counts["last_activation_error"] = e.what();
+            }
+            for (auto &shape : rows) {
+                // An unresolved source identity must survive de-duplication: two
+                // identical poses can belong to mutually exclusive load roots.
+                shape.activation["chunk"] = stream;
+                shape.activation["row"] = shape.row;
+                if (auto control = activation.find(shape.name); control != activation.end()) {
+                    shape.resource_group = control->second.value("resource_group", std::uint64_t{});
+                    shape.activation = control->second.at("activation");
+                    if (shape.activation.contains("predicates"))
+                        for (auto &predicate : shape.activation["predicates"]) {
+                            if (predicate.value("kind", "") != "map_var")
+                                continue;
+                            auto config = map_configs.find(predicate.value("map_id_key", -1));
+                            if (config == map_configs.end()) {
+                                shape.activation["kind"] = "unknown";
+                                shape.activation["reason"] = "unresolved authored map identifier";
+                                continue;
+                            }
+                            predicate["map_id"] = config->second.at("mapIdStr");
+                            auto variable_names = config->second.value("mapVarNumId2Name", Json::object());
+                            const auto key = std::to_string(predicate.value("key", -1));
+                            if (variable_names.is_object() && variable_names.contains(key) &&
+                                variable_names.at(key).is_string())
+                                predicate["key_name"] = variable_names.at(key);
+                            else {
+                                auto by_name = config->second.value("mapVarName2NumId", Json::object());
+                                if (by_name.is_object())
+                                    for (const auto &[name, value] : by_name.items())
+                                        if (value.is_number_integer() && value == predicate.at("key")) {
+                                            predicate["key_name"] = name;
+                                            break;
+                                        }
+                            }
+                        }
+                    shape.provenance["activation"] = control->second.at("provenance");
+                    increment("mapped_activation_shapes");
+                }
+                shapes.push_back({std::move(shape), stream, it->first});
+            }
+            increment("chunks");
+        } catch (const std::exception &e) {
+            cancellation(cancel);
+            increment("failed_chunks");
+            counts["last_chunk_error"] = e.what();
+        }
+    }
+    if (shapes.empty()) {
+        counts["complete"] = counts.value("failed_chunks", 0) == 0;
+        counts["reason"]=counts["level_keys"].empty()?"no authored init chunks in resolved scope":"no collision shapes in authored chunks";
+        return {};
+    }
+    std::set<std::uint64_t> wanted;
+    for (const auto &instance : shapes)
+        if (!instance.shape.collider.box)
+            wanted.insert(instance.shape.collider.mesh);
+    auto path_source = sources.find(hashes);
+    require(path_source != sources.end(), "Dynamic collision path table missing");
+    const auto paths = collision_paths(path_source->second.read(256u * 1024 * 1024), wanted);
+    std::set<std::string> required;
+    for (const auto &[key, path] : paths)
+        if (auto it = collision_assets.find(path); it != collision_assets.end())
+            required.insert(it->second);
+    for (const auto &[group, index] : indexes) {
+        cancellation(cancel);
+        auto catalog = read_catalog(data, index, [&](const auto &name) { return required.contains(name); });
+        if (catalog.files.empty())
+            continue;
+        require(catalog.version == version, "Dynamic collision bundle version changed");
+        for (auto &[name, file] : catalog.files)
+            sources.emplace(name, std::move(file));
+    }
+    std::map<std::uint64_t, std::vector<const Instance *>> instances;
+    for (const auto &instance : shapes)
+        instances[instance.shape.collider.box ? 0 : instance.shape.collider.mesh].push_back(&instance);
+    std::vector<SupportPatch> result;
+    std::set<std::uint64_t> ids;
+    size_t bytes_used = 0;
+    for (const auto &[mesh_key, rows] : instances) {
+        cancellation(cancel);
+        std::vector<Point> mesh;
+        std::string mesh_path;
+        try {
+            if (!mesh_key)
+                mesh = collision_box();
+            else {
+                mesh_path = paths.at(mesh_key);
+                const auto split = mesh_path.rfind("##");
+                require(split != mesh_path.npos, "Invalid dynamic collision mesh path");
+                mesh = collision_mesh(unpack_vfs(sources.at(collision_assets.at(mesh_path)).read()),
+                                      mesh_path.substr(split + 2));
+            }
+        } catch (const std::exception &e) {
+            increment("omitted_mesh_instances", rows.size());
+            counts["last_mesh_error"] = e.what();
+            continue;
+        }
+        for (const auto *instance : rows) {
+            cancellation(cancel);
+            const auto &shape = instance->shape;
+            SupportPatch patch;
+            patch.id = support_id(id, instance->chunk, shape.row, shape.shape);
+            require(ids.insert(patch.id).second, "Dynamic support identity collision");
+            patch.name = shape.name;
+            patch.chunk = instance->chunk;
+            patch.row = shape.row;
+            patch.shape = shape.shape;
+            patch.resource_group = shape.resource_group;
+            patch.activation = shape.activation;
+            patch.provenance = shape.provenance;
+            patch.provenance["init_file"] = instance->init;
+            patch.provenance["mesh_path"] = mesh_path;
+            patch.provenance["mesh_key"] = mesh_key;
+            patch.provenance["generator_revision"] = support_generator_revision;
+            require(mesh.size() <= support_byte_budget / sizeof(Point), "Dynamic support shape exceeds budget");
+            patch.collision.reserve(mesh.size());
+            for (auto p : mesh)
+                patch.collision.push_back(collision_transform(shape.collider, p));
+            if(scope_grids && !patch.collision.empty()) {
+                Point low=patch.collision.front(),high=low;
+                for(auto p:patch.collision) {
+                    low.x=std::min(low.x,p.x);low.z=std::min(low.z,p.z);
+                    high.x=std::max(high.x,p.x);high.z=std::max(high.z,p.z);
+                }
+                if(!intersects_level_grids(low,high,*scope_grids)) {increment("spatially_unrelated_shapes");continue;}
+                patch.provenance["spatial_scope"]="complete-physical-body-intersects-authored-LevelConfig-grids";
+            }
+            if (shape.walkable)
+                patch.faces = support_faces(patch.collision, cancel);
+            bytes_used += patch.faces.size() * sizeof(NavigationFace) + patch.collision.size() * sizeof(Point);
+            // A separate temporary allowance lets coverage pruning reduce the
+            // final worker payload without unbounded extraction allocations.
+            require(bytes_used <= 2 * support_byte_budget, "Dynamic support extraction budget exceeded");
+            result.push_back(std::move(patch));
+        }
+    }
+    remove_covered_support_faces(result, base, counts, cancel);
+    deduplicate_support_patches(result, counts, cancel);
+    bytes_used = 0;
+    size_t face_count = 0, collision_count = 0;
+    for (const auto &patch : result) {
+        face_count += patch.faces.size();
+        collision_count += patch.collision.size() / 3;
+        bytes_used += patch.faces.size() * sizeof(NavigationFace) + patch.collision.size() * sizeof(Point) +
+                      patch.activation.dump().size() + patch.provenance.dump().size() + patch.name.size() +
+                      patch.chunk.size() + 256;
+    }
+    require(bytes_used <= support_byte_budget, "Dynamic support worker payload exceeds budget");
+    std::sort(result.begin(), result.end(), [](const auto &a, const auto &b) { return a.id < b.id; });
+    counts["patches"] = result.size();
+    counts["faces"] = face_count;
+    counts["collision_triangles"] = collision_count;
+    counts["estimated_payload_bytes"] = bytes_used;
+    counts["complete"] = counts.value("failed_chunks", 0) == 0 && counts.value("missing_chunks", 0) == 0 &&
+                          counts.value("omitted_mesh_instances", 0) == 0 && counts.value("unsupported_bodies", 0) == 0 &&
+                          counts.value("omitted_round_shapes", 0) == 0 && counts.value("omitted_convex_shapes", 0) == 0;
+    return result;
 }
 Json Installation::collision_cache(const std::string &id, const std::filesystem::path &output,
                                    const Cancel &cancel) {
@@ -546,7 +997,7 @@ Json Installation::collision_cache(const std::string &id, const std::filesystem:
                 auto n = r.get<unsigned>();
                 return lz4_decode(r.take(raw.size() - 4), n, true);
             };
-            auto decoded = collision_shapes(unpack(a->second), unpack(b->second), version, counts);
+            auto decoded = collision_shapes(unpack(a->second), unpack(b->second), counts);
             shapes.insert(shapes.end(), decoded.begin(), decoded.end());
             counts["chunks"] = counts.value("chunks", 0) + 1;
         } catch (const std::exception &e) {
@@ -705,7 +1156,14 @@ Json scene_metadata(const Scene &s) {
             {"has_plan", s.has_plan},
             {"geometry_kind", s.geometry_kind},
             {"mechanisms", s.mechanisms},
+            {"interactive_inventory", s.interactives},
+            {"interactive_inventory_count", s.interactives.size()},
+            {"mechanism_graph", s.mechanism_graph},
             {"connections", s.connections},
+            {"supports", s.supports},
+            {"support_diagnostics", s.support_diagnostics},
+            {"effects", s.effects},
+            {"effect_diagnostics", s.effect_diagnostics},
             {"warnings", s.warnings},
             {"chunks", s.geometry.chunks},
             {"tiles", s.geometry.tiles},

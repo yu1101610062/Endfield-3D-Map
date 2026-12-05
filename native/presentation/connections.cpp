@@ -119,6 +119,8 @@ void Ui::draw_connections(ImDrawList *draw, const View &view, int mode, const Sc
     };
     unsigned drawn = 0;
     auto render = [&](const assets::Connection &link, bool focus) {
+        if (link.kind == "door")
+            return; // blockers are navigation dependencies, not device travel lines
         const auto initial_vertices = draw->VtxBuffer.Size;
         float proximity =
             focus ? 1.f : std::clamp(1.f - auto_camera::connection_distance(link, player) / 55.f, 0.f, 1.f);

@@ -83,10 +83,11 @@ SampleState sample_at(float x, float z) {
     std::strcpy(s.target.key, "target");
     return s;
 }
-std::shared_ptr<const Route> wait_ready(Worker &w, std::shared_ptr<const Scene> scene, SampleState &s) {
+std::shared_ptr<const Route> wait_ready(Worker &w, std::shared_ptr<const Scene> scene, SampleState &s,
+                                      std::shared_ptr<const mechanisms::Snapshot> state = {}) {
     for (int i = 0; i < 400; ++i) {
         s.received_ms += 10;
-        auto r = w.submit(scene, s, -1);
+        auto r = w.submit(scene, s, -1, state);
         if (r && r->status == Status::ready && !r->updating)
             return r;
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -135,6 +136,66 @@ void worker_tests() {
     s.target.x = 32;
     s.received_ms += 10;
     check(bool(wait_ready(worker, scene, s)), "new target resumes after cancellation");
+}
+void missing_support_tests() {
+    for (bool with_state : {false,true}) {
+        auto scene=flat_scene();
+        auto s=sample_at(1,2);
+        std::shared_ptr<mechanisms::Snapshot> state;
+        if(with_state) {
+            state=std::make_shared<mechanisms::Snapshot>();
+            state->scene=scene->id;
+            state->generation=s.generation;
+            state->revision=1;
+        }
+        Options options;
+        options.gpu=false;
+        Worker worker(options);
+        auto r=wait_ready(worker,scene,s,state);
+        const auto destination=r->destination;
+        // A moving carrier can be well away from the authored button/stop
+        // coordinates. No static polygon exists below its current position.
+        s.y=20;
+        s.z=12;
+        ++s.received_ms;
+        worker.submit(scene,s,-1,state);
+        s.received_ms+=601;
+        for(int i=0;i<400;++i) {
+            ++s.received_ms;
+            r=worker.submit(scene,s,-1,state);
+            if(r && r->support_pending) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        check(r && r->status==Status::ready && r->updating && r->support_pending && !r->segments.empty(),
+              "missing static support must retain a marked reference corridor");
+        check(r->destination.x==destination.x && r->destination.z==destination.z,
+              "missing support must retain the original destination");
+        const auto queries=worker.progress_channel()->history.load()->size();
+        check(queries==2,"missing support is detected by one off-route query");
+        for(int i=0;i<40;++i) {
+            s.received_ms+=20;
+            s.y+=.1f;
+            if(state) {
+                state=std::make_shared<mechanisms::Snapshot>(*state);
+                ++state->revision; // unrelated device polling must not defeat the cooldown
+            }
+            r=worker.submit(scene,s,-1,state);
+            check(r && r->support_pending && !r->segments.empty(),"carrier motion must keep reference visible");
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        check(worker.progress_channel()->history.load()->size()==queries,
+              "support retry must be throttled despite movement and state polling");
+        s.x=16;
+        s.y=0;
+        s.z=2;
+        ++s.received_ms;
+        r=worker.submit(scene,s,-1,state);
+        check(r && !r->updating && !r->support_pending && r->distance<20,
+              "landing on the corridor resumes following immediately");
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        check(worker.progress_channel()->history.load()->size()==queries,
+              "landing on the corridor must not start another global search");
+    }
 }
 void queued_change_test() {
     auto large = flat_scene();
@@ -226,6 +287,7 @@ int main(int argc, char **argv) {
     try {
         geometry_tests();
         worker_tests();
+        missing_support_tests();
         queued_change_test();
         if (argc > 1)
             replay(argv[1]);

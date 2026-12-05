@@ -1,0 +1,20 @@
+{
+  "evidence_kind":"offline-native-disassembly",
+  "component":"Beyond.Gameplay.Core.InteractiveLifterButtonComponent",
+  "semantic":"lift_call_access",
+  "runtime":"inspection",
+  "scope":"component properties, inherited LogicComponentWithDynamicProperty<InteractiveCoreComponentData>.properties",
+  "target":{"key":"target","type":"EntityPtr","lookup_va":"0x187dbd398","required_target_component":"Beyond.Gameplay.Core.LifterCoreComponent"},
+  "floor":{"key":"target_state","type":"int","lookup_va":"0x187dbd471","storage":"m_floor","missing_value":0,"missing_value_proof":"ParamBlackboard.TryGetValue<int> 0x1853ce355..0x1853ce362 writes zero to out value on missing key with warnings disabled"},
+  "identity":"EntityPtr must resolve to the exact authored world entity or script-local identity; script slot alone is not a world entity ID.",
+  "entry":{"method":"_OnClick","va":"0x187dbd5ac","behavior":"Calls target.CanCallByLifterButton(m_floor); on success DefaultInteract sends button's interaction to server. Does not issue a permanent target state assignment."},
+  "eligibility": {
+    "button_can_interact_va":"0x187dbcfd0",
+    "button_independent_lock":"0x187dbd077 calls 0x188890d6c to read this button entity.properties[is_locked], default false. This is not the target lift floor mask.",
+    "target_transient_checks":"LifterCoreComponent.get_ViewPassShowInteractOption at 0x187de5f64 returns !m_isMoving; button additionally requires target entity state != m_floor.",
+    "target_base_call_permission":"LifterCoreComponent.CanCallByLifterButton at 0x187de3704 returns true in unpatched base implementation (0x187de3736). It does not substitute for the independent button lock.",
+    "derived_call_permission":"LifterForBoxGameCoreComponent.CanCallByLifterButton at 0x187de6244 executes CheckIfStuck and ShowStuckToast; it is not a safe read-only getter and its semantics must not be inferred from the base implementation.",
+    "consumer_gap":"Floor mask plus explicit access position alone does not prove independent button eligibility. Consume the exact button observation and root/progress eligibility separately; do not require CanInteract=true because already-at-floor and moving are transient."
+  },
+  "limits":["Missing-floor default only applies to this exact native component, not CommonSwitch.","Explicit malformed or out-of-range authored state must not silently become zero.","Lift available_stops still decides whether a bound access floor is usable.","Button position or height is not a floor binding.","CanInteract=false may mean the lift is already on the button floor; it is not a permanent lock.","The exact button entity can have an independent is_locked condition even when the target lift floor is available."]
+}

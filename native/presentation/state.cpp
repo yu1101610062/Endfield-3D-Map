@@ -1,4 +1,6 @@
 #include "state.hpp"
+#include "assets/packet.hpp"
+#include "navigation/effects.hpp"
 #include "worker_protocol.hpp"
 #include "win32_raii.hpp"
 #include <bcrypt.h>
@@ -239,7 +241,7 @@ void run() {
                         if (response.kind == ipc::Kind::plan)
                             plan_tier = INT_MIN;
                     } else {
-                        auto data = Json::from_cbor(payload);
+                        auto data = decode_packet_json(payload);
                         s.fail({});
                         if (response.kind == ipc::Kind::scene) {
                             require(data.value("scene_id", std::string()) == scene_id,
@@ -285,10 +287,14 @@ void run() {
                                 nav->triangles=unpack_vector<Point>(packet.at("triangles"));
                                 nav->owners=unpack_vector<unsigned>(packet.at("owners"));
                                 nav->connections=next->connections;nav->surfaces=next->surfaces;
+                                auto effects=navigation::effect_connections(data.value("effects",std::vector<assets::EffectGeometry>{}));
+                                nav->connections.insert(nav->connections.end(),effects.begin(),effects.end());
+                                nav->supports=data.value("supports",std::vector<assets::SupportPatch>{});
                                 nav->floors=data.value("floor_regions",Json::array());
                                 next->navigation=std::move(nav);data.erase("navigation");
                             }
                             next->mechanism_queries = mechanisms::query_plan(data, generation);
+                            next->support_queries = mechanisms::support_query_plan(data);
                             next->metadata = std::move(data);
                             s.scene.store(next);
                             scene_done = true;

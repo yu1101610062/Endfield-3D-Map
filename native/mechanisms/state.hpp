@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "interaction_region.hpp"
 
 namespace endfield_map::mechanisms {
 struct Position {
@@ -19,6 +20,8 @@ struct DeviceState {
     int raw_state = -1;
     std::string evidence; // diagnostic only; not part of semantic revision
     std::vector<int> available_stops; // validated lift floor mask; empty means no per-floor observation
+    bool manual_puzzle = false; // reversible local action, never a permanent unlock
+    std::string manual_action;
 };
 inline bool stops_open(const DeviceState &state, const std::array<int, 2> &stops) {
     if (state.available_stops.empty()) return true;
@@ -32,6 +35,9 @@ struct Control {
     Position position{}; // verified physical interaction point, not a remote target
     TriState can_activate = TriState::unknown;
     bool permanent_unlock = false;
+    std::string evidence; // diagnostic only; planned activation is not physical open state
+    bool manual_puzzle = false;
+    std::vector<InteractionRegion> regions;
 };
 // Immutable, scene-scoped observations. Missing entries remain unknown. A null
 // snapshot is reserved for offline geometry-only diagnostics and legacy tests;

@@ -1,6 +1,9 @@
 #include "assets/archive.hpp"
 #include "assets/connections.hpp"
 #include "assets/collision.hpp"
+#include "assets/bridges.hpp"
+#include "assets/supports.hpp"
+#include "assets/interactive_capabilities.hpp"
 #include <cmath>
 #include <iostream>
 using namespace endfield_map::assets;
@@ -17,8 +20,244 @@ template <class F> void rejects(F action) {
     }
     check(rejected, "Malformed input was accepted");
 }
+// A complete root template, deliberately placing the enabling/model components
+// after the curve component. This catches prefix-only readers and scope mixing.
+Bytes capability_fixture() {
+    Bytes bytes;
+    auto add=[&]<class T>(T value) {
+        auto p=reinterpret_cast<const std::uint8_t *>(&value);bytes.insert(bytes.end(),p,p+sizeof(T));
+    };
+    auto byte=[&](unsigned value){add(std::uint8_t(value));};
+    byte(26);add(100u);add(4);add(100u);add(0);add(3);
+    byte(54);byte(1);add(1);
+    byte(2);add(200u);byte(2);add(3u);add(1);
+    byte(2);add(std::uint64_t(2));add(UINT32_MAX-1);
+    byte(111);byte(1);add(0);
+    byte(250);add(std::uint16_t(332));byte(4);add(1.f);byte(0);add(550u);add(1.f);
+    add(0.f);add(0.f);byte(0);add(1.f);byte(0);
+    add(0);add(0);add(0);add(0);
+    byte(3);add(1); // ActionSerializedMap, one actual nested ActionBase union.
+    byte(84);byte(8);byte(0);add(123);byte(0);add(UINT32_MAX);add(0);byte(0);byte(0);add(-1);
+    add(0);add(0);
+    add(.5f);byte(0);add(0);
+    byte(255);byte(0);add(0); // Null dictionary versus present, zero-prefix empty dictionary.
+    add(-1);add(0);byte(1);add(0);add(-1);byte(0);byte(0);
+    return bytes;
+}
+Bytes instance_fixture() {
+    Bytes bytes;
+    auto add=[&]<class T>(T value){auto p=reinterpret_cast<const std::uint8_t *>(&value);bytes.insert(bytes.end(),p,p+sizeof(T));};
+    auto byte=[&](unsigned value){add(std::uint8_t(value));};
+    byte(25);add(0);add(std::uint64_t(0));add(0);add(std::uint64_t(0));add(100u);add(32);byte(0);byte(0);
+    add(std::uint64_t(77));byte(0);
+    for(float n:{1.f,2.f,3.f,0.f,0.f,0.f,1.f,1.f,1.f})add(n);
+    byte(0);add(0);add(-1);add(-1);byte(0);byte(0);byte(0);add(-1);add(-1);add(0.f);
+    // CombinedConditionRuntime -> nested mission condition, then ordinary properties.
+    byte(0);byte(3);add(0);byte(0);add(1);byte(4);byte(3);add(0);add(1);add(1);add(100u);
+    add(1);byte(2);add(200u);byte(2);add(3u);add(1);byte(2);add(std::uint64_t(7));add(UINT32_MAX-1);
+    return bytes;
+}
+Bytes script_fixture(bool manual_action=false,bool padded_dictionary=false) {
+    Bytes bytes;
+    auto add=[&]<class T>(T value){auto p=reinterpret_cast<const std::uint8_t *>(&value);bytes.insert(bytes.end(),p,p+sizeof(T));};
+    auto byte=[&](unsigned value){add(std::uint8_t(value));};
+    byte(28);
+    if(manual_action) {
+        byte(2);byte(3);add(1);byte(250);add(std::uint16_t(991));byte(9);
+        byte(0);add(41);byte(0);add(UINT32_MAX);add(0);byte(0);byte(0);add(-1);
+        byte(7);add(41);add(2);byte('u');byte('i');byte(0);add(-1);byte(0);
+        byte(4);add(550u);add(-1);add(0);add(UINT32_MAX);
+        add(2);byte('{');byte('}');add(0);add(0);byte(255);
+    } else byte(255);
+    add(0);byte(0);byte(0);byte(0);add(1);add(0);add(0.f);byte(0);add(0);add(0);
+    add(1);add(40001u);auto slot=instance_fixture();
+    const std::uint64_t owner=123;std::memcpy(slot.data()+5,&owner,sizeof(owner));
+    bytes.insert(bytes.end(),slot.begin(),slot.end());
+    add(0);add(UINT32_MAX-1);add(0);
+    if(padded_dictionary) {
+        add(1);add(std::uint64_t(500));byte(13);byte(17);byte(0);add(std::uint64_t(500));
+        add(2);
+        add(std::uint64_t(101));add(2);add(0xdeadbeefu);
+        add(std::uint64_t(102));add(3);add(0xcafebabeu);
+        add(0);byte(0);add(0.f);
+        for(unsigned i=0;i<11;++i)add(0);
+    } else add(0);
+    add(0);add(std::uint64_t(0));add(0);add(0);add(0);
+    add(0);add(0);add(owner);add(0);add(1);add(0);
+    add(1);add(9u);byte(1);byte(9); // exact Leader trigger union, base fields then derived.
+    byte(0);add(0);byte(1);add(0);add(9u);add(0);byte(0);byte(0);byte(1);
+    return bytes;
+}
 int main() {
     try {
+        namespace authoring=endfield_map::mechanisms::authoring;
+        auto lookup=[](unsigned token) {
+            if(token==100)return std::string("fixture_template");
+            if(token==200)return std::string("curve_move_mode");
+            if(token==550)return std::string("fixture_model");
+            throw std::runtime_error("Unexpected fixture string token");
+        };
+        auto capability_bytes=capability_fixture();
+        authoring::Properties overrides{
+            {"curve_move_mode","fixture","instance-component",89,3,{{1,0}}},
+            {"curve_move_mode","fixture","instance-component",99,3,{{3,0}}},
+            {"curve_move_mode","fixture","instance-entity",UINT32_MAX,3,{{7,0}}}};
+        auto capabilities=interactive_capabilities(capability_bytes,100,100,lookup,overrides,"fixture",
+                                                   interactive_schema_resource_version());
+        check(capabilities.complete && capabilities.components.size()==3 && capabilities.model==550 &&
+                  capability_semantic(capabilities,"enabled_curve_motion"),
+              "Full component reader stopped at an earlier component or lost the model");
+        auto curve=component_with_semantic(capabilities,"curve_configuration");
+        check(curve && curve->component_index==89 && curve->key=="Comp_InteractiveCustomCurveMove" &&
+                  authoring::integer(curve->properties,"curve_move_mode")==1,
+              "Component property ownership was merged with an unrelated scope");
+        check(authoring::integer(capabilities.entity_properties,"curve_move_mode")==7,
+              "Entity properties were discarded or merged into a component blackboard");
+        InteractiveCapabilities launch;
+        InteractiveComponent launcher;launcher.component="Beyond.Gameplay.Core.JumpMachineComponent";
+        launcher.properties={{"free_jump","test","template",150,1,{{0,0}}},
+                             {"target_position","test","template",150,11,{{0,0},{0,0},{0,0}}}};
+        launch.entity_properties={{"target_position","test","instance-entity",UINT32_MAX,11,
+                                   {{0x3f800000,0},{0x40000000,0},{0x40400000,0}}}};
+        std::string launch_issue;
+        auto destinations=launch_destinations(launch,launcher,launch_issue);
+        check(destinations.size()==1 && destinations[0].x==1 && destinations[0].y==2 &&
+                  destinations[0].z==3 && launch_issue.empty(),
+              "Common launch behavior read its target from the wrong property scope");
+        launcher.properties[0].values[0].bits=1;
+        check(launch_destinations(launch,launcher,launch_issue).empty() && !launch_issue.empty(),
+              "Free directional launch acquired a fixed destination");
+        launcher.properties.erase(launcher.properties.begin());
+        check(launch_destinations(launch,launcher,launch_issue).empty(),
+              "Unknown launch mode acquired a fixed destination");
+        InteractiveComponent lift_button;lift_button.component="Beyond.Gameplay.Core.InteractiveLifterButtonComponent";
+        lift_button.properties={{"target","test","instance-component",59,13,{{123,0}}}};
+        auto call=lift_call_binding(lift_button,launch_issue);
+        check(call && call->target==123 && call->floor==0 && launch_issue.empty(),
+              "Native lift button missing-floor default was lost");
+        lift_button.properties.push_back({"target_state","test","instance-component",59,3,{{2,0}}});
+        call=lift_call_binding(lift_button,launch_issue);
+        check(call && call->floor==2,"Explicit lift call floor was overwritten by the default");
+        lift_button.properties.back().type=1;
+        check(!lift_call_binding(lift_button,launch_issue) && !launch_issue.empty(),
+              "Invalid explicit lift call floor became the missing-floor default");
+        lift_button.properties.pop_back();lift_button.component="Beyond.Gameplay.Core.CommonSwitchComponent";
+        check(!lift_call_binding(lift_button,launch_issue),"Lift-specific default leaked to an unrelated switch");
+        auto instance_bytes=instance_fixture();const auto instance_size=instance_bytes.size();instance_bytes.push_back(99);
+        auto instance=read_interactive_instance_wire(instance_bytes,lookup);
+        check(instance.at("_bytes")==instance_size && instance.at("levelLogicId")==77 &&
+                  instance.at("progressLockCondition").at("union_tag")==0 && instance.at("properties").size()==1 &&
+                  instance.at("properties")[0].at("key")=="curve_move_mode",
+              "Full instance reader confused the condition union with ordinary properties or consumed the next object");
+        auto script_bytes=script_fixture();auto script=read_interactive_script_wire(script_bytes,lookup);
+        check(script.at("scriptId")==123 && script.at("interactives")[0][0]==40001 &&
+                  script.at("interactives")[0][1].at("belongLevelScriptId")==123 &&
+                  script.at("triggerVolumes")[0][1].at("union_tag")==1 &&
+                  script.at("triggerVolumes")[0][1].at("fields").at("usePointCheck")==true,
+              "Script slot identity or inherited trigger union fields were lost");
+        script_bytes.push_back(99);
+        rejects([&]{read_interactive_script_wire(script_bytes,lookup);});
+        auto manual_bytes=script_fixture(true);
+        auto manual_script=read_interactive_script_wire(manual_bytes,lookup);
+        const auto &manual=manual_script.at("actionMap").at("dataMap").at("actionList")[0].at("fields").at("manualValue");
+        check(manual.at("_uid")=="ui" && manual.at("_param1_serialized")=="{}" &&
+                  manual.at("_eventName").at("constValue").at("text")=="fixture_model",
+              "Custom formatter inline strings were confused with pooled strings or recursively read as the outer wrapper");
+        // The first inline string must not consume an arbitrary tail.
+        const auto inline_length_offset=36u;
+        const std::int32_t invalid_length=16*1024*1024+1;
+        std::memcpy(manual_bytes.data()+inline_length_offset,&invalid_length,sizeof(invalid_length));
+        rejects([&]{read_interactive_script_wire(manual_bytes,lookup);});
+        auto padded_script=read_interactive_script_wire(script_fixture(false,true),lookup);
+        const auto &padded_map=padded_script.at("modules")[0][1].at("fields").at("anchorPointToIndexMap");
+        check(padded_map==Json::array({Json::array({101,2}),Json::array({102,3})}),
+              "Unmanaged dictionary pair padding shifted the next key or consumed the following field");
+        auto wrong_version=interactive_capabilities(capability_bytes,100,100,lookup,{},"fixture",0);
+        check(!wrong_version.complete && wrong_version.components.empty() && !wrong_version.unknowns.empty(),
+              "Version-incompatible component schema produced a capability");
+        capability_bytes.push_back(0);
+        auto trailing=interactive_capabilities(capability_bytes,100,100,lookup,{},"fixture",
+                                               interactive_schema_resource_version());
+        check(!trailing.complete && trailing.components.empty() && !trailing.unknowns.empty(),
+              "An unparsed template tail was silently accepted");
+        check(supported_dynamic_support(0, 1) && !supported_dynamic_support(0, 3) &&
+                  !supported_dynamic_support(0, 0) && !supported_dynamic_support(16, 1) &&
+                  !supported_dynamic_support(32, 1),
+              "Trigger, disabled, IgnoreCollider or Unwalkable became support");
+        std::vector<Point> floor{{0, 2, 0}, {0, 2, 2}, {2, 2, 2}, {0, 2, 0}, {2, 2, 2}, {2, 2, 0}};
+        auto support = support_faces(floor);
+        check(supported_platform_mesh_flags(1) && supported_platform_mesh_flags(0x40001) &&
+                  !supported_platform_mesh_flags(0x40000) && !supported_platform_mesh_flags(0),
+              "Known moving-platform physics flags were rejected or unmarked support was accepted");
+        for(auto unsafe:{8u,16u,64u,0x20000u,0x80000u})
+            check(!supported_platform_mesh_flags(1|unsafe),"Unsafe or unknown moving-platform flag accepted");
+        check(support.size() == 2 && support[0].neighbours[2] == 1 && support[1].neighbours[0] == 0,
+              "Shared dynamic triangle edge was not joined");
+        SupportFootprintIndex footprint(floor);
+        check(footprint.contains({1, 2, 1}, .35f) && !footprint.contains({.1f, 2, .1f}, .35f) &&
+                  !footprint.contains({1, 3, 1}, .35f),
+              "Body footprint ignored boundary room, surface height or internal shared edges");
+        std::vector<Point> skinny{{0, 2, 0}, {0, 2, 4}, {.2f, 2, 4}, {0, 2, 0}, {.2f, 2, 4}, {.2f, 2, 0}};
+        check(!SupportFootprintIndex(skinny).contains({.1f, 2, 2}, .35f),
+              "A connected but narrow strip was accepted as a standing footprint");
+        std::vector<Point> finely_divided;
+        for (unsigned i = 0; i < 20; ++i) {
+            const float a = i * .1f, b = (i + 1) * .1f;
+            finely_divided.insert(finely_divided.end(), {{a, 2, 0}, {a, 2, 2}, {b, 2, 2},
+                                                        {a, 2, 0}, {b, 2, 2}, {b, 2, 0}});
+        }
+        check(SupportFootprintIndex(finely_divided).contains({1, 2, 1}, .35f),
+              "Thin triangulation of a wide connected floor lost its standing footprint");
+        auto mixed = floor;
+        mixed.insert(mixed.end(), floor.begin(), floor.end());
+        mixed.insert(mixed.end(), {{0, 2, 0}, {2, 2, 2}, {0, 2, 2}, // downward
+                                  {0, 0, 0}, {0, 4, 0}, {0, 4, 4}, // wall
+                                  {0, 2, 0}, {0, 2, 0}, {0, 2, 0}}); // degenerate
+        check(support_faces(mixed).size() == 2, "Duplicate, downward, wall or degenerate support retained");
+        check(support_faces({{0, 0, 0}, {0, 0, 1}, {1, 1, 1}}).size() == 1 &&
+                  support_faces({{0, 0, 0}, {0, 0, 1}, {1, 1.1f, 1}}).empty(),
+              "Character slope limit changed");
+        SupportPatch dynamic;
+        dynamic.id = support_id("test_lv001", "fb_streaming_01_123.bytes", 8, 0x20000000);
+        dynamic.chunk = "fb_streaming_01_123.bytes";
+        dynamic.faces = support;
+        dynamic.collision = mixed;
+        dynamic.activation = {{"kind", "unknown"}};
+        auto serialized = Json::from_cbor(Json::to_cbor(Json(dynamic)));
+        auto restored = serialized.get<SupportPatch>();
+        check(restored.faces.size() == 2 && restored.collision.size() == mixed.size() &&
+                  restored.faces[0].neighbours[2] == 1 && restored.activation.at("kind") == "unknown",
+              "Dynamic support lost geometry, topology or uncertainty during worker transit");
+        check(dynamic.id == support_id("test_lv001", dynamic.chunk, 8, 0x20000000) &&
+                  dynamic.id != support_id("test_lv002", dynamic.chunk, 8, 0x20000000) &&
+                  dynamic.id != support_id("test_lv001", dynamic.chunk, 9, 0x20000000),
+              "Dynamic support identity is unstable or aliases another scene/row");
+        serialized["collision"].get_binary().push_back(0);
+        rejects([&] { serialized.get<SupportPatch>(); });
+        std::vector<SupportPatch> patches{dynamic};
+        Geometry old_mesh;
+        old_mesh.faces.push_back({{{-1, 2, -1}, {-1, 2, 3}, {3, 2, 3}, {3, 2, -1}}});
+        Json covered = Json::object();
+        remove_covered_support_faces(patches, old_mesh, covered);
+        check(patches[0].faces.empty() && patches[0].collision.size() == mixed.size() && covered.at("covered_faces") == 2,
+              "Covered dynamic supports were duplicated or obstruction geometry was lost");
+        patches = {dynamic};
+        old_mesh.faces[0].points[0].y = 4;
+        remove_covered_support_faces(patches, old_mesh, covered);
+        check(!patches[0].faces.empty(), "Different elevation was treated as existing navigation coverage");
+        auto duplicate = dynamic;
+        duplicate.id = support_id("test_lv001", dynamic.chunk, 9, 0x20000000);
+        patches = {dynamic, duplicate};
+        deduplicate_support_patches(patches, covered);
+        check(patches.size() == 1 && patches[0].provenance.at("duplicate_sources").size() == 1,
+              "Identical support instance was duplicated or lost its source");
+        duplicate.activation["condition"] = {{"kind", "map_var"}, {"key", 574}, {"value", 1}};
+        patches = {dynamic, duplicate};
+        deduplicate_support_patches(patches, covered);
+        check(patches.size() == 2, "Mutually exclusive support sources were merged");
+        rejects([&] { support_faces(floor, [] { return true; }); });
+        Json support_counts = Json::object();
+        rejects([&] { support_shapes(Bytes(16), Bytes(16), support_counts); });
         // Retained installed LevelData wall record (resource 29286495), with
         // the enclosing list count narrowed to this one complete group.
         const std::string wall_hex="2b0100000008028819e7c47232b743264af0c4c0794b420000d0410094b03f0200000000ff000000000000000000010000000a028819e7c47232b743264af0c4c07947420000c8410050c23e000172f2b0437272bd43ffffffff02000000a1fbe3c41344f0c46f37eac43850f0c4000000400000a0400200000072f2b04372f2b643feffffff2d3451d309000000925f0100";
@@ -29,13 +268,101 @@ int main() {
               std::abs(walls[0].low-353.8941f)<.001f && std::abs(walls[0].x0+1823.8634f)<.001f,
               "Authored air wall lost its shape or scripted condition");
         wall_bytes.pop_back();rejects([&]{collision_walls(wall_bytes);});
-        Json collision_counts=Json::object();rejects([&]{collision_shapes(Bytes(16),Bytes(16),29286495,collision_counts);});
+        Json collision_counts = Json::object();
+        rejects([&] { collision_shapes(Bytes(16), Bytes(16), collision_counts); });
+        constexpr unsigned railing = 0x9180A;
+        check(supported_static_collider(true, 1, railing) && supported_static_collider(true, 1, 0) &&
+                  supported_static_collider(false, 1, 0),
+              "Known static box or mesh rejected");
+        check(!supported_static_collider(false, 1, railing) && !supported_static_collider(true, 3, railing) &&
+                  !supported_static_collider(true, 0, 0) && !supported_static_collider(false, 3, 0),
+              "Box modifiers leaked to mesh, trigger or disabled collider");
+        for (auto bit : {1u, 16u, 32u, 64u, 1024u, 1u << 31})
+            check(!supported_static_collider(true, 1, railing | bit), "Unknown or unsafe collider flag accepted");
         const std::string bridge_hex="1ab6aa030004000000b6aa030003000000d9691509cdf46366971a3f5d050000009700fa4c01040000803f00c6aa0300";
         Bytes bridge_bytes;
         for(size_t i=0;i<bridge_hex.size();i+=2)bridge_bytes.push_back(std::uint8_t(std::stoul(bridge_hex.substr(i,2),nullptr,16)));
         check(interactive_model_reference(bridge_bytes,240310,240310)==240326,
               "Variable template prefix displaced authored Wuling bridge model");
         bridge_bytes.pop_back();rejects([&]{interactive_model_reference(bridge_bytes,240310,240310);});
+        // Variable component diffs must be decoded before the optional model.
+        const std::string variant_hex = "b9b003000e0000000000000000020000000000010200000011b40100010500000002ca5b0200020700000001000000020000000000000000db5a02000244b40200020600000000000000024cb40200020200000000000000024ca90300020500000001000000020000000000000000feffffff029b9d0400020100000001000000020100000000000000feffffff27b4010001020000000245910300020100000001000000020000000000000000feffffff02da630400020100000001000000020000000000000000feffffff0000000000000000000000000000000000000000000000000000003f0000000004000000000000000000000000000201bcb003000200000000000200ffffffff";
+        auto with_variant = bridge_bytes;
+        with_variant.push_back(0); // restore the deliberately truncated base prefix
+        for(size_t i=0;i<variant_hex.size();i+=2)
+            with_variant.push_back(std::uint8_t(std::stoul(variant_hex.substr(i,2),nullptr,16)));
+        check(interactive_model_reference(with_variant,240310,241849)==241852,
+              "Variable component overrides displaced modelId");
+        with_variant.pop_back();
+        rejects([&]{interactive_model_reference(with_variant,240310,241849);});
+        Bytes spline{7,0};
+        auto append_spline = [&]<typename T>(T value) {
+            auto p = reinterpret_cast<const std::uint8_t *>(&value);
+            spline.insert(spline.end(),p,p+sizeof(T));
+        };
+        append_spline(0u); append_spline(1u); append_spline(1.f); append_spline(2u);
+        for (unsigned k=0;k<2;++k) {
+            for(float v : {float(k),2.f*k,3.f*k,0.f,0.f,0.f,0.f,0.f,0.f,0.f,0.f,0.f,1.f,1.f})
+                append_spline(v);
+        }
+        for(float v:{10.f,20.f,30.f,0.f,90.f,0.f}) append_spline(v);
+        append_spline(42u);
+        auto poses=platform_spline(spline,42);
+        check(!poses.closed && poses.points.size()==2 && std::abs(poses.points[1].x-13)<.0001f &&
+                  std::abs(poses.points[1].y-22)<.0001f && std::abs(poses.points[1].z-29)<.0001f,
+              "Open rotated spline was offset by the entity root or used the wrong Euler order");
+        rejects([&]{platform_spline(spline,43);});
+        auto duplicate_spline=spline; duplicate_spline.insert(duplicate_spline.end(),spline.begin(),spline.end());
+        rejects([&]{platform_spline(duplicate_spline,42);});
+        auto curved_spline=spline;
+        float tangent=1.f; std::memcpy(curved_spline.data()+18+12,&tangent,4);
+        rejects([&]{platform_spline(curved_spline,42);});
+        spline.pop_back(); rejects([&]{platform_spline(spline,42);});
+        Connection moving{"platform",123,0,{{0,0,0},{0,10,0}}};
+        moving.platform_decks={support,support}; moving.platform_legs={{{0,1}}};
+        auto moving_json=Json(moving); auto restored_moving=moving_json.get<Connection>();
+        check(restored_moving.platform_decks.size()==2 && restored_moving.platform_legs.size()==1 &&
+                  restored_moving.platform_legs[0][0]==0 && restored_moving.platform_legs[0][1]==1,
+              "One-way platform pose geometry changed during serialization");
+        moving_json["platform_legs"]={{1,2}}; rejects([&]{moving_json.get<Connection>();});
+        moving_json["platform_legs"]={{0,1}}; moving_json["platform_decks"].erase(1);
+        rejects([&]{moving_json.get<Connection>();});
+        // A manual state is an actual knot, not an assumed two-way journey.
+        // Its full collider stays in first-pose world coordinates; every deck
+        // keeps the physical top/root offset when translated to another state.
+        auto manual_poses=manual_platform_poses(456,{{0,-10,0},{0,0,0},{5,10,0}},1,2,floor);
+        check(manual_poses.platform_motion=="callable_waypoints" && manual_poses.platform_state_indices==std::vector<int>{1,2} &&
+                  manual_poses.platform_legs.empty() && manual_poses.platform_access.empty() && manual_poses.platform_collision.size()==floor.size() &&
+                  manual_poses.platform_decks.size()==2 && manual_poses.platform_decks[1][0].points[0].x==5 &&
+                  manual_poses.platform_decks[1][0].points[0].y==12,
+              "Manual poses invented motion, lost state identity or changed physical top offset");
+        auto unbound=Json(manual_poses).get<Connection>();
+        check(unbound.platform_legs.empty() && unbound.platform_state_indices==manual_poses.platform_state_indices,
+              "Unbound manual geometry became a usable transport on replay");
+        rejects([&]{manual_platform_poses(456,{{0,0,0},{0,10,0}},0,2,floor);});
+        rejects([&]{manual_platform_poses(456,{{0,0,0},{0,0,0}},0,1,floor);});
+        rejects([&]{manual_platform_poses(456,{{0,0,0},{0,10,0}},0,1,{});});
+        ManualPlatformAccess operation;
+        operation.id=789;operation.script_id=1001;operation.slot_id=3;operation.operation_id=9001;
+        operation.from=0;operation.to=1;operation.position={1,2,1};
+        operation.binding="script-owned-exclusive-platform+unique-dock-assignment";operation.source="fixture";
+        operation.operation_component="Beyond.Gameplay.Core.InteractiveSimpleStateSwitchComponent";
+        operation.operation_region={{"shape","sphere"},{"center",{1,2,1}},{"radius",1.2},
+                                    {"space","world-player-body"},{"direction_checks",false}};
+        manual_poses.platform_access.push_back(operation);manual_poses.platform_legs.push_back({0,1});
+        auto bound_json=Json(manual_poses);auto bound=bound_json.get<Connection>();
+        check(bound.platform_access.size()==1 && bound.platform_access[0].operation_id==9001 &&
+                  bound.platform_access[0].regions.empty() && bound.platform_legs.size()==1 &&
+                  bound.platform_access[0].operation_region.at("radius")==1.2,
+              "Manual operation identity, direction or actual interaction sphere changed on replay");
+        auto invalid=bound_json;invalid["platform_access"][0]["to"]=0;
+        rejects([&]{invalid.get<Connection>();});
+        invalid=bound_json;invalid["platform_legs"].push_back({1,0});
+        rejects([&]{invalid.get<Connection>();});
+        invalid=bound_json;invalid["platform_access"][0]["operation_region"]["radius"]=-1;
+        rejects([&]{invalid.get<Connection>();});
+        invalid=bound_json;invalid["platform_state_indices"]={1,1};
+        rejects([&]{invalid.get<Connection>();});
         std::array<std::uint8_t, 32> key{};
         for (unsigned i = 0; i < 32; ++i)
             key[i] = static_cast<std::uint8_t>(i);
@@ -77,22 +404,59 @@ int main() {
         packet["points"] = Json::array();
         packet["buttons"] = Json::array();
         rejects([&] { packet.get<Connection>(); });
+        Connection gate{"door", 990, 0, {{1, 2, 3}, {1, 2, 3}}};
+        Json envelope = {{"shape", 1},
+                         {"center", {{"x", 1}, {"y", 2}, {"z", 3}}},
+                         {"size", {{"x", 4}, {"y", 6}, {"z", 2}}}};
+        auto volume = door_envelope(envelope, {10, 20, 30}, {0, 90, 0}, {.7f, .7f, .7f});
+        check(std::abs(volume.center.x - 12.1f) < .001f && std::abs(volume.center.y - 21.4f) < .001f &&
+                  std::abs(volume.center.z - 29.3f) < .001f && std::abs(volume.axes[0].z + 1.4f) < .001f &&
+                  std::abs(volume.axes[1].y - 2.1f) < .001f,
+              "Door model scale or rotation ignored");
+        Json nav_obstacle={{"obstacleShape",0},{"localCenter",{1,2,3}},{"localRotation",{0,90,0}},
+                           {"size",{4,6,2}}};
+        auto nav_box=navigation_obstacle_box(nav_obstacle,{10,20,30},{0,90,0},{.7f,.7f,.7f});
+        check(std::abs(nav_box.center.x-12.1f)<.001f && std::abs(nav_box.axes[0].x+1.4f)<.001f &&
+                  std::abs(nav_box.axes[2].z+.7f)<.001f,"Navigation obstacle local rotation was discarded");
+        nav_obstacle["localRotation"]={0,45,0};
+        rejects([&]{navigation_obstacle_box(nav_obstacle,{},{},{1,1,2});});
+        rejects([&] { door_envelope(envelope, {}, {}, {0, 1, 1}); });
+        envelope["shape"] = 0;
+        rejects([&] { door_envelope(envelope, {}, {}, {1, 1, 1}); });
+        gate.blockers.push_back({{1, 4, 3}, {Point{2, 0, 0}, Point{0, 3, 0}, Point{0, 0, .2f}}});
+        auto door_packet = Json::from_cbor(Json::to_cbor(Json(gate)));
+        auto restored_gate = door_packet.get<Connection>();
+        check(restored_gate.blockers.size() == 1 && restored_gate.blockers[0].axes[1].y == 3,
+              "Door geometry lost in worker packet");
+        door_packet["blockers"][0]["axes"][0] = {0, 0, 0};
+        rejects([&] { door_packet.get<Connection>(); });
+        door_packet = Json(gate);
+        door_packet["blockers"][0]["axes"][0] = {2, 1, 0};
+        rejects([&] { door_packet.get<Connection>(); });
         Connection bridge{"bridge", 101, 0, {{0, 0, 0}, {30, 8, 0}}};
         NavigationFace deck;
         deck.count = 3;
         deck.points = {Point{0, 0, 0}, Point{30, 8, 0}, Point{30, 8, 3}};
         bridge.deck.push_back(deck);
+        bridge.deck_collision={Point{0,0,0},Point{30,8,0},Point{30,8,3}};
         packet = Json::from_cbor(Json::to_cbor(Json(bridge)));
         auto restored_bridge = packet.get<Connection>();
         check(restored_bridge.deck.size() == 1 && restored_bridge.deck[0].points[1].y == 8 &&
-                  restored_bridge.deck[0].neighbours[0] == -1,
+                  restored_bridge.deck[0].neighbours[0] == -1 && restored_bridge.deck_collision.size()==3 &&
+                  restored_bridge.deck_collision[1].y==8,
               "Conditional bridge deck lost its shape or topology in transit");
         packet["deck"][0]["neighbours"][0] = 999;
         rejects([&] { packet.get<Connection>(); });
         packet["deck"] = Json::array();
         rejects([&] { packet.get<Connection>(); });
+        packet=Json(bridge);packet["deck_collision"].push_back({0,0,0});
+        rejects([&] { packet.get<Connection>(); });
+        packet=Json(bridge);packet["deck_collision"][0][1]=nullptr;
+        rejects([&] { packet.get<Connection>(); });
         check(classify_template("int_lifter_button").at(0) == "switch",
               "A lift button was classified as a second lift");
+        check(classify_template("int_switch_doorunion_v2").at(0) == "switch",
+              "A door control panel was classified as a blocking door");
         std::cout << "Native archive and device metadata tests passed\n";
         return 0;
     } catch (const std::exception &error) {

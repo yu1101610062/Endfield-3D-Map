@@ -1,0 +1,26 @@
+{
+  "source": "MemoryPack.Beyond.dll script-trigger-volume formatter .cctor 0x185db0830; complete native dictionary capacity 3; module methodPointers 0x18fae9b40",
+  "entries": [
+    {
+      "tag": 0,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_LevelScriptTriggerVolumeDataForKickableInteractiveForMemoryPack",
+      "data_class": "Beyond.Gameplay.LevelScriptTriggerVolumeDataForKickableInteractive",
+      "slot": "0x18f132438",
+      "evidence_va": "0x185db090d"
+    },
+    {
+      "tag": 1,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_LevelScriptTriggerVolumeDataForLeaderForMemoryPack",
+      "data_class": "Beyond.Gameplay.LevelScriptTriggerVolumeDataForLeader",
+      "slot": "0x18f1324c0",
+      "evidence_va": "0x185db0933"
+    },
+    {
+      "tag": 2,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_LevelScriptTriggerVolumeDataForTeamForMemoryPack",
+      "data_class": "Beyond.Gameplay.LevelScriptTriggerVolumeDataForTeam",
+      "slot": "0x18f1324b0",
+      "evidence_va": "0x185db0959"
+    }
+  ]
+}

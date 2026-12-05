@@ -95,6 +95,8 @@ Json classify_template(std::string name) {
         return {"switch", "呼梯按钮"};
     if (includes(name, {"switch_mushroom"}))
         return {"switch", "蘑菇开关"};
+    if (name.starts_with("int_switch_"))
+        return {"switch", "开关／控制器"};
     if (includes(name, {"lifter", "elevator", "forklift"}))
         return {"lift", "升降装置"};
     if (includes(name, {"bridge", "gantry", "crane"}))
@@ -124,7 +126,7 @@ Json classify_template(std::string name) {
     return {"device", "交互装置"};
 }
 Json build_mechanisms(const Json &levels, const Json &registry, const Json &marks, const Json &track,
-                      std::vector<std::string> &warnings) {
+                      std::vector<std::string> &warnings, bool include_all_interactives) {
     require(levels.is_object() && registry.is_object() && marks.is_object() && track.is_object(),
             "Invalid installed mechanism tables");
     Json result = Json::object();
@@ -169,8 +171,10 @@ Json build_mechanisms(const Json &levels, const Json &registry, const Json &mark
             return;
         auto name = row.value("detailId", std::string());
         auto category = classify_template(name);
-        if (category.is_null())
+        const bool displayable=!category.is_null();
+        if (!displayable && !include_all_interactives)
             return;
+        if(!displayable)category={"device","交互实体"};
         const bool scripted = !script.empty();
         auto scene = scene_of(scripted ? script : id),
              uid = scripted ? "script:" + script + ":" + slot : "entity:" + id;
@@ -186,11 +190,22 @@ Json build_mechanisms(const Json &levels, const Json &registry, const Json &mark
                                  {"label", category[1]},
                                  {"position", p},
                                  {"template_id", name},
+                                 {"displayable", displayable},
                                  {"entity_id", scripted ? Json() : Json(id)},
                                  {"rotation", point(row.value("rotation", Json()))},
                                  {"tier_index", tier},
                                  {"targets", Json::array()},
                                  {"state", "unknown"}});
+        if (scripted) {
+            // Keep the native script identity; it can be resolved when loaded.
+            // Do not mistake a slot number for a world entity ID.
+            try {
+                result[scene].back()["script_id"] = std::stoull(script);
+                result[scene].back()["slot_id"] = std::stoul(slot);
+            } catch (const std::exception &) {
+                warnings.push_back("Invalid script mechanism identity: " + uid);
+            }
+        }
     };
     auto world_rows = registry.value("worldEntityBriefInfos", Json::object());
     for (auto &[id, row] : world_rows.items())

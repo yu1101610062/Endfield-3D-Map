@@ -37,8 +37,17 @@ public:
     SampleState sample_state();
     // Unity main thread only. Reads a bounded request prefix, never creates or
     // activates entities. The caller advances its cursor by the returned count.
+    // Loaded entities include bounded raw interaction-site candidates. Verified
+    // trigger geometry alone does not establish a reachable operation stance.
     std::vector<mechanisms::Observation> read_mechanisms(std::span<const mechanisms::Request>,
                                                        std::size_t max_records = 8);
+    // Main-character body/feet mapping, independent of nearby loaded devices.
+    // A zero-id observation is diagnostic context, never a mechanism state.
+    mechanisms::Observation read_player_interaction_origin();
+    // Unity main thread only. The caller deduplicates authored map/key pairs;
+    // missing or unsynchronized variables remain unknown, with explicit source.
+    std::vector<mechanisms::MapVarObservation> read_map_vars(
+        std::span<const mechanisms::MapVarRequest>, std::size_t max_records = 8);
     CameraAxes camera_axes();
     std::string last_error() const;
 

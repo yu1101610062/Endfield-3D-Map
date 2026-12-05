@@ -24,6 +24,8 @@ class SerializedFile {
     unsigned format = 0;
     std::string unity_version;
     std::vector<UnityObject> objects;
+    // External PPtr file IDs are one-based indices into this serialized table.
+    std::vector<std::string> external_names;
     explicit SerializedFile(View);
     int class_id(const UnityObject &object) const {
         return types.at(object.type).class_id;

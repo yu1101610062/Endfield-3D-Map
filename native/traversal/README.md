@@ -17,7 +17,7 @@
 
 可选 `--obstacles <solid-prefix>` 加入独立的真实固体碰撞网格，保留竖直墙面。也可用 `python pack_obstacles.py <旧traversal.bin> <solid-prefix> <新traversal.bin>` 保留原有蘑菇、空气墙和支撑数据。solid JSON 必须含相同的 scene/version、origin、radius、halfHeight、triangles，NPZ 为世界坐标三角形。导出器负责排除触发器、任务阶段变体和未确认的碰撞选项。半径描述导出范围，不意味着范围内没有遗漏碰撞或实时危险。
 
-`python prepare_solids.py <decoded-physics-prefix> <scene-id> <resource-version> <solid-prefix>` 筛选基础分区、已知非触发布局和碰撞选项。除零选项外，资源版本 29286495 的静态盒子可保留已核实的 Unwalkable、Unclimbable、IgnoreCamera 等组合；它们不表示忽略角色碰撞。动态、可破坏、IgnoreCollider、未知选项、触发器和阶段变体仍不作为已确认静态实体。不接收目标、角色位置或路线参数。输入 NPZ 还需 ids（每面对应的形状编号）；形状 JSON 需 key、flags、layer，后者不能当作已验证的 Unity 碰撞层掩码。未知值排除后仍不能宣称周围为空。
+`python prepare_solids.py <decoded-physics-prefix> <scene-id> <resource-version> <solid-prefix>` 筛选基础分区、已知非触发布局和碰撞选项。资源版本用于标识缓存。静态盒子可保留已核实的 Unwalkable、Unclimbable、IgnoreCamera 等组合，这些选项不表示忽略角色碰撞。动态、可破坏、IgnoreCollider、未知选项、触发器和阶段变体仍不作为已确认静态实体。不接收目标、角色位置或路线参数。输入 NPZ 还需 ids（每面对应的形状编号）；形状 JSON 需 key、flags、layer，后者不能当作已验证的 Unity 碰撞层掩码。未知值排除后仍不能宣称周围为空。
 
 旧导出在解码前已过滤这些盒子时，用 `restore_static_boxes.py <旧solid-prefix> <excluded-shapes.json> <新solid-prefix>` 按原始定向变换恢复，然后 `pack_obstacles.py` 重新打包。复现、版本证据及护栏回归见 [NAVIGATION_RAILINGS.md](../../docs/NAVIGATION_RAILINGS.md)。
 

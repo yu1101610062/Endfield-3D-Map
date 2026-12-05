@@ -29,7 +29,7 @@ if (triangles.shape != (meta["triangles"], 3, 3) or ids.shape != (len(triangles)
 keep = np.zeros(len(shapes), dtype=bool)
 counts = Counter()
 for i, shape in enumerate(shapes):
-    reason = exclusion_reason(shape, args.version)
+    reason = exclusion_reason(shape)
     if reason:
         counts[reason] += 1
     else:
@@ -42,7 +42,7 @@ out = {"scene": args.scene, "version": args.version, "origin": meta["origin"],
        "radius": meta["radius"], "halfHeight": meta["halfHeight"],
        "triangles": len(triangles), "complete": False, "counts": dict(counts),
        "unresolved": meta.get("unresolved", []),
-       "filter": "base _0_0, enabled/nontrigger; zero options or version-verified static box modifiers",
+       "filter": "base _0_0, enabled/nontrigger, zero options or known static box modifiers",
        "limitations": "No live activation or player-layer mask; omitted shapes are unknown space"}
 np.savez(args.output.with_suffix(".npz"), triangles=triangles)
 args.output.with_suffix(".json").write_text(json.dumps(out, indent=2), encoding="utf-8")

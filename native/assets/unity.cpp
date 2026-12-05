@@ -173,6 +173,20 @@ SerializedFile::SerializedFile(View source) : bytes(source) {
                 "Invalid Unity object range");
         objects.push_back({id, size_t(start + offset), length, type});
     }
+    // Script-type identifiers precede the external serialized-file table.
+    auto scripts = count(r, 65536);
+    for (size_t i = 0; i < scripts; ++i) {
+        r.skip(4);
+        r.skip(8); // format >= 17 always stores the 64-bit local object ID
+    }
+    auto externals = count(r, 65536);
+    for (size_t i = 0; i < externals; ++i) {
+        r.cstr(); // historical asset-path string, normally empty
+        r.skip(16 + 4); // GUID and external reference type
+        auto name = r.cstr();
+        require(name.size() <= 4096, "Invalid external Unity path");
+        external_names.push_back(std::move(name));
+    }
     require(r.pos <= start, "Unity metadata overlaps object data");
 }
 Json SerializedFile::read(const UnityObject &object) const {

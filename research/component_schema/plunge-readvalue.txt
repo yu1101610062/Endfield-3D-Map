@@ -1,0 +1,88 @@
+0x185a42a20 mov qword ptr [rsp + 8], rbx
+0x185a42a25 push rdi
+0x185a42a26 sub rsp, 0x20
+0x185a42a2a cmp dword ptr [rdx + 0x30], 0x10
+0x185a42a2e mov rbx, rdx
+0x185a42a31 mov rdi, rcx
+0x185a42a34 jl 0x186683200
+0x185a42a3a mov rax, qword ptr [rbx + 0x50]
+0x185a42a3e mov edx, 0x10
+0x185a42a43 mov rcx, rbx
+0x185a42a46 movups xmm0, xmmword ptr [rax]
+0x185a42a49 movups xmmword ptr [rdi], xmm0
+0x185a42a4c call 0x1843ea7e0 ;
+0x185a42a51 mov rbx, qword ptr [rsp + 0x30]
+0x185a42a56 mov rax, rdi
+0x185a42a59 add rsp, 0x20
+0x185a42a5d pop rdi
+0x185a42a5e ret
+0x185a42a5f int3
+0x185a42a60 sub rsp, 0x28
+0x185a42a64 mov rax, rcx
+0x185a42a67 mov rcx, qword ptr [rip + 0xa623922]
+0x185a42a6e mov rcx, qword ptr [rcx + 0x50]
+0x185a42a72 test rcx, rcx
+0x185a42a75 jne 0x186683216
+0x185a42a7b xor eax, eax
+0x185a42a7d add rsp, 0x28
+0x185a42a81 ret
+0x185a42a82 int3
+0x185a42a83 int3
+0x185a42a84 int3
+0x185a42a85 int3
+0x185a42a86 int3
+0x185a42a87 int3
+0x185a42a88 int3
+0x185a42a89 int3
+0x185a42a8a int3
+0x185a42a8b int3
+0x185a42a8c int3
+0x185a42a8d int3
+0x185a42a8e int3
+0x185a42a8f int3
+0x185a42a90 push rbx
+0x185a42a92 sub rsp, 0x20
+0x185a42a96 cmp byte ptr [rip + 0xa62bbba], 0
+0x185a42a9d mov rbx, rcx
+0x185a42aa0 je 0x185a42aff
+0x185a42aa2 mov rcx, qword ptr [rip + 0x975ded7] ; Beyond.Gameplay.Actions.Param`1<Beyond.GEnums.GuideCompleteType>
+0x185a42aa9 cmp dword ptr [rcx + 0xe0], 0
+0x185a42ab0 je 0x185a42b20
+0x185a42ab2 mov rdx, qword ptr [rip + 0x975debf] ;
+0x185a42ab9 xor ecx, ecx
+0x185a42abb call 0x185572a90 ;
+0x185a42ac0 lea rcx, [rbx + 0x98]
+0x185a42ac7 mov qword ptr [rbx + 0x98], rax
+0x185a42ace call 0x180014790 ;
+0x185a42ad3 mov dword ptr [rbx + 0x18], 1
+0x185a42ada mov dword ptr [rbx + 0x1c], 2
+0x185a42ae1 mov dword ptr [rbx + 0x20], 1
+0x185a42ae8 mov dword ptr [rbx + 0x84], 1
+0x185a42af2 mov byte ptr [rbx + 0x88], 1
+0x185a42af9 add rsp, 0x20
+0x185a42afd pop rbx
+0x185a42afe ret
+0x185a42aff lea rcx, [rip + 0x975de72] ;
+0x185a42b06 call 0x180043d70 ;
+0x185a42b0b lea rcx, [rip + 0x975de6e] ; Beyond.Gameplay.Actions.Param`1<Beyond.GEnums.GuideCompleteType>
+0x185a42b12 call 0x180043d70 ;
+0x185a42b17 mov byte ptr [rip + 0xa62bb39], 1
+0x185a42b1e jmp 0x185a42aa2 ;
+0x185a42b20 call 0x180014160 ;
+0x185a42b25 jmp 0x185a42ab2 ;
+0x185a42b27 int3
+0x185a42b28 int3
+0x185a42b29 int3
+0x185a42b2a int3
+0x185a42b2b int3
+0x185a42b2c int3
+0x185a42b2d int3
+0x185a42b2e int3
+0x185a42b2f int3
+0x185a42b30 push rbx
+0x185a42b32 sub rsp, 0x20
+0x185a42b36 cmp byte ptr [rip + 0xa631959], 0
+0x185a42b3d mov rbx, rcx
+0x185a42b40 je 0x185a42b65
+0x185a42b42 mov rcx, qword ptr [rip + 0x973a8bf] ; Beyond.Gameplay.Core.SkillAlertData
+0x185a42b49 call 0x180013990 ;

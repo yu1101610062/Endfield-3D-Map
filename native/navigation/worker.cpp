@@ -19,6 +19,7 @@ void Worker::reset() {
     latest.reset();
     result.reset();
     off_route_since = 0;
+    support_retry_ms = 0;
     suppressed = false;
     channel->latest.store({});
     dirty = true;
@@ -53,6 +54,21 @@ std::shared_ptr<const Route> Worker::submit(std::shared_ptr<const Scene> scene, 
     const bool request_changed = !latest || latest->scene != scene ||
         latest->sample.generation != s.generation || !same_target(latest->sample.target, s.target) ||
         latest->offset != offset;
+    // A phase can introduce a wall outside the route's standing-surface IDs.
+    // Rebuild collision for a confirmed load-state change; temporary unread
+    // samples keep the reference corridor and do not trigger repeated work.
+    bool supports_changed=false;
+    if (!request_changed && result && mechanisms_changed && mechanisms && scene &&
+        !mechanisms->stale && !scene->supports.empty()) {
+        std::map<std::uint64_t,mechanisms::Availability> after;
+        for(const auto &d : mechanisms->devices) after[d.id]=d.availability;
+        for(const auto &patch : scene->supports) {
+            auto b=after.contains(patch.id)?after[patch.id]:mechanisms::Availability::unknown;
+            const bool included=std::binary_search(result->active_supports.begin(),result->active_supports.end(),patch.id);
+            if(b!=mechanisms::Availability::unknown && (b==mechanisms::Availability::open)!=included)
+                supports_changed=true;
+        }
+    }
     // Polling an unrelated switch is not a new user navigation request. Keep
     // manual cancellation latched while retaining the newest observations for
     // a later explicit target/floor/scene change; preserve its cancelled UI.
@@ -72,6 +88,7 @@ std::shared_ptr<const Route> Worker::submit(std::shared_ptr<const Scene> scene, 
         suppressed = false;
         result.reset();
         off_route_since = 0;
+        support_retry_ms = 0;
         channel->latest.store({});
     }
     const Point player{s.x, s.y, s.z};
@@ -93,16 +110,17 @@ std::shared_ptr<const Route> Worker::submit(std::shared_ptr<const Scene> scene, 
                 current = std::move(advanced);
                 ++follow_updates;
                 off_route_since = 0;
+                support_retry_ms = 0;
             } else {
                 if (!off_route_since) off_route_since = s.received_ms;
                 current->updating = true;
             }
             const auto checked = refresh_route_state(*current, mechanisms.get(), scene->id, s.generation);
-            blocked = checked.availability == RouteAvailability::blocked;
+            blocked = checked.availability == RouteAvailability::blocked || supports_changed;
             if (blocked) {
                 current->updating = true;
-                if (!running && !dirty) {
-                    reason = "route-device-blocked";
+                if (!running && !dirty && (!support_retry_ms || s.received_ms>=support_retry_ms)) {
+                    reason = supports_changed ? "scene-support-changed" : "route-device-blocked";
                     reason_device = checked.device;
                     ++epoch; ++restarts;
                     dirty = true;
@@ -131,7 +149,10 @@ std::shared_ptr<const Route> Worker::submit(std::shared_ptr<const Scene> scene, 
                                    s.received_ms-off_route_since < 600;
     // No route yet: coalesce state observations into the running job. Do not
     // cancel costly indexing/search each time an unrelated device changes.
-    const bool retry_state = mechanisms_changed && !corridor && !running;
+    const bool geometric_dead_end=result && result->error=="navigation-graph-disconnected";
+    const bool support_retry_due=!support_retry_ms || s.received_ms>=support_retry_ms;
+    const bool retry_state = mechanisms_changed && !corridor && !running &&
+                             support_retry_due && (!geometric_dead_end || supports_changed);
     if (retry_state && !request_changed && s.target.status == TrackingStatus::tracked) {
         reason = "mechanism-state-retry";
         reason_device = 0;
@@ -139,7 +160,8 @@ std::shared_ptr<const Route> Worker::submit(std::shared_ptr<const Scene> scene, 
     if (request_changed || mechanisms_changed || dirty || s.received_ms != latest->sample.received_ms) {
         latest = Input{std::move(scene), s, offset, epoch.load(), std::move(mechanisms)};
         dirty = dirty || request_changed ||
-            (!running && !blocked && (retry_state || (!following && !stationary && !deviation_pending)));
+            (!running && !blocked && support_retry_due &&
+             (retry_state || (!following && !stationary && !deviation_pending)));
         if (stationary || following) result_ms = s.received_ms;
         if (!background.joinable()) background = std::thread(&Worker::run, this);
         if (dirty) wake.notify_one();
@@ -256,6 +278,24 @@ void Worker::run() {
             std::unique_lock lock(mutex);
             running = false;
             if (!cancelled()) {
+                // Retain the outcome as well as the trigger. A fast retry must
+                // not erase the duration and budget reason of an expensive job.
+                if (auto previous=channel->history.load()) {
+                    auto history=*previous;
+                    for (auto &entry:history) if(entry.value("query",std::uint64_t{})==queries) {
+                        entry["finished_ms"]=GetTickCount64();
+                        entry["status"]=int(route.status);
+                        entry["error"]=route.error;
+                        entry["distance"]=route.distance;
+                        if (auto progress=channel->latest.load(); progress && progress->request==input.epoch)
+                            entry["planning"]=progress_json(*progress);
+                        break;
+                    }
+                    channel->history.store(std::make_shared<const assets::Json>(std::move(history)));
+                }
+                const bool support_missing=route.status==Status::airborne ||
+                    (route.status==Status::conditions_unconfirmed && route.error=="current-support-unconfirmed");
+                support_retry_ms=support_missing?(latest?latest->sample.received_ms:input.sample.received_ms)+1000:0;
                 if (latest && (route.status == Status::ready || route.status == Status::arrived)) {
                     const auto &s = latest->sample;
                     refresh_route_state(route, latest->mechanisms.get(), latest->scene->id, s.generation);
@@ -281,9 +321,18 @@ void Worker::run() {
                         ++restarts;
                     }
                     result = std::move(current);
-                } else if (route.status != Status::airborne || !result || result->status != Status::ready) {
+                } else if (support_missing && result && result->status==Status::ready) {
+                    auto reference=std::make_shared<Route>(*result);
+                    reference->updating=true;
+                    reference->support_pending=true;
+                    if(latest) refresh_route_state(*reference,latest->mechanisms.get(),latest->scene->id,
+                                                   latest->sample.generation);
+                    result=std::move(reference);
+                    dirty=false;
+                } else {
                     result = std::make_shared<Route>(std::move(route));
-                    if (latest && input.mechanisms && latest->mechanisms &&
+                    if (support_missing) dirty=false;
+                    if (!support_missing && latest && input.mechanisms && latest->mechanisms &&
                         (input.mechanisms->revision != latest->mechanisms->revision ||
                          input.mechanisms->stale != latest->mechanisms->stale)) {
                         dirty = true;

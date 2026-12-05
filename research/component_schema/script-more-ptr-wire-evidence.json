@@ -1,0 +1,200 @@
+{
+  "evidence_kind": "offline-native-disassembly",
+  "module_method_pointers": "0x18fae9b40",
+  "generic_method_pointers": "0x18d6addd0",
+  "generic_method_table_record_size": 16,
+  "value_fields": [
+    {
+      "value_type": "Beyond.Gameplay.Core.AirWallPtr",
+      "context": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_Core_AirWallPtr_ForMemoryPack.constValue",
+      "parent_deserialize": "0x185a5e7f0",
+      "wire": "unmanaged",
+      "size": 24,
+      "fields": [
+        {
+          "name": "useSlotId",
+          "offset": 0,
+          "type": "bool"
+        },
+        {
+          "name": "logicId",
+          "offset": 8,
+          "type": "u64"
+        },
+        {
+          "name": "slotId",
+          "offset": 16,
+          "type": "u32"
+        }
+      ],
+      "list_deserialize": "0x184f4b6b0",
+      "list_elements": "registered-wrapper",
+      "wrapper": {
+        "deserialize": "0x185c18480",
+        "object_header": 3,
+        "fields": [
+          "u64 logicId",
+          "u32 slotId",
+          "bool useSlotId"
+        ]
+      }
+    },
+    {
+      "value_type": "Beyond.Gameplay.Core.SpawnerPtr",
+      "context": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_Core_SpawnerPtr_ForMemoryPack.constValue",
+      "parent_deserialize": "0x185c09cf0",
+      "wire": "unmanaged",
+      "size": 8,
+      "fields": [
+        {
+          "name": "id",
+          "offset": 0,
+          "type": "u64"
+        }
+      ],
+      "list_deserialize": "0x189a58e30",
+      "list_elements": "registered-wrapper",
+      "wrapper": {
+        "deserialize": "0x18b3a87e4",
+        "object_header": 1,
+        "fields": [
+          "u64 id"
+        ]
+      }
+    },
+    {
+      "value_type": "Beyond.Gameplay.Core.LsmPtr",
+      "context": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_Core_LsmPtr_ForMemoryPack.constValue",
+      "parent_deserialize": "0x185b37570",
+      "wire": "unmanaged",
+      "size": 8,
+      "fields": [
+        {
+          "name": "id",
+          "offset": 0,
+          "type": "u64"
+        }
+      ],
+      "list_deserialize": "0x189a5ad94",
+      "list_elements": "registered-wrapper",
+      "wrapper": {
+        "deserialize": "0x18b354110",
+        "object_header": 1,
+        "fields": [
+          "u64 id"
+        ]
+      }
+    },
+    {
+      "value_type": "Beyond.Gameplay.Core.FunctionAreaPtr",
+      "context": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_Core_FunctionAreaPtr_ForMemoryPack.constValue",
+      "parent_deserialize": "0x185da3eb0",
+      "wire": "unmanaged",
+      "size": 8,
+      "fields": [
+        {
+          "name": "id",
+          "offset": 0,
+          "type": "u64"
+        }
+      ],
+      "list_deserialize": "0x189a591f0",
+      "list_elements": "registered-wrapper",
+      "wrapper": {
+        "deserialize": "0x18b3a7ef0",
+        "object_header": 1,
+        "fields": [
+          "u64 id"
+        ]
+      }
+    },
+    {
+      "value_type": "Beyond.Gameplay.Core.EnvironmentVolumePtr",
+      "context": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_Core_EnvironmentVolumePtr_ForMemoryPack.constValue",
+      "parent_deserialize": "0x185ce4ae0",
+      "wire": "unmanaged",
+      "size": 8,
+      "fields": [
+        {
+          "name": "id",
+          "offset": 0,
+          "type": "u64"
+        }
+      ],
+      "list_deserialize": "0x189a5c800",
+      "list_elements": "registered-wrapper",
+      "wrapper": {
+        "deserialize": "0x18b3d182c",
+        "object_header": 1,
+        "fields": [
+          "u64 id"
+        ]
+      }
+    },
+    {
+      "value_type": "Beyond.Gameplay.Core.SplinePtr",
+      "context": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_Core_SplinePtr_ForMemoryPack.constValue",
+      "parent_deserialize": "0x18b787620",
+      "wire": "unmanaged",
+      "size": 4,
+      "fields": [
+        {
+          "name": "id",
+          "offset": 0,
+          "type": "i32"
+        }
+      ],
+      "list_deserialize": null,
+      "list_elements": "unverified",
+      "wrapper": {
+        "deserialize": "0x18b78d868",
+        "object_header": 1,
+        "fields": [
+          "i32 id"
+        ]
+      }
+    }
+  ],
+  "limitations": "Raw layout proven for exact Param<T>.constValue field. List<T> uses registered per-element formatter; must NOT apply the scalar raw override globally. No instantiated List<SplinePtr> found; its list layout is not asserted.",
+  "generic_resolution": {
+    "method_definition": 458422,
+    "method_name": "MemoryPack.Formatters.ListFormatter<T>.Deserialize",
+    "table_cases": [
+      {
+        "type": "AirWallPtr",
+        "method_spec": 232734,
+        "function_index": 220186
+      },
+      {
+        "type": "EnvironmentVolumePtr",
+        "method_spec": 232756,
+        "function_index": 220208
+      },
+      {
+        "type": "FunctionAreaPtr",
+        "method_spec": 232760,
+        "function_index": 220212
+      },
+      {
+        "type": "LevelScriptPtr",
+        "method_spec": 232782,
+        "function_index": 220234
+      },
+      {
+        "type": "LsmPtr",
+        "method_spec": 232788,
+        "function_index": 220240
+      },
+      {
+        "type": "SpawnerPtr",
+        "method_spec": 232822,
+        "function_index": 220274
+      },
+      {
+        "type": "WaterVolumePtr",
+        "method_spec": 232846,
+        "function_index": 220298
+      }
+    ]
+  }
+}

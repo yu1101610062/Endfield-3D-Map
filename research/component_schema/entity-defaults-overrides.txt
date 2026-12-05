@@ -1,0 +1,419 @@
+0x184e2ea14 cmp qword ptr [rbx + 0x80], 0
+0x184e2ea1c je 0x184e2ea54
+0x184e2ea1e mov rdi, qword ptr [rbx + 0xc0]
+0x184e2ea25 test rdi, rdi
+0x184e2ea28 je 0x184e2ed99
+0x184e2ea2e mov rdi, qword ptr [rdi + 0x18]
+0x184e2ea32 mov rsi, qword ptr [rbx + 0x80]
+0x184e2ea39 test rdi, rdi
+0x184e2ea3c je 0x184e2ed9e
+0x184e2ea42 mov r8, qword ptr [rip + 0xa2d42f7] ;
+0x184e2ea49 mov rdx, rsi
+0x184e2ea4c mov rcx, rdi
+0x184e2ea4f call 0x184e55360 ;
+0x184e2ea54 cmp qword ptr [rbx + 0x88], 0
+0x184e2ea5c je 0x184e2eb36
+0x184e2ea62 mov r8, qword ptr [rip + 0xa2d429f] ;
+0x184e2ea69 mov rdx, qword ptr [rbx + 0x88]
+0x184e2ea70 lea rcx, [rsp + 0x48]
+0x184e2ea75 call 0x184a76350 ;
+0x184e2ea7a movups xmm0, xmmword ptr [rsp + 0x48]
+0x184e2ea7f movups xmmword ptr [rsp + 0x60], xmm0
+0x184e2ea84 movsd xmm1, qword ptr [rsp + 0x58]
+0x184e2ea8a movsd qword ptr [rsp + 0x70], xmm1
+0x184e2ea90 mov qword ptr [rsp + 0x48], r14
+0x184e2ea95 lea rax, [rsp + 0x60]
+0x184e2ea9a mov qword ptr [rsp + 0x50], rax
+0x184e2ea9f nop
+0x184e2eaa0 mov rdx, qword ptr [rip + 0xa2d4279] ;
+0x184e2eaa7 lea rcx, [rsp + 0x60]
+0x184e2eaac call 0x1840816e0 ;
+0x184e2eab1 test al, al
+0x184e2eab3 je 0x184e2eb1e
+0x184e2eab5 mov rdi, qword ptr [rsp + 0x70]
+0x184e2eaba mov rax, qword ptr [rbx + 0xc0]
+0x184e2eac1 test rax, rax
+0x184e2eac4 je 0x184e2edb8
+0x184e2eaca mov rcx, qword ptr [rax + 0x20]
+0x184e2eace test rdi, rdi
+0x184e2ead1 je 0x184e2edb3
+0x184e2ead7 test rcx, rcx
+0x184e2eada je 0x184e2edae
+0x184e2eae0 mov r8, qword ptr [rip + 0xa3b7591] ;
+0x184e2eae7 mov rdx, qword ptr [rdi + 0x10]
+0x184e2eaeb call 0x184083020 ;
+0x184e2eaf0 mov rax, qword ptr [rbx + 0xc0]
+0x184e2eaf7 test rax, rax
+0x184e2eafa je 0x184e2eda9
+0x184e2eb00 mov rcx, qword ptr [rax + 0x18]
+0x184e2eb04 test rcx, rcx
+0x184e2eb07 je 0x184e2eda4
+0x184e2eb0d mov r8, qword ptr [rip + 0xa2d4204] ;
+0x184e2eb14 mov rdx, rdi
+0x184e2eb17 call 0x184083020 ;
+0x184e2eb1c jmp 0x184e2eaa0 ;
+0x184e2eb1e jmp 0x184e2eb36 ;
+0x184e2eb20 mov rcx, qword ptr [rsp + 0x48]
+0x184e2eb25 test rcx, rcx
+0x184e2eb28 jne 0x184e2edbe
+0x184e2eb2e mov rbx, qword ptr [rsp + 0xa0]
+0x184e2eb36 cmp qword ptr [rbx + 0x70], 0
+0x184e2eb3b je 0x184e2ed31
+0x184e2eb41 mov rdi, qword ptr [rbx + 0xc0]
+0x184e2eb48 mov rcx, qword ptr [rip + 0xa2d42e1] ;
+0x184e2eb4f call 0x184c89b60 ;
+0x184e2eb54 test rdi, rdi
+0x184e2eb57 je 0x184e2ed8e
+0x184e2eb5d mov qword ptr [rdi + 0x28], rax
+0x184e2eb61 mov eax, dword ptr [rip + 0xb236a65]
+0x184e2eb67 lea r14, [rip + 0xaf92912]
+0x184e2eb6e test eax, eax
+0x184e2eb70 je 0x184e2ebbf
+0x184e2eb72 lea r8, [rdi + 0x28]
+0x184e2eb76 shr r8, 0xc
+0x184e2eb7a and r8d, 0x1fffff
+0x184e2eb81 mov eax, r8d
+0x184e2eb84 shr rax, 6
+0x184e2eb88 lea rdx, [r14 + rax*8]
+0x184e2eb8c and r8d, 0x3f
+0x184e2eb90 prefetchw byte ptr [rdx + 0x46ef8]
+0x184e2eb97 nop word ptr [rax + rax]
+0x184e2eba0 mov rax, qword ptr [rdx + 0x46ef8]
+0x184e2eba7 mov rcx, rax
+0x184e2ebaa bts rcx, r8
+0x184e2ebae lock cmpxchg qword ptr [rdx + 0x46ef8], rcx
+0x184e2ebb7 jne 0x184e2eba0
+0x184e2ebb9 mov eax, dword ptr [rip + 0xb236a0d]
+0x184e2ebbf mov r8, qword ptr [rbx + 0xc0]
+0x184e2ebc6 test r8, r8
+0x184e2ebc9 je 0x184e2eddc
+0x184e2ebcf mov r8, qword ptr [r8 + 0x28]
+0x184e2ebd3 mov rcx, qword ptr [rbx + 0x70]
+0x184e2ebd7 test r8, r8
+0x184e2ebda je 0x184e2edd7
+0x184e2ebe0 mov qword ptr [r8 + 0x28], rcx
+0x184e2ebe4 test eax, eax
+0x184e2ebe6 je 0x184e2ec29
+0x184e2ebe8 add r8, 0x28
+0x184e2ebec shr r8, 0xc
+0x184e2ebf0 and r8d, 0x1fffff
+0x184e2ebf7 mov eax, r8d
+0x184e2ebfa shr rax, 6
+0x184e2ebfe lea rdx, [r14 + rax*8]
+0x184e2ec02 and r8d, 0x3f
+0x184e2ec06 prefetchw byte ptr [rdx + 0x46ef8]
+0x184e2ec0d nop dword ptr [rax]
+0x184e2ec10 mov rax, qword ptr [rdx + 0x46ef8]
+0x184e2ec17 mov rcx, rax
+0x184e2ec1a bts rcx, r8
+0x184e2ec1e lock cmpxchg qword ptr [rdx + 0x46ef8], rcx
+0x184e2ec27 jne 0x184e2ec10
+0x184e2ec29 mov rax, qword ptr [rbx + 0xc0]
+0x184e2ec30 test rax, rax
+0x184e2ec33 je 0x184e2edd2
+0x184e2ec39 mov rsi, qword ptr [rax + 0x28]
+0x184e2ec3d mov rcx, qword ptr [rip + 0xa2d40bc] ; Beyond.Gameplay.ParamListForGraph
+0x184e2ec44 call 0x180013990 ;
+0x184e2ec49 mov rdi, rax
+0x184e2ec4c test rax, rax
+0x184e2ec4f je 0x184e2edcd
+0x184e2ec55 xor edx, edx
+0x184e2ec57 mov rcx, rax
+0x184e2ec5a call 0x184e2e690 ; Beyond.Gameplay.ParamListForGraph..ctor
+0x184e2ec5f mov rcx, qword ptr [rbx + 0x78]
+0x184e2ec63 mov qword ptr [rdi + 0x10], rcx
+0x184e2ec67 mov eax, dword ptr [rip + 0xb23695f]
+0x184e2ec6d test eax, eax
+0x184e2ec6f je 0x184e2ecbf
+0x184e2ec71 lea r8, [rdi + 0x10]
+0x184e2ec75 shr r8, 0xc
+0x184e2ec79 and r8d, 0x1fffff
+0x184e2ec80 mov eax, r8d
+0x184e2ec83 shr rax, 6
+0x184e2ec87 lea rdx, [r14 + rax*8]
+0x184e2ec8b and r8d, 0x3f
+0x184e2ec8f prefetchw byte ptr [rdx + 0x46ef8]
+0x184e2ec96 nop word ptr [rax + rax]
+0x184e2eca0 mov rax, qword ptr [rdx + 0x46ef8]
+0x184e2eca7 mov rcx, rax
+0x184e2ecaa bts rcx, r8
+0x184e2ecae lock cmpxchg qword ptr [rdx + 0x46ef8], rcx
+0x184e2ecb7 jne 0x184e2eca0
+0x184e2ecb9 mov eax, dword ptr [rip + 0xb23690d]
+0x184e2ecbf test rsi, rsi
+0x184e2ecc2 je 0x184e2edc8
+0x184e2ecc8 mov qword ptr [rsi + 0x20], rdi
+0x184e2eccc test eax, eax
+0x184e2ecce je 0x184e2ed19
+0x184e2ecd0 lea r8, [rsi + 0x20]
+0x184e2ecd4 shr r8, 0xc
+0x184e2ecd8 and r8d, 0x1fffff
+0x184e2ecdf mov eax, r8d
+0x184e2ece2 shr rax, 6
+0x184e2ece6 lea rdx, [r14 + rax*8]
+0x184e2ecea and r8d, 0x3f
+0x184e2ecee prefetchw byte ptr [rdx + 0x46ef8]
+0x184e2ecf5 nop word ptr [rax + rax]
+0x184e2ed00 mov rax, qword ptr [rdx + 0x46ef8]
+0x184e2ed07 mov rcx, rax
+0x184e2ed0a bts rcx, r8
+0x184e2ed0e lock cmpxchg qword ptr [rdx + 0x46ef8], rcx
+0x184e2ed17 jne 0x184e2ed00
+0x184e2ed19 mov rcx, qword ptr [rbx + 0xc0]
+0x184e2ed20 test rcx, rcx
+0x184e2ed23 je 0x184e2edc3
+0x184e2ed29 xor edx, edx
+0x184e2ed2b call 0x184e2e500 ; Beyond.Gameplay.InteractiveConfig.InitRuntimeEventActionMap
+0x184e2ed30 nop
+0x184e2ed31 jmp 0x184e2ed73 ;
+0x184e2ed33 mov eax, dword ptr [rsp + 0x40]
+0x184e2ed37 dec eax
+0x184e2ed39 movsxd rcx, eax
+0x184e2ed3c mov rbx, qword ptr [rsp + rcx*8 + 0x38]
+0x18427c880 push r15
+0x18427c882 sub rsp, 0x60
+0x18427c886 mov rax, qword ptr [rip + 0xbde9b03]
+0x18427c88d mov r15, rcx
+0x18427c890 mov rcx, qword ptr [rax + 0x10]
+0x18427c894 test rcx, rcx
+0x18427c897 jne 0x186345956
+0x18427c89d mov qword ptr [rsp + 0x78], rbp
+0x18427c8a2 test rdx, rdx
+0x18427c8a5 je 0x18427cc24
+0x18427c8ab mov rcx, qword ptr [rdx + 0x18]
+0x18427c8af mov rbp, qword ptr [rdx + 0x10]
+0x18427c8b3 test rcx, rcx
+0x18427c8b6 je 0x18427cc24
+0x18427c8bc mov qword ptr [rsp + 0x48], r12
+0x18427c8c1 xor r12d, r12d
+0x18427c8c4 cmp dword ptr [rcx + 0x10], 0x3c
+0x18427c8c8 mov qword ptr [rsp + 0x70], rbx
+0x18427c8cd mov qword ptr [rsp + 0x50], rdi
+0x18427c8d2 mov qword ptr [rsp + 0x40], r14
+0x18427c8d7 je 0x18427cbf4
+0x18427c8dd cmp dword ptr [rcx + 0x10], 0x3d
+0x18427c8e1 mov r14, rcx
+0x18427c8e4 je 0x18427cc06
+0x18427c8ea mov rcx, qword ptr [rax + 0x10]
+0x18427c8ee test rcx, rcx
+0x18427c8f1 jne 0x18634597f
+0x18427c8f7 mov edi, dword ptr [r14 + 0x10]
+0x18427c8fb test rcx, rcx
+0x18427c8fe jne 0x1863459a5
+0x18427c904 mov qword ptr [rsp + 0x88], r12
+0x18427c90c test rcx, rcx
+0x18427c90f jne 0x1863459ce
+0x18427c915 test edi, edi
+0x18427c917 je 0x186345a56
+0x18427c91d mov rcx, qword ptr [rip + 0xaf7ec04] ;
+0x18427c924 call 0x18407b070 ;
+0x18427c929 test rax, rax
+0x18427c92c je 0x18427cc1e
+0x18427c932 mov rbx, qword ptr [rax + 0x10]
+0x18427c936 test rbx, rbx
+0x18427c939 je 0x18427cc1e
+0x18427c93f mov qword ptr [rsp + 0x58], rsi
+0x18427c944 mov rsi, qword ptr [rip + 0xaf7ebbd] ;
+0x18427c94b mov rax, qword ptr [rsi + 0x20]
+0x18427c94f mov rcx, qword ptr [rax + 0xc0]
+0x18427c956 mov rax, qword ptr [rcx + 0xb0]
+0x18427c95d cmp qword ptr [rax + 0x20], r12
+0x18427c961 je 0x1863459fe
+0x18427c967 mov rax, qword ptr [rsi + 0x20]
+0x18427c96b mov edx, edi
+0x18427c96d mov rcx, rbx
+0x18427c970 mov r8, qword ptr [rax + 0xc0]
+0x18427c977 mov r8, qword ptr [r8 + 0xb0]
+0x18427c97e call 0x18447cee0 ;
+0x18427c983 mov rsi, qword ptr [rsp + 0x58]
+0x18427c988 test eax, eax
+0x18427c98a js 0x186345a18
+0x18427c990 mov rcx, qword ptr [rbx + 0x18]
+0x18427c994 test rcx, rcx
+0x18427c997 je 0x18427cc1e
+0x18427c99d cmp eax, dword ptr [rcx + 0x18]
+0x18427c9a0 jae 0x18427cc2a
+0x18427c9a6 cdqe
+0x18427c9a8 add rax, 2
+0x18427c9ac lea rax, [rax + rax*2]
+0x18427c9b0 mov rcx, qword ptr [rcx + rax*8]
+0x18427c9b4 mov qword ptr [rsp + 0x88], rcx
+0x18427c9bc lea rcx, [rsp + 0x88]
+0x18427c9c4 call 0x180014790 ;
+0x18427c9c9 mov rcx, qword ptr [rsp + 0x88]
+0x18427c9d1 test rcx, rcx
+0x18427c9d4 je 0x18427cc1e
+0x18427c9da mov rdx, r14
+0x18427c9dd call 0x18427dfc0 ;
+0x18427c9e2 mov rbx, rax
+0x18427c9e5 test rbx, rbx
+0x18427c9e8 je 0x18427cac1
+0x18427c9ee mov rax, qword ptr [rip + 0xbde999b]
+0x18427c9f5 mov rcx, qword ptr [rax + 0x10]
+0x18427c9f9 test rcx, rcx
+0x18427c9fc jne 0x186345a6b
+0x18427ca02 mov qword ptr [rsp + 0x30], r12
+0x18427ca07 mov rcx, qword ptr [r15 + 0x28]
+0x18427ca0b test rcx, rcx
+0x18427ca0e je 0x18427cc18
+0x18427ca14 mov r9, qword ptr [rip + 0xaf7f125] ;
+0x18427ca1b lea r8, [rsp + 0x30]
+0x18427ca20 mov rdx, rbp
+0x18427ca23 call 0x1840beea0 ;
+0x18427ca28 test al, al
+0x18427ca2a jne 0x18427cbdd
+0x18427ca30 mov rcx, qword ptr [rbx]
+0x18427ca33 call 0x1800052a0 ;
+0x18427ca38 mov rax, qword ptr [rbx]
+0x18427ca3b mov r8, qword ptr [rax + 0x200]
+0x18427ca42 mov rdx, qword ptr [rax + 0x208]
+0x18427ca49 lea rax, [rip + 0x1e5f80] ;
+0x18427ca50 cmp r8, rax
+0x18427ca53 je 0x18427cae1
+0x18427ca59 lea rax, [rip + 0x9bbe30] ;
+0x18427ca60 cmp r8, rax
+0x18427ca63 je 0x18427cb37
+0x18427ca69 lea rax, [rip + 0x9ba9b0] ;
+0x18427ca70 cmp r8, rax
+0x18427ca73 je 0x18427cb8c
+0x18427ca79 mov rcx, rbx
+0x18427ca7c call r8
+0x18427ca7f mov rdi, rax
+0x18427ca82 test rax, rax
+0x18427ca85 je 0x18427cc18
+0x18427ca8b lea rcx, [rdi + 0x18]
+0x18427ca8f mov qword ptr [rdi + 0x18], rbp
+0x18427ca93 call 0x180014790 ;
+0x18427ca98 mov rcx, qword ptr [r15 + 0x28]
+0x18427ca9c test rcx, rcx
+0x18427ca9f je 0x18427cc18
+0x18427caa5 mov r9, qword ptr [rip + 0xaf7f084] ;
+0x18427caac mov r8, rdi
+0x18427caaf mov rdx, rbp
+0x18427cab2 call 0x184bcb350 ;
+0x18427cab7 xor edx, edx
+0x18427cab9 mov rcx, rbx
+0x18427cabc call 0x18427d730 ; Beyond.Gameplay.ParamVariablePool.Recycle
+0x18427cac1 mov rbx, qword ptr [rsp + 0x70]
+0x18427cac6 mov rdi, qword ptr [rsp + 0x50]
+0x18427cacb mov r14, qword ptr [rsp + 0x40]
+0x18427cad0 mov r12, qword ptr [rsp + 0x48]
+0x18427cad5 mov rbp, qword ptr [rsp + 0x78]
+0x18427cada add rsp, 0x60
+0x18427cade pop r15
+0x18427cae0 ret
+0x18427cae1 mov rax, qword ptr [rdx + 0x20]
+0x18427cae5 mov cl, 1
+0x18427cae7 mov rdx, qword ptr [rax + 0xc0]
+0x18427caee mov rdx, qword ptr [rdx + 0x20]
+0x18427caf2 call 0x18427e520 ;
+0x18427caf7 mov rdi, rax
+0x18427cafa mov rax, qword ptr [rbx + 0x18]
+0x18427cafe test rdi, rdi
+0x18427cb01 je 0x18427cc18
+0x18427cb07 lea rcx, [rdi + 0x18]
+0x18427cb0b mov qword ptr [rdi + 0x18], rax
+0x18427cb0f call 0x180014790 ;
+0x18427cb14 mov ecx, 0xe
+0x18427cb19 mov rdx, rbx
+0x18427cb1c call 0x180005de0 ;
+0x18427cb21 mov ecx, 0xf
+0x18427cb26 movzx r8d, al
+0x18427cb2a mov rdx, rdi
+0x18427cb2d call 0x1800400f0 ;
+0x18427cb32 jmp 0x18427ca8b ;
+0x18427cb37 mov rax, qword ptr [rdx + 0x20]
+0x18427cb3b mov cl, 1
+0x18427cb3d mov rdx, qword ptr [rax + 0xc0]
+0x18427cb44 mov rdx, qword ptr [rdx + 0x20]
+0x18427cb48 call 0x18427e520 ;
+0x18427cb4d mov rdi, rax
+0x18427cb50 mov rax, qword ptr [rbx + 0x18]
+0x18427cb54 test rdi, rdi
+0x18427cb57 je 0x18427cc18
+0x18427cb5d lea rcx, [rdi + 0x18]
+0x18427cb61 mov qword ptr [rdi + 0x18], rax
+0x18427cb65 call 0x180014790 ;
+0x18427cb6a mov ecx, 0xe
+0x18427cb6f mov rdx, rbx
+0x18427cb72 call 0x180002c10 ;
+0x18427cb77 mov ecx, 0xf
+0x18427cb7c movaps xmm2, xmm0
+0x18427cb7f mov rdx, rdi
+0x18427cb82 call 0x180040730 ;
+0x18427cb87 jmp 0x18427ca8b ;
+0x18427cb8c mov rax, qword ptr [rdx + 0x20]
+0x18427cb90 mov cl, 1
+0x18427cb92 mov rdx, qword ptr [rax + 0xc0]
+0x18427cb99 mov rdx, qword ptr [rdx + 0x20]
+0x18427cb9d call 0x18427e520 ;
+0x18427cba2 mov rdi, rax
+0x18427cba5 mov rax, qword ptr [rbx + 0x18]
+0x18427cba9 test rdi, rdi
+0x18427cbac je 0x18427cc18
+0x18427cbae lea rcx, [rdi + 0x18]
+0x18427cbb2 mov qword ptr [rdi + 0x18], rax
+0x18427cbb6 call 0x180014790 ;
+0x18427cbbb mov ecx, 0xe
+0x18427cbc0 mov rdx, rbx
+0x18427cbc3 call 0x180003b50 ;
+0x18427cbc8 mov ecx, 0xf
+0x18427cbcd mov r8d, eax
+0x18427cbd0 mov rdx, rdi
+0x18427cbd3 call 0x180052940 ;
+0x18427cbd8 jmp 0x18427ca8b ;
+0x18427cbdd mov rdx, qword ptr [rsp + 0x30]
+0x18427cbe2 test rdx, rdx
+0x18427cbe5 je 0x18427cc18
+0x18427cbe7 mov r8, rbx
+0x18427cbea call 0x180085dd0 ;
+0x18427cbef jmp 0x18427cab7 ;
+0x18427cbf4 mov edx, 0xd
+0x18427cbf9 xor r8d, r8d
+0x18427cbfc call 0x185b73d50 ; Beyond.Gameplay.ParamParserExtensions.ToVariable
+0x18427cc01 jmp 0x18427c9e2 ;
+0x18427cc06 mov edx, 0xe
+0x18427cc0b xor r8d, r8d
+0x18427cc0e call 0x185b73d50 ; Beyond.Gameplay.ParamParserExtensions.ToVariable
+0x18427cc13 jmp 0x18427c9e2 ;
+0x18427cc18 call 0x180b95cd4 ;
+0x18427cc1d int3
+0x18427cc1e call 0x180b95cd4 ;
+0x18427cc23 int3
+0x18427cc24 call 0x180b95cd4 ;
+0x18427cc29 int3
+0x18427cc2a call 0x1800723a0 ;
+0x18427cc2f int3
+0x18427cc30 mov rax, rsp
+0x18427cc33 mov qword ptr [rax + 0x10], rbx
+0x18427cc37 mov qword ptr [rax + 0x20], rsi
+0x18427cc3b mov qword ptr [rax + 8], rcx
+0x18427cc3f push rdi
+0x18427cc40 push r12
+0x18427cc42 push r13
+0x18427cc44 push r14
+0x18427cc46 push r15
+0x18427cc48 sub rsp, 0xa0
+0x18427cc4f movaps xmmword ptr [rax - 0x38], xmm6
+0x18427cc53 mov rbx, rdx
+0x18427cc56 mov r13, rcx
+0x18427cc59 cmp byte ptr [rip + 0xbdf1714], 0
+0x18427cc60 jne 0x18427ccc9
+0x18427cc62 lea rcx, [rip + 0xaf7ee0f] ;
+0x18427cc69 call 0x180043d70 ;
+0x18427cc6e lea rcx, [rip + 0xae81383] ;
+0x18427cc75 call 0x180043d70 ;
+0x18427cc7a lea rcx, [rip + 0xae81507] ;
+0x18427cc81 call 0x180043d70 ;
+0x18427cc86 lea rcx, [rip + 0xae81383] ;
+0x18427cc8d call 0x180043d70 ;
+0x18427cc92 lea rcx, [rip + 0xae81387] ;
+0x18427cc99 call 0x180043d70 ;
+0x18427cc9e lea rcx, [rip + 0xae813a3] ;
+0x18427cca5 call 0x180043d70 ;
+0x18427ccaa lea rcx, [rip + 0xaec644f] ; Beyond.Gameplay.ParamVariableFromGlobalVar
+0x18427ccb1 call 0x180043d70 ;
+0x18427ccb6 lea rcx, [rip + 0xaec643b] ; Beyond.Gameplay.ParamVariableFromMapVar
+0x18427ccbd call 0x180043d70 ;
+0x18427ccc2 mov byte ptr [rip + 0xbdf16ab], 1
+0x18427ccc9 mov rax, qword ptr [rip + 0xbde96c0]

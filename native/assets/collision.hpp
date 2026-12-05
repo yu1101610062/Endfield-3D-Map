@@ -1,7 +1,7 @@
 #pragma once
 #include "scene.hpp"
 namespace endfield_map::assets {
-inline constexpr unsigned collision_generator_revision = 1;
+inline constexpr unsigned collision_generator_revision = 2;
 struct ColliderShape {
     Point position;
     std::array<std::array<float, 3>, 3> matrix;
@@ -13,8 +13,14 @@ struct CollisionWall {
     std::uint32_t id, flags;
 };
 std::vector<CollisionWall> collision_walls(View);
-// Decodes only base-partition, enabled non-trigger shapes with verified option bits.
-std::vector<ColliderShape> collision_shapes(View init, View streaming, std::uint32_t version, Json &counts);
+// Only static boxes have verified non-zero modifiers. An unknown bit excludes
+// the entire shape, even when combined with a known modifier.
+constexpr bool supported_static_collider(bool box, unsigned layer, unsigned flags) {
+    constexpr unsigned box_modifiers = 0x2 | 0x4 | 0x8 | 0x100 | 0x200 | 0x800 | 0x1000 | 0x8000 |
+                                       0x10000 | 0x20000 | 0x40000 | 0x80000;
+    return (layer & 3u) == 1u && (flags == 0 || (box && !(flags & ~box_modifiers)));
+}
+std::vector<ColliderShape> collision_shapes(View init, View streaming, Json &counts);
 std::vector<Point> collision_mesh(const BundleFiles &, const std::string &mesh_name);
 std::vector<Point> collision_box();
 Point collision_transform(const ColliderShape &, Point);

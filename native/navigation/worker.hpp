@@ -43,6 +43,7 @@ class Worker {
     bool suppressed = false;
     bool running = false;
     std::uint64_t off_route_since = 0, queries = 0, follow_updates = 0;
+    std::uint64_t support_retry_ms = 0;
     std::string reason = "initial";
     std::uint64_t restarts = 0;
     std::uint64_t reason_device = 0;

@@ -1,0 +1,608 @@
+0x18acd0864 mov qword ptr [rsp + 8], rbx
+0x18acd0869 mov qword ptr [rsp + 0x18], rsi
+0x18acd086e push rdi
+0x18acd086f push r12
+0x18acd0871 push r13
+0x18acd0873 push r14
+0x18acd0875 push r15
+0x18acd0877 sub rsp, 0x40
+0x18acd087b xor r12d, r12d
+0x18acd087e mov rbx, r9
+0x18acd0881 cmp byte ptr [rip + 0x53cb76e], r12b
+0x18acd0888 mov rdi, r8
+0x18acd088b mov r15, rdx
+0x18acd088e mov rsi, rcx
+0x18acd0891 jne 0x18acd08a6
+0x18acd0893 lea rcx, [rip + 0x44fe38e] ; MemoryPack.MemoryPackFormatterProvider
+0x18acd089a call 0x180043d70 ;
+0x18acd089f mov byte ptr [rip + 0x53cb750], 1
+0x18acd08a6 lea rdx, [rsp + 0x78]
+0x18acd08ab mov dword ptr [rsp + 0x78], r12d
+0x18acd08b0 mov rcx, r15
+0x18acd08b3 mov qword ptr [rsp + 0x38], r12
+0x18acd08b8 mov dword ptr [rsp + 0x30], r12d
+0x18acd08bd call 0x1843ea5a0 ;
+0x18acd08c2 test al, al
+0x18acd08c4 je 0x18acd0a63
+0x18acd08ca mov rax, qword ptr [rbx + 0x20]
+0x18acd08ce cmp qword ptr [rdi], r12
+0x18acd08d1 je 0x18acd0911
+0x18acd08d3 mov rdx, qword ptr [rax + 0xc0]
+0x18acd08da mov rsi, qword ptr [rdi]
+0x18acd08dd mov rax, qword ptr [rdx + 0x28]
+0x18acd08e1 cmp qword ptr [rax + 0x20], r12
+0x18acd08e5 jne 0x18acd08f8
+0x18acd08e7 mov rax, qword ptr [rbx + 0x20]
+0x18acd08eb mov rdx, qword ptr [rax + 0xc0]
+0x18acd08f2 mov rax, qword ptr [rdx + 0x28]
+0x18acd08f6 call qword ptr [rax]
+0x18acd08f8 mov rax, qword ptr [rbx + 0x20]
+0x18acd08fc mov rcx, rsi
+0x18acd08ff mov rdx, qword ptr [rax + 0xc0]
+0x18acd0906 mov rdx, qword ptr [rdx + 0x28]
+0x18acd090a call 0x185bb9060 ;
+0x18acd090f jmp 0x18acd0988 ;
+0x18acd0911 mov rcx, qword ptr [rax + 0xc0]
+0x18acd0918 mov r14, qword ptr [rsi + 0x10]
+0x18acd091c mov rcx, qword ptr [rcx + 0x18]
+0x18acd0920 call 0x180101640 ;
+0x18acd0925 mov rcx, rax
+0x18acd0928 call 0x180013990 ;
+0x18acd092d mov rsi, rax
+0x18acd0930 test rax, rax
+0x18acd0933 je 0x18acd0a5d
+0x18acd0939 mov rcx, qword ptr [rbx + 0x20]
+0x18acd093d mov rdx, qword ptr [rcx + 0xc0]
+0x18acd0944 mov rcx, qword ptr [rdx + 0x20]
+0x18acd0948 cmp qword ptr [rcx + 0x20], r12
+0x18acd094c jne 0x18acd095f
+0x18acd094e mov rcx, qword ptr [rbx + 0x20]
+0x18acd0952 mov rdx, qword ptr [rcx + 0xc0]
+0x18acd0959 mov rcx, qword ptr [rdx + 0x20]
+0x18acd095d call qword ptr [rcx]
+0x18acd095f mov rax, qword ptr [rbx + 0x20]
+0x18acd0963 mov r8, r14
+0x18acd0966 mov edx, dword ptr [rsp + 0x78]
+0x18acd096a mov rcx, rsi
+0x18acd096d mov r9, qword ptr [rax + 0xc0]
+0x18acd0974 mov r9, qword ptr [r9 + 0x20]
+0x18acd0978 call 0x1859dedc0 ;
+0x18acd097d mov rcx, rdi
+0x18acd0980 mov qword ptr [rdi], rsi
+0x18acd0983 call 0x180014790 ;
+0x18acd0988 mov rcx, qword ptr [rip + 0x44fe299] ; MemoryPack.MemoryPackFormatterProvider
+0x18acd098f call 0x180003870 ;
+0x18acd0994 mov rax, qword ptr [rbx + 0x20]
+0x18acd0998 mov rcx, qword ptr [rax + 0xc0]
+0x18acd099f mov rcx, qword ptr [rcx + 0x30]
+0x18acd09a3 call 0x185051e60 ;
+0x18acd09a8 mov rcx, qword ptr [rbx + 0x20]
+0x18acd09ac mov r12, rax
+0x18acd09af mov rcx, qword ptr [rcx + 0xc0]
+0x18acd09b6 mov rcx, qword ptr [rcx + 0x38]
+0x18acd09ba call 0x185051e60 ;
+0x18acd09bf xor esi, esi
+0x18acd09c1 mov r13, rax
+0x18acd09c4 cmp dword ptr [rsp + 0x78], esi
+0x18acd09c8 jle 0x18acd0a6e
+0x18acd09ce mov rcx, qword ptr [rbx + 0x20]
+0x18acd09d2 lea rax, [rsp + 0x30]
+0x18acd09d7 lea r9, [rsp + 0x38]
+0x18acd09dc mov r8, r15
+0x18acd09df mov rdx, qword ptr [rcx + 0xc0]
+0x18acd09e6 mov rcx, qword ptr [rdx + 0x40]
+0x18acd09ea mov rdx, r13
+0x18acd09ed mov qword ptr [rsp + 0x28], rcx
+0x18acd09f2 mov rcx, r12
+0x18acd09f5 mov qword ptr [rsp + 0x20], rax
+0x18acd09fa call 0x18889517c ;
+0x18acd09ff mov r14, qword ptr [rdi]
+0x18acd0a02 test r14, r14
+0x18acd0a05 je 0x18acd0a5d
+0x18acd0a07 mov rax, qword ptr [rbx + 0x20]
+0x18acd0a0b mov rcx, qword ptr [rax + 0xc0]
+0x18acd0a12 mov rax, qword ptr [rcx + 0x48]
+0x18acd0a16 cmp qword ptr [rax + 0x20], 0
+0x18acd0a1b jne 0x18acd0a2e
+0x18acd0a1d mov rax, qword ptr [rbx + 0x20]
+0x18acd0a21 mov rdx, qword ptr [rax + 0xc0]
+0x18acd0a28 mov rax, qword ptr [rdx + 0x48]
+0x18acd0a2c call qword ptr [rax]
+0x18acd0a2e mov rax, qword ptr [rbx + 0x20]
+0x18acd0a32 mov rcx, r14
+0x18acd0a35 mov r8d, dword ptr [rsp + 0x30]
+0x18acd0a3a mov rdx, qword ptr [rsp + 0x38]
+0x18acd0a3f mov r9, qword ptr [rax + 0xc0]
+0x18acd0a46 mov r9, qword ptr [r9 + 0x48]
+0x18acd0a4a call 0x1854310f0 ;
+0x18acd0a4f inc esi
+0x18acd0a51 cmp esi, dword ptr [rsp + 0x78]
+0x18acd0a55 jl 0x18acd09ce
+0x18acd0a5b jmp 0x18acd0a6e ;
+0x18acd0a5d call 0x180b95cd4 ;
+0x18acd0a62 int3
+0x18acd0a63 mov rcx, rdi
+0x18acd0a66 mov qword ptr [rdi], r12
+0x18acd0a69 call 0x180014790 ;
+0x18acd0a6e lea r11, [rsp + 0x40]
+0x18acd0a73 mov rbx, qword ptr [r11 + 0x30]
+0x18acd0a77 mov rsi, qword ptr [r11 + 0x40]
+0x18acd0a7b mov rsp, r11
+0x18acd0a7e pop r15
+0x18acd0a80 pop r14
+0x18acd0a82 pop r13
+0x18acd0a84 pop r12
+0x18acd0a86 pop rdi
+0x18acd0a87 ret
+0x18acd0a88 mov qword ptr [rsp + 8], rbx
+0x18acd0a8d mov qword ptr [rsp + 0x18], rsi
+0x18acd0a92 push rdi
+0x18acd0a93 push r12
+0x18acd0a95 push r13
+0x18acd0a97 push r14
+0x18acd0a99 push r15
+0x18acd0a9b sub rsp, 0x50
+0x18acd0a9f xor r15d, r15d
+0x18acd0aa2 mov rdi, r9
+0x18acd0aa5 cmp byte ptr [rip + 0x53cb547], r15b
+0x18acd0aac mov rsi, r8
+0x18acd0aaf mov r12, rdx
+0x18acd0ab2 mov rbx, rcx
+0x18acd0ab5 jne 0x18acd0aca
+0x18acd0ab7 lea rcx, [rip + 0x44fe16a] ; MemoryPack.MemoryPackFormatterProvider
+0x18acd0abe call 0x180043d70 ;
+0x18acd0ac3 mov byte ptr [rip + 0x53cb529], 1
+0x18acd0aca lea rdx, [rsp + 0x88]
+0x18acd0ad2 mov dword ptr [rsp + 0x88], r15d
+0x18acd0ada mov rcx, r12
+0x18acd0add mov qword ptr [rsp + 0x38], r15
+0x18acd0ae2 mov dword ptr [rsp + 0x30], r15d
+0x18acd0ae7 call 0x1843ea5a0 ;
+0x18acd0aec test al, al
+0x18acd0aee je 0x18acd0cb0
+0x18acd0af4 mov rax, qword ptr [rdi + 0x20]
+0x18acd0af8 cmp qword ptr [rsi], r15
+0x18acd0afb je 0x18acd0b3b
+0x18acd0afd mov rdx, qword ptr [rax + 0xc0]
+0x18acd0b04 mov rbx, qword ptr [rsi]
+0x18acd0b07 mov rax, qword ptr [rdx + 0x28]
+0x18acd0b0b cmp qword ptr [rax + 0x20], r15
+0x18acd0b0f jne 0x18acd0b22
+0x18acd0b11 mov rax, qword ptr [rdi + 0x20]
+0x18acd0b15 mov rdx, qword ptr [rax + 0xc0]
+0x18acd0b1c mov rax, qword ptr [rdx + 0x28]
+0x18acd0b20 call qword ptr [rax]
+0x18acd0b22 mov rax, qword ptr [rdi + 0x20]
+0x18acd0b26 mov rcx, rbx
+0x18acd0b29 mov rdx, qword ptr [rax + 0xc0]
+0x18acd0b30 mov rdx, qword ptr [rdx + 0x28]
+0x18acd0b34 call 0x18526dec0 ;
+0x18acd0b39 jmp 0x18acd0bb5 ;
+0x18acd0b3b mov rcx, qword ptr [rax + 0xc0]
+0x18acd0b42 mov r14, qword ptr [rbx + 0x10]
+0x18acd0b46 mov rcx, qword ptr [rcx + 0x18]
+0x18acd0b4a call 0x180101640 ;
+0x18acd0b4f mov rcx, rax
+0x18acd0b52 call 0x180013990 ;
+0x18acd0b57 mov rbx, rax
+0x18acd0b5a test rax, rax
+0x18acd0b5d je 0x18acd0caa
+0x18acd0b63 mov rcx, qword ptr [rdi + 0x20]
+0x18acd0b67 mov rdx, qword ptr [rcx + 0xc0]
+0x18acd0b6e mov rcx, qword ptr [rdx + 0x20]
+0x18acd0b72 cmp qword ptr [rcx + 0x20], r15
+0x18acd0b76 jne 0x18acd0b89
+0x18acd0b78 mov rcx, qword ptr [rdi + 0x20]
+0x18acd0b7c mov rdx, qword ptr [rcx + 0xc0]
+0x18acd0b83 mov rcx, qword ptr [rdx + 0x20]
+0x18acd0b87 call qword ptr [rcx]
+0x18acd0b89 mov rax, qword ptr [rdi + 0x20]
+0x18acd0b8d mov r8, r14
+0x18acd0b90 mov edx, dword ptr [rsp + 0x88]
+0x18acd0b97 mov rcx, rbx
+0x18acd0b9a mov r9, qword ptr [rax + 0xc0]
+0x18acd0ba1 mov r9, qword ptr [r9 + 0x20]
+0x18acd0ba5 call 0x185bb1090 ;
+0x18acd0baa mov rcx, rsi
+0x18acd0bad mov qword ptr [rsi], rbx
+0x18acd0bb0 call 0x180014790 ;
+0x18acd0bb5 mov rcx, qword ptr [rip + 0x44fe06c] ; MemoryPack.MemoryPackFormatterProvider
+0x18acd0bbc call 0x180003870 ;
+0x18acd0bc1 mov rax, qword ptr [rdi + 0x20]
+0x18acd0bc5 mov rcx, qword ptr [rax + 0xc0]
+0x18acd0bcc mov rcx, qword ptr [rcx + 0x30]
+0x18acd0bd0 call 0x18407f320 ;
+0x18acd0bd5 mov rcx, qword ptr [rdi + 0x20]
+0x18acd0bd9 mov rbx, rax
+0x18acd0bdc mov qword ptr [rsp + 0x40], rax
+0x18acd0be1 mov rcx, qword ptr [rcx + 0xc0]
+0x18acd0be8 mov rcx, qword ptr [rcx + 0x38]
+0x18acd0bec call 0x185051e60 ;
+0x18acd0bf1 mov r14d, r15d
+0x18acd0bf4 mov qword ptr [rsp + 0x48], rax
+0x18acd0bf9 cmp dword ptr [rsp + 0x88], r15d
+0x18acd0c01 jle 0x18acd0cbb
+0x18acd0c07 mov rcx, qword ptr [rdi + 0x20]
+0x18acd0c0b lea r9, [rsp + 0x38]
+0x18acd0c10 mov r8, r12
+0x18acd0c13 mov rdx, qword ptr [rcx + 0xc0]
+0x18acd0c1a mov rcx, qword ptr [rdx + 0x40]
+0x18acd0c1e mov rdx, rax
+0x18acd0c21 mov qword ptr [rsp + 0x28], rcx
+0x18acd0c26 lea rcx, [rsp + 0x30]
+0x18acd0c2b mov qword ptr [rsp + 0x20], rcx
+0x18acd0c30 mov rcx, rbx
+0x18acd0c33 call 0x188894dec ;
+0x18acd0c38 mov r15, qword ptr [rsi]
+0x18acd0c3b mov r13, qword ptr [rsp + 0x38]
+0x18acd0c40 mov ebx, dword ptr [rsp + 0x30]
+0x18acd0c44 test r15, r15
+0x18acd0c47 je 0x18acd0caa
+0x18acd0c49 mov rax, qword ptr [rdi + 0x20]
+0x18acd0c4d mov rcx, qword ptr [rax + 0xc0]
+0x18acd0c54 mov rax, qword ptr [rcx + 0x48]
+0x18acd0c58 cmp qword ptr [rax + 0x20], 0
+0x18acd0c5d jne 0x18acd0c70
+0x18acd0c5f mov rax, qword ptr [rdi + 0x20]
+0x18acd0c63 mov r8, qword ptr [rax + 0xc0]
+0x18acd0c6a mov rax, qword ptr [r8 + 0x48]
+0x18acd0c6e call qword ptr [rax]
+0x18acd0c70 mov rax, qword ptr [rdi + 0x20]
+0x18acd0c74 mov r8d, ebx
+0x18acd0c77 mov rdx, r13
+0x18acd0c7a mov rcx, r15
+0x18acd0c7d mov r9, qword ptr [rax + 0xc0]
+0x18acd0c84 mov r9, qword ptr [r9 + 0x48]
+0x18acd0c88 call 0x18560ff70 ;
+0x18acd0c8d mov rbx, qword ptr [rsp + 0x40]
+0x18acd0c92 inc r14d
+0x18acd0c95 mov rax, qword ptr [rsp + 0x48]
+0x18acd0c9a cmp r14d, dword ptr [rsp + 0x88]
+0x18acd0ca2 jl 0x18acd0c07
+0x18acd0ca8 jmp 0x18acd0cbb ;
+0x18acd0caa call 0x180b95cd4 ;
+0x18acd0caf int3
+0x18acd0cb0 mov rcx, rsi
+0x18acd0cb3 mov qword ptr [rsi], r15
+0x18acd0cb6 call 0x180014790 ;
+0x18acd0cbb lea r11, [rsp + 0x50]
+0x18acd0cc0 mov rbx, qword ptr [r11 + 0x30]
+0x18acd0cc4 mov rsi, qword ptr [r11 + 0x40]
+0x18acd0cc8 mov rsp, r11
+0x18acd0ccb pop r15
+0x18acd0ccd pop r14
+0x18acd0ccf pop r13
+0x18acd0cd1 pop r12
+0x18acd0cd3 pop rdi
+0x18acd0cd4 ret
+0x18acd0cd5 int3
+0x18acd0cd6 int3
+0x18acd0cd7 int3
+0x18acd0cd8 mov qword ptr [rsp + 8], rbx
+0x18acd0cdd mov qword ptr [rsp + 0x18], rsi
+0x18acd0ce2 push rdi
+0x18acd0ce3 push r12
+0x18acd0ce5 push r13
+0x18acd0ce7 push r14
+0x18acd0ce9 push r15
+0x18acd0ceb sub rsp, 0x40
+0x18acd0cef xor r12d, r12d
+0x18acd0cf2 mov rbx, r9
+0x18acd0cf5 cmp byte ptr [rip + 0x53cb2f6], r12b
+0x18acd0cfc mov rdi, r8
+0x18acd0cff mov r15, rdx
+0x18acd0d02 mov rsi, rcx
+0x18acd0d05 jne 0x18acd0d1a
+0x18acd0d07 lea rcx, [rip + 0x44fdf1a] ; MemoryPack.MemoryPackFormatterProvider
+0x18acd0d0e call 0x180043d70 ;
+0x18acd0d13 mov byte ptr [rip + 0x53cb2d8], 1
+0x18acd0d1a lea rdx, [rsp + 0x78]
+0x18acd0d1f mov dword ptr [rsp + 0x78], r12d
+0x18acd0d24 mov rcx, r15
+0x18acd0d27 mov dword ptr [rsp + 0x34], r12d
+0x18acd0d2c mov dword ptr [rsp + 0x30], r12d
+0x18acd0d31 call 0x1843ea5a0 ;
+0x18acd0d36 test al, al
+0x18acd0d38 je 0x18acd0ed6
+0x18acd0d3e mov rax, qword ptr [rbx + 0x20]
+0x18acd0d42 cmp qword ptr [rdi], r12
+0x18acd0d45 je 0x18acd0d85
+0x18acd0d47 mov rdx, qword ptr [rax + 0xc0]
+0x18acd0d4e mov rsi, qword ptr [rdi]
+0x18acd0d51 mov rax, qword ptr [rdx + 0x28]
+0x18acd0d55 cmp qword ptr [rax + 0x20], r12
+0x18acd0d59 jne 0x18acd0d6c
+0x18acd0d5b mov rax, qword ptr [rbx + 0x20]
+0x18acd0d5f mov rdx, qword ptr [rax + 0xc0]
+0x18acd0d66 mov rax, qword ptr [rdx + 0x28]
+0x18acd0d6a call qword ptr [rax]
+0x18acd0d6c mov rax, qword ptr [rbx + 0x20]
+0x18acd0d70 mov rcx, rsi
+0x18acd0d73 mov rdx, qword ptr [rax + 0xc0]
+0x18acd0d7a mov rdx, qword ptr [rdx + 0x28]
+0x18acd0d7e call 0x1840ff280 ;
+0x18acd0d83 jmp 0x18acd0dfc ;
+0x18acd0d85 mov rcx, qword ptr [rax + 0xc0]
+0x18acd0d8c mov r14, qword ptr [rsi + 0x10]
+0x18acd0d90 mov rcx, qword ptr [rcx + 0x18]
+0x18acd0d94 call 0x180101640 ;
+0x18acd0d99 mov rcx, rax
+0x18acd0d9c call 0x180013990 ;
+0x18acd0da1 mov rsi, rax
+0x18acd0da4 test rax, rax
+0x18acd0da7 je 0x18acd0ed0
+0x18acd0dad mov rcx, qword ptr [rbx + 0x20]
+0x18acd0db1 mov rdx, qword ptr [rcx + 0xc0]
+0x18acd0db8 mov rcx, qword ptr [rdx + 0x20]
+0x18acd0dbc cmp qword ptr [rcx + 0x20], r12
+0x18acd0dc0 jne 0x18acd0dd3
+0x18acd0dc2 mov rcx, qword ptr [rbx + 0x20]
+0x18acd0dc6 mov rdx, qword ptr [rcx + 0xc0]
+0x18acd0dcd mov rcx, qword ptr [rdx + 0x20]
+0x18acd0dd1 call qword ptr [rcx]
+0x18acd0dd3 mov rax, qword ptr [rbx + 0x20]
+0x18acd0dd7 mov r8, r14
+0x18acd0cd8 mov qword ptr [rsp + 8], rbx
+0x18acd0cdd mov qword ptr [rsp + 0x18], rsi
+0x18acd0ce2 push rdi
+0x18acd0ce3 push r12
+0x18acd0ce5 push r13
+0x18acd0ce7 push r14
+0x18acd0ce9 push r15
+0x18acd0ceb sub rsp, 0x40
+0x18acd0cef xor r12d, r12d
+0x18acd0cf2 mov rbx, r9
+0x18acd0cf5 cmp byte ptr [rip + 0x53cb2f6], r12b
+0x18acd0cfc mov rdi, r8
+0x18acd0cff mov r15, rdx
+0x18acd0d02 mov rsi, rcx
+0x18acd0d05 jne 0x18acd0d1a
+0x18acd0d07 lea rcx, [rip + 0x44fdf1a] ; MemoryPack.MemoryPackFormatterProvider
+0x18acd0d0e call 0x180043d70 ;
+0x18acd0d13 mov byte ptr [rip + 0x53cb2d8], 1
+0x18acd0d1a lea rdx, [rsp + 0x78]
+0x18acd0d1f mov dword ptr [rsp + 0x78], r12d
+0x18acd0d24 mov rcx, r15
+0x18acd0d27 mov dword ptr [rsp + 0x34], r12d
+0x18acd0d2c mov dword ptr [rsp + 0x30], r12d
+0x18acd0d31 call 0x1843ea5a0 ;
+0x18acd0d36 test al, al
+0x18acd0d38 je 0x18acd0ed6
+0x18acd0d3e mov rax, qword ptr [rbx + 0x20]
+0x18acd0d42 cmp qword ptr [rdi], r12
+0x18acd0d45 je 0x18acd0d85
+0x18acd0d47 mov rdx, qword ptr [rax + 0xc0]
+0x18acd0d4e mov rsi, qword ptr [rdi]
+0x18acd0d51 mov rax, qword ptr [rdx + 0x28]
+0x18acd0d55 cmp qword ptr [rax + 0x20], r12
+0x18acd0d59 jne 0x18acd0d6c
+0x18acd0d5b mov rax, qword ptr [rbx + 0x20]
+0x18acd0d5f mov rdx, qword ptr [rax + 0xc0]
+0x18acd0d66 mov rax, qword ptr [rdx + 0x28]
+0x18acd0d6a call qword ptr [rax]
+0x18acd0d6c mov rax, qword ptr [rbx + 0x20]
+0x18acd0d70 mov rcx, rsi
+0x18acd0d73 mov rdx, qword ptr [rax + 0xc0]
+0x18acd0d7a mov rdx, qword ptr [rdx + 0x28]
+0x18acd0d7e call 0x1840ff280 ;
+0x18acd0d83 jmp 0x18acd0dfc ;
+0x18acd0d85 mov rcx, qword ptr [rax + 0xc0]
+0x18acd0d8c mov r14, qword ptr [rsi + 0x10]
+0x18acd0d90 mov rcx, qword ptr [rcx + 0x18]
+0x18acd0d94 call 0x180101640 ;
+0x18acd0d99 mov rcx, rax
+0x18acd0d9c call 0x180013990 ;
+0x18acd0da1 mov rsi, rax
+0x18acd0da4 test rax, rax
+0x18acd0da7 je 0x18acd0ed0
+0x18acd0dad mov rcx, qword ptr [rbx + 0x20]
+0x18acd0db1 mov rdx, qword ptr [rcx + 0xc0]
+0x18acd0db8 mov rcx, qword ptr [rdx + 0x20]
+0x18acd0dbc cmp qword ptr [rcx + 0x20], r12
+0x18acd0dc0 jne 0x18acd0dd3
+0x18acd0dc2 mov rcx, qword ptr [rbx + 0x20]
+0x18acd0dc6 mov rdx, qword ptr [rcx + 0xc0]
+0x18acd0dcd mov rcx, qword ptr [rdx + 0x20]
+0x18acd0dd1 call qword ptr [rcx]
+0x18acd0dd3 mov rax, qword ptr [rbx + 0x20]
+0x18acd0dd7 mov r8, r14
+0x18acd0dda mov edx, dword ptr [rsp + 0x78]
+0x18acd0dde mov rcx, rsi
+0x18acd0de1 mov r9, qword ptr [rax + 0xc0]
+0x18acd0de8 mov r9, qword ptr [r9 + 0x20]
+0x18acd0dec call 0x18495c990 ;
+0x18acd0df1 mov rcx, rdi
+0x18acd0df4 mov qword ptr [rdi], rsi
+0x18acd0df7 call 0x180014790 ;
+0x18acd0dfc mov rcx, qword ptr [rip + 0x44fde25] ; MemoryPack.MemoryPackFormatterProvider
+0x18acd0e03 call 0x180003870 ;
+0x18acd0e08 mov rax, qword ptr [rbx + 0x20]
+0x18acd0e0c mov rcx, qword ptr [rax + 0xc0]
+0x18acd0e13 mov rcx, qword ptr [rcx + 0x30]
+0x18acd0e17 call 0x185051e60 ;
+0x18acd0e1c mov rcx, qword ptr [rbx + 0x20]
+0x18acd0e20 mov r12, rax
+0x18acd0e23 mov rcx, qword ptr [rcx + 0xc0]
+0x18acd0e2a mov rcx, qword ptr [rcx + 0x38]
+0x18acd0e2e call 0x185051e60 ;
+0x18acd0e33 xor esi, esi
+0x18acd0e35 mov r13, rax
+0x18acd0e38 cmp dword ptr [rsp + 0x78], esi
+0x18acd0e3c jle 0x18acd0ee1
+0x18acd0e42 mov rcx, qword ptr [rbx + 0x20]
+0x18acd0e46 lea rax, [rsp + 0x30]
+0x18acd0e4b lea r9, [rsp + 0x34]
+0x18acd0e50 mov r8, r15
+0x18acd0e53 mov rdx, qword ptr [rcx + 0xc0]
+0x18acd0e5a mov rcx, qword ptr [rdx + 0x40]
+0x18acd0e5e mov rdx, r13
+0x18acd0e61 mov qword ptr [rsp + 0x28], rcx
+0x18acd0e66 mov rcx, r12
+0x18acd0e69 mov qword ptr [rsp + 0x20], rax
+0x18acd0e6e call 0x188894b8c ;
+0x18acd0e73 mov r14, qword ptr [rdi]
+0x18acd0e76 test r14, r14
+0x18acd0e79 je 0x18acd0ed0
+0x18acd0e7b mov rax, qword ptr [rbx + 0x20]
+0x18acd0e7f mov rcx, qword ptr [rax + 0xc0]
+0x18acd0e86 mov rax, qword ptr [rcx + 0x48]
+0x18acd0e8a cmp qword ptr [rax + 0x20], 0
+0x18acd0e8f jne 0x18acd0ea2
+0x18acd0e91 mov rax, qword ptr [rbx + 0x20]
+0x18acd0e95 mov rdx, qword ptr [rax + 0xc0]
+0x18acd0e9c mov rax, qword ptr [rdx + 0x48]
+0x18acd0ea0 call qword ptr [rax]
+0x18acd0ea2 mov rax, qword ptr [rbx + 0x20]
+0x18acd0ea6 mov rcx, r14
+0x18acd0ea9 mov r8d, dword ptr [rsp + 0x30]
+0x18acd0eae mov edx, dword ptr [rsp + 0x34]
+0x18acd0eb2 mov r9, qword ptr [rax + 0xc0]
+0x18acd0eb9 mov r9, qword ptr [r9 + 0x48]
+0x18acd0ebd call 0x184f6def0 ;
+0x18acd0ec2 inc esi
+0x18acd0ec4 cmp esi, dword ptr [rsp + 0x78]
+0x18acd0ec8 jl 0x18acd0e42
+0x18acd0ece jmp 0x18acd0ee1 ;
+0x18acd0ed0 call 0x180b95cd4 ;
+0x18acd0ed5 int3
+0x18acd0ed6 mov rcx, rdi
+0x18acd0ed9 mov qword ptr [rdi], r12
+0x18acd0edc call 0x180014790 ;
+0x18acd0ee1 lea r11, [rsp + 0x40]
+0x18acd0ee6 mov rbx, qword ptr [r11 + 0x30]
+0x18acd0eea mov rsi, qword ptr [r11 + 0x40]
+0x18acd0eee mov rsp, r11
+0x18acd0ef1 pop r15
+0x18acd0ef3 pop r14
+0x18acd0ef5 pop r13
+0x18acd0ef7 pop r12
+0x18acd0ef9 pop rdi
+0x18acd0efa ret
+0x18acd0efb int3
+0x18acd0efc mov qword ptr [rsp + 8], rbx
+0x18acd0f01 mov qword ptr [rsp + 0x18], rsi
+0x18acd0f06 push rdi
+0x18acd0f07 push r12
+0x18acd0f09 push r13
+0x18acd0f0b push r14
+0x18acd0f0d push r15
+0x18acd0f0f sub rsp, 0x70
+0x18acd0f13 xor r12d, r12d
+0x18acd0f16 movaps xmmword ptr [rsp + 0x60], xmm6
+0x18acd0f1b cmp byte ptr [rip + 0x53cb0d2], r12b
+0x18acd0f22 mov rbx, r9
+0x18acd0f25 mov rdi, r8
+0x18acd0f28 mov r15, rdx
+0x18acd0f2b mov rsi, rcx
+0x18acd0f2e jne 0x18acd0f43
+0x18acd0f30 lea rcx, [rip + 0x44fdcf1] ; MemoryPack.MemoryPackFormatterProvider
+0x18acd0f37 call 0x180043d70 ;
+0x18acd0f3c mov byte ptr [rip + 0x53cb0b1], 1
+0x18acd0f43 xorps xmm0, xmm0
+0x18acd0f46 mov dword ptr [rsp + 0xa8], r12d
+0x18acd0f4e lea rdx, [rsp + 0xa8]
+0x18acd0f56 mov qword ptr [rsp + 0x30], r12
+0x18acd0f5b mov rcx, r15
+0x18acd0f5e movups xmmword ptr [rsp + 0x40], xmm0
+0x18acd0f63 call 0x1843ea5a0 ;
+0x18acd0f68 test al, al
+0x18acd0f6a je 0x18acd1129
+0x18acd0f70 mov rax, qword ptr [rbx + 0x20]
+0x18acd0f74 cmp qword ptr [rdi], r12
+0x18acd0f77 je 0x18acd0fb7
+0x18acd0f79 mov rdx, qword ptr [rax + 0xc0]
+0x18acd0f80 mov rsi, qword ptr [rdi]
+0x18acd0f83 mov rax, qword ptr [rdx + 0x28]
+0x18acd0f87 cmp qword ptr [rax + 0x20], r12
+0x18acd0f8b jne 0x18acd0f9e
+0x18acd0f8d mov rax, qword ptr [rbx + 0x20]
+0x18acd0f91 mov rdx, qword ptr [rax + 0xc0]
+0x18acd0f98 mov rax, qword ptr [rdx + 0x28]
+0x18acd0f9c call qword ptr [rax]
+0x18acd0f9e mov rax, qword ptr [rbx + 0x20]
+0x18acd0fa2 mov rcx, rsi
+0x18acd0fa5 mov rdx, qword ptr [rax + 0xc0]
+0x18acd0fac mov rdx, qword ptr [rdx + 0x28]
+0x18acd0fb0 call 0x188e0e91c ;
+0x18acd0fb5 jmp 0x18acd1031 ;
+0x18acd0fb7 mov rcx, qword ptr [rax + 0xc0]
+0x18acd0fbe mov r14, qword ptr [rsi + 0x10]
+0x18acd0fc2 mov rcx, qword ptr [rcx + 0x18]
+0x18acd0fc6 call 0x180101640 ;
+0x18acd0fcb mov rcx, rax
+0x18acd0fce call 0x180013990 ;
+0x18acd0fd3 mov rsi, rax
+0x18acd0fd6 test rax, rax
+0x18acd0fd9 je 0x18acd1123
+0x18acd0fdf mov rcx, qword ptr [rbx + 0x20]
+0x18acd0fe3 mov rdx, qword ptr [rcx + 0xc0]
+0x18acd0fea mov rcx, qword ptr [rdx + 0x20]
+0x18acd0fee cmp qword ptr [rcx + 0x20], r12
+0x18acd0ff2 jne 0x18acd1005
+0x18acd0ff4 mov rcx, qword ptr [rbx + 0x20]
+0x18acd0ff8 mov rdx, qword ptr [rcx + 0xc0]
+0x18acd0fff mov rcx, qword ptr [rdx + 0x20]
+0x18acd1003 call qword ptr [rcx]
+0x18acd1005 mov rax, qword ptr [rbx + 0x20]
+0x18acd1009 mov r8, r14
+0x18acd100c mov edx, dword ptr [rsp + 0xa8]
+0x18acd1013 mov rcx, rsi
+0x18acd1016 mov r9, qword ptr [rax + 0xc0]
+0x18acd101d mov r9, qword ptr [r9 + 0x20]
+0x18acd1021 call 0x188f8f728 ;
+0x18acd1026 mov rcx, rdi
+0x18acd1029 mov qword ptr [rdi], rsi
+0x18acd102c call 0x180014790 ;
+0x18acd1031 mov rcx, qword ptr [rip + 0x44fdbf0] ; MemoryPack.MemoryPackFormatterProvider
+0x18acd1038 call 0x180003870 ;
+0x18acd103d mov rax, qword ptr [rbx + 0x20]
+0x18acd1041 mov rcx, qword ptr [rax + 0xc0]
+0x18acd1048 mov rcx, qword ptr [rcx + 0x30]
+0x18acd104c call 0x18407f320 ;
+0x18acd1051 mov rcx, qword ptr [rbx + 0x20]
+0x18acd1055 mov r13, rax
+0x18acd1058 mov rcx, qword ptr [rcx + 0xc0]
+0x18acd105f mov rcx, qword ptr [rcx + 0x38]
+0x18acd1063 call 0x1888e551c ;
+0x18acd1068 mov esi, r12d
+0x18acd106b mov qword ptr [rsp + 0x38], rax
+0x18acd1070 cmp dword ptr [rsp + 0xa8], r12d
+0x18acd1078 jle 0x18acd1134
+0x18acd107e mov rcx, qword ptr [rbx + 0x20]
+0x18acd1082 lea r9, [rsp + 0x30]
+0x18acd1087 mov r8, r15
+0x18acd108a mov rdx, qword ptr [rcx + 0xc0]
+0x18acd1091 mov rcx, qword ptr [rdx + 0x40]
+0x18acd1095 mov rdx, rax
+0x18acd1098 mov qword ptr [rsp + 0x28], rcx
+0x18acd109d lea rcx, [rsp + 0x40]
+0x18acd10a2 mov qword ptr [rsp + 0x20], rcx
+0x18acd10a7 mov rcx, r13
+0x18acd10aa call 0x188894f14 ;
+0x18acd10af mov r14, qword ptr [rdi]
+0x18acd10b2 mov r12, qword ptr [rsp + 0x30]
+0x18acd10b7 movaps xmm6, xmmword ptr [rsp + 0x40]
+0x18acd10bc test r14, r14
+0x18acd10bf je 0x18acd1123
+0x18acd10c1 mov rax, qword ptr [rbx + 0x20]
+0x18acd10c5 mov rcx, qword ptr [rax + 0xc0]
+0x18acd10cc mov rax, qword ptr [rcx + 0x48]
+0x18acd10d0 cmp qword ptr [rax + 0x20], 0
+0x18acd10d5 jne 0x18acd10e8
+0x18acd10d7 mov rax, qword ptr [rbx + 0x20]
+0x18acd10db mov r8, qword ptr [rax + 0xc0]
+0x18acd10e2 mov rax, qword ptr [r8 + 0x48]
+0x18acd10e6 call qword ptr [rax]
+0x18acd10e8 mov rax, qword ptr [rbx + 0x20]
+0x18acd10ec lea r8, [rsp + 0x50]
+0x18acd10f1 mov rdx, r12
+0x18acd10f4 movdqa xmmword ptr [rsp + 0x50], xmm6
+0x18acd10fa mov rcx, r14
+0x18acd10fd mov r9, qword ptr [rax + 0xc0]
+0x18acd1104 mov r9, qword ptr [r9 + 0x48]
+0x18acd1108 call 0x188f847b4 ;
+0x18acd110d mov rax, qword ptr [rsp + 0x38]
+0x18acd1112 inc esi
+0x18acd1114 cmp esi, dword ptr [rsp + 0xa8]
+0x18acd111b jl 0x18acd107e
+0x18acd1121 jmp 0x18acd1134 ;

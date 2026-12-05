@@ -34,13 +34,21 @@ inline RouteState refresh_route_state(Route &route, const mechanisms::Snapshot *
     auto mark = [&](RouteAvailability value, std::uint64_t id) {
         if (int(value) > int(result.availability)) { result.availability=value; result.device=id; }
     };
-    std::set<std::uint64_t> unlocked;
+    std::set<std::uint64_t> unlocked(route.completed_transports.begin(),route.completed_transports.end());
     std::set<std::uint64_t> uncertain_unlocks;
     std::vector<Segment> remaining;
     remaining.reserve(route.segments.size());
-    for (const auto &segment : route.segments) {
+    bool changed_segments=false;
+    for (auto segment : route.segments) {
+        const bool was_pending=segment.state_pending;
+        const bool was_puzzle=segment.manual_puzzle;
+        const auto was_instruction=segment.manual_action;
+        segment.state_pending=false;
+        segment.manual_puzzle=false;
         if (segment.action == Action::activate) {
             const auto target = state(segment.device);
+            segment.manual_puzzle=target.manual_puzzle && target.availability!=mechanisms::Availability::open;
+            if(segment.manual_puzzle) segment.manual_action=target.manual_action;
             if (target.availability == mechanisms::Availability::open) {
                 result.activations_removed = true;
                 continue; // only actual open state, never proximity, completes activation
@@ -52,44 +60,60 @@ inline RouteState refresh_route_state(Route &route, const mechanisms::Snapshot *
                     if (control && (control->can_activate != c.can_activate ||
                         control->permanent_unlock != c.permanent_unlock ||
                         control->position.x != c.position.x || control->position.y != c.position.y ||
-                        control->position.z != c.position.z)) conflicting = true;
+                        control->position.z != c.position.z || control->manual_puzzle != c.manual_puzzle ||
+                        control->regions != c.regions)) conflicting = true;
                     control = &c;
                 }
             if (target.availability == mechanisms::Availability::blocked ||
                 (control && control->can_activate == mechanisms::TriState::no))
                 mark(RouteAvailability::blocked, segment.device);
-            else if (target.availability != mechanisms::Availability::closed || !target.permanent_unlock ||
-                     !control || conflicting || !control->permanent_unlock ||
+            else if ((target.availability != mechanisms::Availability::closed &&
+                      !(target.manual_puzzle && target.availability==mechanisms::Availability::unknown)) ||
+                     (!target.permanent_unlock && !target.manual_puzzle) ||
+                     !control || conflicting || (!control->permanent_unlock && !control->manual_puzzle) ||
                      control->can_activate != mechanisms::TriState::yes)
             {
                 mark(RouteAvailability::unknown, segment.device);
+                segment.state_pending=true;
                 uncertain_unlocks.insert(segment.device);
             }
-            else if (std::hypot(control->position.x-segment.a.x, control->position.z-segment.a.z) > 1.51f ||
+            else if (control->manual_puzzle && !std::any_of(control->regions.begin(),control->regions.end(),
+                       [&](const auto &r){return mechanisms::contains(r,{segment.a.x,segment.a.y,segment.a.z});}))
+                mark(RouteAvailability::blocked, segment.device);
+            else if (!control->manual_puzzle && (std::hypot(control->position.x-segment.a.x, control->position.z-segment.a.z) > 1.51f ||
                      segment.a.y-control->position.y > 1.26f || control->position.y-segment.a.y > 2.01f)
+                     )
                 mark(RouteAvailability::blocked, segment.device);
             else unlocked.insert(segment.device);
         } else {
-            for (auto id : {segment.device, segment.support_devices[0], segment.support_devices[1]}) {
+            auto dependencies = segment.gates;
+            dependencies.insert(dependencies.end(),
+                                {segment.device, segment.support_devices[0], segment.support_devices[1]});
+            for (auto id : dependencies) {
                 if (!id) continue;
                 const auto d = state(id);
+                segment.manual_puzzle |= d.manual_puzzle && d.availability!=mechanisms::Availability::open;
                 if (id == segment.device && segment.action == Action::lift &&
                     d.availability == mechanisms::Availability::open && !mechanisms::stops_open(d, segment.stops)) {
                     mark(RouteAvailability::blocked, id);
                     continue;
                 }
                 if (d.availability == mechanisms::Availability::open ||
-                    (d.availability == mechanisms::Availability::closed && d.permanent_unlock && unlocked.contains(id)))
+                    ((d.availability == mechanisms::Availability::closed ||
+                      (d.manual_puzzle && d.availability==mechanisms::Availability::unknown)) &&
+                     (d.permanent_unlock || d.manual_puzzle) && unlocked.contains(id)))
                     continue;
+                segment.state_pending=true;
                 mark(d.availability == mechanisms::Availability::unknown ||
                      (d.availability == mechanisms::Availability::closed && uncertain_unlocks.contains(id))
                          ? RouteAvailability::unknown
                                                                           : RouteAvailability::blocked, id);
             }
         }
+        changed_segments |= was_pending!=segment.state_pending || was_puzzle!=segment.manual_puzzle || was_instruction!=segment.manual_action;
         remaining.push_back(segment);
     }
-    if (result.activations_removed) route.segments = std::move(remaining);
+    if (result.activations_removed || changed_segments) route.segments = std::move(remaining);
     route.mechanisms_pending = result.availability != RouteAvailability::valid;
     return result;
 }

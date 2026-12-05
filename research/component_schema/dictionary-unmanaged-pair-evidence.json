@@ -1,0 +1,32 @@
+{
+  "evidence_kind": "offline-native-disassembly",
+  "formatter": "MemoryPack.Formatters.DictionaryFormatter<ulong,int>",
+  "method_definition": 458448,
+  "method_spec": 49945,
+  "generic_function": 45133,
+  "deserialize_va": "0x18acd0864",
+  "native_chain": ["0x18acd09fa -> 0x18889517c", "0x1888951bc -> 0x1888938bc"],
+  "wire": {
+    "collection_count": "i32",
+    "entry_stride": 16,
+    "entry_fields": [{"name":"key","offset":0,"type":"u64"},{"name":"value","offset":8,"type":"i32"}],
+    "padding_bytes": 4
+  },
+  "proof": [
+    "0x1888938c6 checks remaining >= 0x10; 0x1888938e5 reads one 16-byte movups; 0x1888938e8 and 0x1888938fd advance 16 bytes.",
+    "0x18889517c extracts the key at raw offset 0 and value at raw offset 8 before Dictionary.Add.",
+    "Actual RunePuzzleData.anchorPointToIndexMap parent calls Dictionary<ulong,int> through registered formatter, without independent per-key/per-value wire headers."
+  ],
+  "fixture": {
+    "path": "build/mechanism-generic-research/wire-remain-25000040001.json.bin",
+    "count_offset": 2585,
+    "count": 4,
+    "entries_offset": 2589,
+    "entries": [[25000040030,0],[25000040031,2],[25000040032,1],[25000040033,3]],
+    "next_field_offset": 2653
+  },
+  "limitations": [
+    "Do not apply this stride to all Dictionary<TKey,TValue> instantiations without proving their unmanaged KeyValuePair layout.",
+    "Beyond.SerializeFieldDictionary uses a different formatter and must not inherit this entry layout."
+  ]
+}

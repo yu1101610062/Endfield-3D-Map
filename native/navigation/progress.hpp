@@ -13,6 +13,13 @@ struct Progress {
     std::uint64_t pairs = 0, launches_done = 0, launches_total = 0, edges = 0;
     std::uint64_t validated = 0, rejected = 0, rays = 0, gpu_batches = 0;
     std::uint64_t queries = 0, follow_updates = 0;
+    std::uint64_t broadphase_passed = 0;
+    std::uint64_t mechanism_searches = 0, mechanism_labels = 0, mechanism_transitions = 0;
+    std::uint64_t mechanism_state_limit = 0, mechanism_transition_limit = 0;
+    std::uint64_t mechanism_reverse_checks = 0;
+    std::string mechanism_limit;
+    bool reference_search = false;
+    size_t candidate_workers = 1;
     std::string reason;
 };
 using ProgressSink = std::function<void(const Progress &)>;

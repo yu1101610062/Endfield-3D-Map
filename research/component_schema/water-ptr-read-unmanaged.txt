@@ -1,0 +1,42 @@
+0x185c91ca0 mov qword ptr [rsp + 8], rbx
+0x185c91ca5 push rdi
+0x185c91ca6 sub rsp, 0x20
+0x185c91caa cmp dword ptr [rcx + 0x30], 8
+0x185c91cae mov rdi, rcx
+0x185c91cb1 jl 0x1866c5cc0
+0x185c91cb7 mov rbx, qword ptr [rdi + 0x50]
+0x185c91cbb mov edx, 8
+0x185c91cc0 mov rcx, rdi
+0x185c91cc3 mov rbx, qword ptr [rbx]
+0x185c91cc6 call 0x1843ea7e0 ;
+0x185c91ccb mov rax, rbx
+0x185c91cce mov rbx, qword ptr [rsp + 0x30]
+0x185c91cd3 add rsp, 0x20
+0x185c91cd7 pop rdi
+0x185c91cd8 ret
+0x185c91cd9 int3
+0x185c91cda int3
+0x185c91cdb int3
+0x185c91cdc int3
+0x185c91cdd int3
+0x185c91cde int3
+0x185c91cdf int3
+0x185c91ce0 mov qword ptr [rsp + 8], rbx
+0x185c91ce5 mov qword ptr [rsp + 0x10], rbp
+0x185c91cea mov qword ptr [rsp + 0x20], rsi
+0x185c91cef push rdi
+0x185c91cf0 push r12
+0x185c91cf2 push r13
+0x185c91cf4 push r14
+0x185c91cf6 push r15
+0x185c91cf8 sub rsp, 0x80
+0x185c91cff xor r15d, r15d
+0x185c91d02 lea r14, [rip - 0x5c91d09] ;
+0x185c91d09 cmp byte ptr [rip + 0xa3dd3c4], r15b
+0x185c91d10 lea rdi, [rip + 0x69acfe9] ;
+0x185c91d17 mov rsi, rdx
+0x185c91d1a mov rbp, rcx
+0x185c91d1d movabs r12, 0xb21642c8590b2165
+0x185c91d27 movabs r13, 0xaaaaaaaaaaaaaaab
+0x185c91d31 jne 0x185c92223
+0x185c91d37 mov edx, r15d

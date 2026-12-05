@@ -1,0 +1,2525 @@
+{
+  "source": "MemoryPack.Beyond.dll game-condition formatter .cctor 0x1856c50b0; complete native dictionary capacity 360; module methodPointers 0x18fae9b40",
+  "entries": [
+    {
+      "tag": 0,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CharCurStaminaForMemoryPack",
+      "data_class": "Beyond.Gameplay.CharCurStamina",
+      "slot": "0x18f199240",
+      "evidence_va": "0x1856c7c87"
+    },
+    {
+      "tag": 1,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CharDailyGiftFriendshipIncreaseMaxForMemoryPack",
+      "data_class": "Beyond.Gameplay.CharDailyGiftFriendshipIncreaseMax",
+      "slot": "0x18f199210",
+      "evidence_va": "0x1856c7cad"
+    },
+    {
+      "tag": 2,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CharFriendshipForMemoryPack",
+      "data_class": "Beyond.Gameplay.CharFriendship",
+      "slot": "0x18f199220",
+      "evidence_va": "0x1856c7cd3"
+    },
+    {
+      "tag": 3,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CharFriendshipLevelForMemoryPack",
+      "data_class": "Beyond.Gameplay.CharFriendshipLevel",
+      "slot": "0x18f1986c0",
+      "evidence_va": "0x1856c7cf9"
+    },
+    {
+      "tag": 4,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CharFriendshipMaxForMemoryPack",
+      "data_class": "Beyond.Gameplay.CharFriendshipMax",
+      "slot": "0x18f1986c8",
+      "evidence_va": "0x1856c7d1f"
+    },
+    {
+      "tag": 5,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CharHasGiftToPlayerForMemoryPack",
+      "data_class": "Beyond.Gameplay.CharHasGiftToPlayer",
+      "slot": "0x18f1986b0",
+      "evidence_va": "0x1856c7d45"
+    },
+    {
+      "tag": 6,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CharIsInStationInSpaceshipForMemoryPack",
+      "data_class": "Beyond.Gameplay.CharIsInStationInSpaceship",
+      "slot": "0x18f1986b8",
+      "evidence_va": "0x1856c7d6b"
+    },
+    {
+      "tag": 7,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CharIsRestingInSpaceshipForMemoryPack",
+      "data_class": "Beyond.Gameplay.CharIsRestingInSpaceship",
+      "slot": "0x18f198690",
+      "evidence_va": "0x1856c7d91"
+    },
+    {
+      "tag": 8,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CharIsWorkingInSpaceshipForMemoryPack",
+      "data_class": "Beyond.Gameplay.CharIsWorkingInSpaceship",
+      "slot": "0x18f1986a8",
+      "evidence_va": "0x1856c7db7"
+    },
+    {
+      "tag": 9,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CharMaxLevelForMemoryPack",
+      "data_class": "Beyond.Gameplay.CharMaxLevel",
+      "slot": "0x18f199970",
+      "evidence_va": "0x1856c7ddd"
+    },
+    {
+      "tag": 10,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CharSendGiftToCharCntForMemoryPack",
+      "data_class": "Beyond.Gameplay.CharSendGiftToCharCnt",
+      "slot": "0x18f198668",
+      "evidence_va": "0x1856c7e03"
+    },
+    {
+      "tag": 11,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckAchievementBarAddItemForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckAchievementBarAddItem",
+      "slot": "0x18f198678",
+      "evidence_va": "0x1856c7e29"
+    },
+    {
+      "tag": 12,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckActivityCompletedOrNullForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckActivityCompletedOrNull",
+      "slot": "0x18f198738",
+      "evidence_va": "0x1856c7e4f"
+    },
+    {
+      "tag": 13,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckActivityConditionalStageStatusForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckActivityConditionalStageStatus",
+      "slot": "0x18f19d820",
+      "evidence_va": "0x1856c7e75"
+    },
+    {
+      "tag": 14,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckActivityStageInTimeOffsetForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckActivityStageInTimeOffset",
+      "slot": "0x18f198740",
+      "evidence_va": "0x1856c7e9b"
+    },
+    {
+      "tag": 15,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckActivityStageUnlockedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckActivityStageUnlocked",
+      "slot": "0x18f198720",
+      "evidence_va": "0x1856c7ec1"
+    },
+    {
+      "tag": 16,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckActivityValidForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckActivityValid",
+      "slot": "0x18f19d828",
+      "evidence_va": "0x1856c7ee7"
+    },
+    {
+      "tag": 17,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckAdventureBookStageForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckAdventureBookStage",
+      "slot": "0x18f199980",
+      "evidence_va": "0x1856c7f0d"
+    },
+    {
+      "tag": 18,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckAdventureLevelForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckAdventureLevel",
+      "slot": "0x18f1999d8",
+      "evidence_va": "0x1856c7f33"
+    },
+    {
+      "tag": 19,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckAliveCharNumInCurTeamForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckAliveCharNumInCurTeam",
+      "slot": "0x18f19d810",
+      "evidence_va": "0x1856c7f59"
+    },
+    {
+      "tag": 20,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckAllImportantCheckinTakenRewardForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckAllImportantCheckinTakenReward",
+      "slot": "0x18f1999e8",
+      "evidence_va": "0x1856c7f7f"
+    },
+    {
+      "tag": 21,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckAnyOfGameMechanicsGroupPassForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckAnyOfGameMechanicsGroupPass",
+      "slot": "0x18f19d818",
+      "evidence_va": "0x1856c7fa5"
+    },
+    {
+      "tag": 22,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckBitSetValueForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckBitSetValue",
+      "slot": "0x18f19d800",
+      "evidence_va": "0x1856c7fcb"
+    },
+    {
+      "tag": 23,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckBlackboxCompleteForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckBlackboxComplete",
+      "slot": "0x18f198730",
+      "evidence_va": "0x1856c7ff1"
+    },
+    {
+      "tag": 24,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckBlackboxWonderSupplyItemCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckBlackboxWonderSupplyItemCount",
+      "slot": "0x18f19d808",
+      "evidence_va": "0x1856c8017"
+    },
+    {
+      "tag": 25,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckBuildingConnectedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckBuildingConnected",
+      "slot": "0x18f19d860",
+      "evidence_va": "0x1856c803d"
+    },
+    {
+      "tag": 26,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckBuildingConnectedAsMA2SBForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckBuildingConnectedAsMA2SB",
+      "slot": "0x18f19d7f0",
+      "evidence_va": "0x1856c8063"
+    },
+    {
+      "tag": 27,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckBuildingConnectedExistForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckBuildingConnectedExist",
+      "slot": "0x18f19d7f8",
+      "evidence_va": "0x1856c8089"
+    },
+    {
+      "tag": 28,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckBuildingConnectedSpecifyForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckBuildingConnectedSpecify",
+      "slot": "0x18f19d868",
+      "evidence_va": "0x1856c80af"
+    },
+    {
+      "tag": 29,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckBuildingStateInAreaForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckBuildingStateInArea",
+      "slot": "0x18f19d858",
+      "evidence_va": "0x1856c80d5"
+    },
+    {
+      "tag": 30,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckBuildingStateInAreaByFacBuildingTypeForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckBuildingStateInAreaByFacBuildingType",
+      "slot": "0x18f19d850",
+      "evidence_va": "0x1856c80fb"
+    },
+    {
+      "tag": 31,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckChallengeGameMechanicsIdForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckChallengeGameMechanicsId",
+      "slot": "0x18f19d840",
+      "evidence_va": "0x1856c8121"
+    },
+    {
+      "tag": 32,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckCharacterGachaPoolOpenForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckCharacterGachaPoolOpen",
+      "slot": "0x18f198708",
+      "evidence_va": "0x1856c8147"
+    },
+    {
+      "tag": 33,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckCharAliveInCurTeamForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckCharAliveInCurTeam",
+      "slot": "0x18f19d848",
+      "evidence_va": "0x1856c816d"
+    },
+    {
+      "tag": 34,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckCharFavorabilityForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckCharFavorability",
+      "slot": "0x18f19d830",
+      "evidence_va": "0x1856c8193"
+    },
+    {
+      "tag": 35,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckCharInMainTeamForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckCharInMainTeam",
+      "slot": "0x18f1986f8",
+      "evidence_va": "0x1856c81b9"
+    },
+    {
+      "tag": 36,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckCharUnlockForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckCharUnlock",
+      "slot": "0x18f19d838",
+      "evidence_va": "0x1856c81df"
+    },
+    {
+      "tag": 37,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckClientGlobalVarForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckClientGlobalVar",
+      "slot": "0x18f1999c0",
+      "evidence_va": "0x1856c8205"
+    },
+    {
+      "tag": 38,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckCollectibleBitmapPosBitValueForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckCollectibleBitmapPosBitValue",
+      "slot": "0x18f19d8a0",
+      "evidence_va": "0x1856c822b"
+    },
+    {
+      "tag": 39,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckCollectibleBitmapsBitTotalCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckCollectibleBitmapsBitTotalCount",
+      "slot": "0x18f19d8a8",
+      "evidence_va": "0x1856c8251"
+    },
+    {
+      "tag": 40,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckCompletedBlocMissionNumForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckCompletedBlocMissionNum",
+      "slot": "0x18f19d890",
+      "evidence_va": "0x1856c8277"
+    },
+    {
+      "tag": 41,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckCostStaminaForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckCostStamina",
+      "slot": "0x18f19d898",
+      "evidence_va": "0x1856c829d"
+    },
+    {
+      "tag": 42,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckCurCutsceneNameForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckCurCutsceneName",
+      "slot": "0x18f1986e0",
+      "evidence_va": "0x1856c82c3"
+    },
+    {
+      "tag": 43,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckCurGachaDropBinCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckCurGachaDropBinCount",
+      "slot": "0x18f1999c8",
+      "evidence_va": "0x1856c82e9"
+    },
+    {
+      "tag": 44,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckCurGachaMaxRarityForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckCurGachaMaxRarity",
+      "slot": "0x18f1999b0",
+      "evidence_va": "0x1856c830f"
+    },
+    {
+      "tag": 45,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckCurShopIdForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckCurShopId",
+      "slot": "0x18f1986f0",
+      "evidence_va": "0x1856c8335"
+    },
+    {
+      "tag": 46,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckCutsceneFinishForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckCutsceneFinish",
+      "slot": "0x18f1999b8",
+      "evidence_va": "0x1856c835b"
+    },
+    {
+      "tag": 47,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckDomainDepotDeliverRecvPackageForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckDomainDepotDeliverRecvPackage",
+      "slot": "0x18f19d880",
+      "evidence_va": "0x1856c8381"
+    },
+    {
+      "tag": 48,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckDomainDepotDeliverSendPackageForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckDomainDepotDeliverSendPackage",
+      "slot": "0x18f19d888",
+      "evidence_va": "0x1856c83a7"
+    },
+    {
+      "tag": 49,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckDomainDepotLvProgressForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckDomainDepotLvProgress",
+      "slot": "0x18f19d870",
+      "evidence_va": "0x1856c83cd"
+    },
+    {
+      "tag": 50,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckDomainDevelopmentLevelForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckDomainDevelopmentLevel",
+      "slot": "0x18f1987a0",
+      "evidence_va": "0x1856c83f3"
+    },
+    {
+      "tag": 51,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckDomainShopChannelLevelForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckDomainShopChannelLevel",
+      "slot": "0x18f1987b0",
+      "evidence_va": "0x1856c8419"
+    },
+    {
+      "tag": 52,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckDoodadIsBreakableForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckDoodadIsBreakable",
+      "slot": "0x18f19d878",
+      "evidence_va": "0x1856c843f"
+    },
+    {
+      "tag": 53,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckDoodadIsPickableForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckDoodadIsPickable",
+      "slot": "0x18f19d8e0",
+      "evidence_va": "0x1856c8465"
+    },
+    {
+      "tag": 54,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckDramaticPerformanceBagFinishForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckDramaticPerformanceBagFinish",
+      "slot": "0x18f198780",
+      "evidence_va": "0x1856c848b"
+    },
+    {
+      "tag": 55,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckEntityExistForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckEntityExist",
+      "slot": "0x18f198790",
+      "evidence_va": "0x1856c84b1"
+    },
+    {
+      "tag": 56,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckEquipHighLevelTabForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckEquipHighLevelTab",
+      "slot": "0x18f198770",
+      "evidence_va": "0x1856c84d7"
+    },
+    {
+      "tag": 57,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckEquipLastEnhanceStatusForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckEquipLastEnhanceStatus",
+      "slot": "0x18f19d8e8",
+      "evidence_va": "0x1856c84fd"
+    },
+    {
+      "tag": 58,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckFacBuildingStateForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckFacBuildingState",
+      "slot": "0x18f19d8d0",
+      "evidence_va": "0x1856c8523"
+    },
+    {
+      "tag": 59,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckFacSoilFertilizingCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckFacSoilFertilizingCount",
+      "slot": "0x18f198778",
+      "evidence_va": "0x1856c8549"
+    },
+    {
+      "tag": 60,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckFacSoilPersistentCountBaseForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckFacSoilPersistentCountBase",
+      "slot": "0x18f198750",
+      "evidence_va": "0x1856c856f"
+    },
+    {
+      "tag": 61,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckFacSoilPlacedInPanelForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckFacSoilPlacedInPanel",
+      "slot": "0x18f19d8d8",
+      "evidence_va": "0x1856c8595"
+    },
+    {
+      "tag": 62,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckFacSoilWateringCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckFacSoilWateringCount",
+      "slot": "0x18f198760",
+      "evidence_va": "0x1856c85bb"
+    },
+    {
+      "tag": 63,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckFactoryBlackBoxStateForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckFactoryBlackBoxState",
+      "slot": "0x18f19d8c0",
+      "evidence_va": "0x1856c85e1"
+    },
+    {
+      "tag": 64,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckFactoryFormulationLevelCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckFactoryFormulationLevelCount",
+      "slot": "0x18f19d8c8",
+      "evidence_va": "0x1856c8607"
+    },
+    {
+      "tag": 65,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckFluidVolumeForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckFluidVolume",
+      "slot": "0x18f19d8b0",
+      "evidence_va": "0x1856c862d"
+    },
+    {
+      "tag": 66,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckFMVFinishForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckFMVFinish",
+      "slot": "0x18f1999a0",
+      "evidence_va": "0x1856c8653"
+    },
+    {
+      "tag": 67,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckGachaWeaponTopCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckGachaWeaponTopCount",
+      "slot": "0x18f198808",
+      "evidence_va": "0x1856c8679"
+    },
+    {
+      "tag": 68,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckGameInstCompletionStatusForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckGameInstCompletionStatus",
+      "slot": "0x18f19d8b8",
+      "evidence_va": "0x1856c869f"
+    },
+    {
+      "tag": 69,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckGameInstStartDurationForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckGameInstStartDuration",
+      "slot": "0x18f19d920",
+      "evidence_va": "0x1856c86c5"
+    },
+    {
+      "tag": 70,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckGuideGroupCompleteForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckGuideGroupComplete",
+      "slot": "0x18f1999a8",
+      "evidence_va": "0x1856c86eb"
+    },
+    {
+      "tag": 71,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckHasGameTagForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckHasGameTag",
+      "slot": "0x18f19d928",
+      "evidence_va": "0x1856c8711"
+    },
+    {
+      "tag": 72,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckHasInteractOptionForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckHasInteractOption",
+      "slot": "0x18f18c678",
+      "evidence_va": "0x1856c8737"
+    },
+    {
+      "tag": 73,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckHasManualCollectItemForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckHasManualCollectItem",
+      "slot": "0x18f198820",
+      "evidence_va": "0x1856c875d"
+    },
+    {
+      "tag": 74,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInAuditModeForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInAuditMode",
+      "slot": "0x18f19d910",
+      "evidence_va": "0x1856c8783"
+    },
+    {
+      "tag": 75,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInCharInfoUpgradePanelForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInCharInfoUpgradePanel",
+      "slot": "0x18f1987f0",
+      "evidence_va": "0x1856c87a9"
+    },
+    {
+      "tag": 76,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInnAnyDeskSpecialGuestForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInnAnyDeskSpecialGuest",
+      "slot": "0x18f198800",
+      "evidence_va": "0x1856c87cf"
+    },
+    {
+      "tag": 77,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInnAnyGuestServeUnsatisfiedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInnAnyGuestServeUnsatisfied",
+      "slot": "0x18f1987d8",
+      "evidence_va": "0x1856c87f5"
+    },
+    {
+      "tag": 78,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInnDeskStatusForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInnDeskStatus",
+      "slot": "0x18f1987e0",
+      "evidence_va": "0x1856c881b"
+    },
+    {
+      "tag": 79,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInnEndingGameForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInnEndingGame",
+      "slot": "0x18f1987c8",
+      "evidence_va": "0x1856c8841"
+    },
+    {
+      "tag": 80,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInnFoodTrayDishCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInnFoodTrayDishCount",
+      "slot": "0x18f1987d0",
+      "evidence_va": "0x1856c8867"
+    },
+    {
+      "tag": 81,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInnGameRemainingTimeForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInnGameRemainingTime",
+      "slot": "0x18f198878",
+      "evidence_va": "0x1856c888d"
+    },
+    {
+      "tag": 82,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInnGuestServedDishCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInnGuestServedDishCount",
+      "slot": "0x18f198868",
+      "evidence_va": "0x1856c88b3"
+    },
+    {
+      "tag": 83,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInnGuestServeMatchForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInnGuestServeMatch",
+      "slot": "0x18f198880",
+      "evidence_va": "0x1856c88d9"
+    },
+    {
+      "tag": 84,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInnKitchenCookingForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInnKitchenCooking",
+      "slot": "0x18f198870",
+      "evidence_va": "0x1856c88ff"
+    },
+    {
+      "tag": 85,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInnManagementCanLevelUpForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInnManagementCanLevelUp",
+      "slot": "0x18f19d908",
+      "evidence_va": "0x1856c8925"
+    },
+    {
+      "tag": 86,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInnManagementLevelForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInnManagementLevel",
+      "slot": "0x18f199a48",
+      "evidence_va": "0x1856c894b"
+    },
+    {
+      "tag": 87,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInnServingCounterDishCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInnServingCounterDishCount",
+      "slot": "0x18f198848",
+      "evidence_va": "0x1856c8971"
+    },
+    {
+      "tag": 88,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInnServingCounterRareDishForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInnServingCounterRareDish",
+      "slot": "0x18f198860",
+      "evidence_va": "0x1856c8997"
+    },
+    {
+      "tag": 89,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInPowerMinerCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInPowerMinerCount",
+      "slot": "0x18f19d918",
+      "evidence_va": "0x1856c89bd"
+    },
+    {
+      "tag": 90,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInRangeForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInRange",
+      "slot": "0x18f18e790",
+      "evidence_va": "0x1856c89e3"
+    },
+    {
+      "tag": 91,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInteractiveAllMiniGameCompleteForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInteractiveAllMiniGameComplete",
+      "slot": "0x18f19d8f0",
+      "evidence_va": "0x1856c8a09"
+    },
+    {
+      "tag": 92,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInteractiveDestroyedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInteractiveDestroyed",
+      "slot": "0x18f199a58",
+      "evidence_va": "0x1856c8a2f"
+    },
+    {
+      "tag": 93,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInteractiveIsActivableForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInteractiveIsActivable",
+      "slot": "0x18f19d8f8",
+      "evidence_va": "0x1856c8a55"
+    },
+    {
+      "tag": 94,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInteractiveIsActivatedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInteractiveIsActivated",
+      "slot": "0x18f199a30",
+      "evidence_va": "0x1856c8a7b"
+    },
+    {
+      "tag": 95,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInteractiveLockForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInteractiveLock",
+      "slot": "0x18f19d960",
+      "evidence_va": "0x1856c8aa1"
+    },
+    {
+      "tag": 96,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInteractiveSubmitSuccessForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInteractiveSubmitSuccess",
+      "slot": "0x18f19d968",
+      "evidence_va": "0x1856c8ac7"
+    },
+    {
+      "tag": 97,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInTimeTableTimeRangeForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInTimeTableTimeRange",
+      "slot": "0x18f19d900",
+      "evidence_va": "0x1856c8aed"
+    },
+    {
+      "tag": 98,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckInWeaponUpgradePanelForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckInWeaponUpgradePanel",
+      "slot": "0x18f18e7d8",
+      "evidence_va": "0x1856c8b13"
+    },
+    {
+      "tag": 99,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckIsPortableDeviceActiveForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckIsPortableDeviceActive",
+      "slot": "0x18f18df90",
+      "evidence_va": "0x1856c8b39"
+    },
+    {
+      "tag": 100,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckIsSquadInFightForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckIsSquadInFight",
+      "slot": "0x18f18e090",
+      "evidence_va": "0x1856c8b5f"
+    },
+    {
+      "tag": 101,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckItemBagCanPutInServerForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckItemBagCanPutInServer",
+      "slot": "0x18f199a40",
+      "evidence_va": "0x1856c8b85"
+    },
+    {
+      "tag": 102,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckKillEnemySinceStartByIdForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckKillEnemySinceStartById",
+      "slot": "0x18f19d950",
+      "evidence_va": "0x1856c8bab"
+    },
+    {
+      "tag": 103,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckLevelScriptPropertyBoolForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckLevelScriptPropertyBool",
+      "slot": "0x18f199a10",
+      "evidence_va": "0x1856c8bd1"
+    },
+    {
+      "tag": 104,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckLevelScriptPropertyIntForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckLevelScriptPropertyInt",
+      "slot": "0x18f199a18",
+      "evidence_va": "0x1856c8bf7"
+    },
+    {
+      "tag": 105,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckLevelScriptPropertyStringForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckLevelScriptPropertyString",
+      "slot": "0x18f1999f0",
+      "evidence_va": "0x1856c8c1d"
+    },
+    {
+      "tag": 106,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckLevelScriptStageForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckLevelScriptStage",
+      "slot": "0x18f19d958",
+      "evidence_va": "0x1856c8c43"
+    },
+    {
+      "tag": 107,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckLevelScriptStageReachMaxForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckLevelScriptStageReachMax",
+      "slot": "0x18f19d940",
+      "evidence_va": "0x1856c8c69"
+    },
+    {
+      "tag": 108,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckLevelScriptTaskFinishedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckLevelScriptTaskFinished",
+      "slot": "0x18f19d948",
+      "evidence_va": "0x1856c8c8f"
+    },
+    {
+      "tag": 109,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckLevelUnlockedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckLevelUnlocked",
+      "slot": "0x18f19d930",
+      "evidence_va": "0x1856c8cb5"
+    },
+    {
+      "tag": 110,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckLiquidInBagForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckLiquidInBag",
+      "slot": "0x18f19d938",
+      "evidence_va": "0x1856c8cdb"
+    },
+    {
+      "tag": 111,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckLsmBoolEqualForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckLsmBoolEqual",
+      "slot": "0x18f19d9a8",
+      "evidence_va": "0x1856c8d01"
+    },
+    {
+      "tag": 112,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckLsmBoolEqualBaseForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckLsmBoolEqualBase",
+      "slot": "0x18f19d9a0",
+      "evidence_va": "0x1856c8d27"
+    },
+    {
+      "tag": 113,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckLsmCompletedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckLsmCompleted",
+      "slot": "0x18f19d990",
+      "evidence_va": "0x1856c8d4d"
+    },
+    {
+      "tag": 114,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckLsmEncounterBattleCompletedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckLsmEncounterBattleCompleted",
+      "slot": "0x18f19d998",
+      "evidence_va": "0x1856c8d73"
+    },
+    {
+      "tag": 115,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckLsmEncounterCompletedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckLsmEncounterCompleted",
+      "slot": "0x18f19d980",
+      "evidence_va": "0x1856c8d99"
+    },
+    {
+      "tag": 116,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckLsmEncounterSurvivalCompletedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckLsmEncounterSurvivalCompleted",
+      "slot": "0x18f19d988",
+      "evidence_va": "0x1856c8dbf"
+    },
+    {
+      "tag": 117,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckLsmEncounterSurvivalFailedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckLsmEncounterSurvivalFailed",
+      "slot": "0x18f19d970",
+      "evidence_va": "0x1856c8de5"
+    },
+    {
+      "tag": 118,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckManualCraftTabChangedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckManualCraftTabChanged",
+      "slot": "0x18f18dbe0",
+      "evidence_va": "0x1856c8e0b"
+    },
+    {
+      "tag": 119,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckMapCollectionNumForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckMapCollectionNum",
+      "slot": "0x18f19d978",
+      "evidence_va": "0x1856c8e31"
+    },
+    {
+      "tag": 120,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckMapVarForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckMapVar",
+      "slot": "0x18f199a00",
+      "evidence_va": "0x1856c8e57"
+    },
+    {
+      "tag": 121,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckMiniGameCompletedCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckMiniGameCompletedCount",
+      "slot": "0x18f199ab8",
+      "evidence_va": "0x1856c8e7d"
+    },
+    {
+      "tag": 122,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckMissionBoolPropertyForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckMissionBoolProperty",
+      "slot": "0x18f19d3f0",
+      "evidence_va": "0x1856c8ea3"
+    },
+    {
+      "tag": 123,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckMissionChapterEarlyAcceptForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckMissionChapterEarlyAccept",
+      "slot": "0x18f199ac8",
+      "evidence_va": "0x1856c8ec9"
+    },
+    {
+      "tag": 124,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckMissionDaysNumAfterCompleteForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckMissionDaysNumAfterComplete",
+      "slot": "0x18f19d3f8",
+      "evidence_va": "0x1856c8eef"
+    },
+    {
+      "tag": 125,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckMissionIntPropertyForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckMissionIntProperty",
+      "slot": "0x18f19d3e0",
+      "evidence_va": "0x1856c8f15"
+    },
+    {
+      "tag": 126,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckMissionStateForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckMissionState",
+      "slot": "0x18f199aa0",
+      "evidence_va": "0x1856c8f3b"
+    },
+    {
+      "tag": 127,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckMissionSucceedIdForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckMissionSucceedId",
+      "slot": "0x18f199aa8",
+      "evidence_va": "0x1856c8f61"
+    },
+    {
+      "tag": 128,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckMoneyForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckMoney",
+      "slot": "0x18f19d3e8",
+      "evidence_va": "0x1856c8f87"
+    },
+    {
+      "tag": 129,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckMonsterKilledForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckMonsterKilled",
+      "slot": "0x18f19d3d0",
+      "evidence_va": "0x1856c8fad"
+    },
+    {
+      "tag": 130,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckMonsterKilledSingleForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckMonsterKilledSingle",
+      "slot": "0x18f19d3d8",
+      "evidence_va": "0x1856c8fd3"
+    },
+    {
+      "tag": 131,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckMonsterSpawnerCompleteForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckMonsterSpawnerComplete",
+      "slot": "0x18f19d3b8",
+      "evidence_va": "0x1856c8ff9"
+    },
+    {
+      "tag": 132,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckMonsterSpawnerCompleteStateForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckMonsterSpawnerCompleteState",
+      "slot": "0x18f19d3c0",
+      "evidence_va": "0x1856c901f"
+    },
+    {
+      "tag": 133,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckNarrativeGenderForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckNarrativeGender",
+      "slot": "0x18f18dcd8",
+      "evidence_va": "0x1856c9045"
+    },
+    {
+      "tag": 134,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckOptionSelectedInCurDialogForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckOptionSelectedInCurDialog",
+      "slot": "0x18f18d5f0",
+      "evidence_va": "0x1856c906b"
+    },
+    {
+      "tag": 135,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPassCCDungeonWithScoreForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPassCCDungeonWithScore",
+      "slot": "0x18f19d470",
+      "evidence_va": "0x1856c9091"
+    },
+    {
+      "tag": 136,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPassedSpecifiedShootingRangeSimulationLevelIdsForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPassedSpecifiedShootingRangeSimulationLevelIds",
+      "slot": "0x18f19d450",
+      "evidence_va": "0x1856c90b7"
+    },
+    {
+      "tag": 137,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPassGameMechanicsIdForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPassGameMechanicsId",
+      "slot": "0x18f19d440",
+      "evidence_va": "0x1856c90dd"
+    },
+    {
+      "tag": 138,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPerfectlyPassDungeonIdForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPerfectlyPassDungeonId",
+      "slot": "0x18f19d420",
+      "evidence_va": "0x1856c9103"
+    },
+    {
+      "tag": 139,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPlayerGenderForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPlayerGender",
+      "slot": "0x18f18d6a8",
+      "evidence_va": "0x1856c9129"
+    },
+    {
+      "tag": 140,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPlayerHasSNSDialogForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPlayerHasSNSDialog",
+      "slot": "0x18f19d430",
+      "evidence_va": "0x1856c914f"
+    },
+    {
+      "tag": 141,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPlayerInAnyDungeonForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPlayerInAnyDungeon",
+      "slot": "0x18f19d400",
+      "evidence_va": "0x1856c9175"
+    },
+    {
+      "tag": 142,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPlayerInMapForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPlayerInMap",
+      "slot": "0x18f199a88",
+      "evidence_va": "0x1856c919b"
+    },
+    {
+      "tag": 143,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPlayerOnGroundForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPlayerOnGround",
+      "slot": "0x18f18d750",
+      "evidence_va": "0x1856c91c1"
+    },
+    {
+      "tag": 144,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPlayerPinForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPlayerPin",
+      "slot": "0x18f18d788",
+      "evidence_va": "0x1856c91e7"
+    },
+    {
+      "tag": 145,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckProcessingMissionImportanceNumForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckProcessingMissionImportanceNum",
+      "slot": "0x18f19d410",
+      "evidence_va": "0x1856c920d"
+    },
+    {
+      "tag": 146,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPrtsInvestigateCategoryUnlockedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPrtsInvestigateCategoryUnlocked",
+      "slot": "0x18f199a98",
+      "evidence_va": "0x1856c9233"
+    },
+    {
+      "tag": 147,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPrtsInvestigateFinishForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPrtsInvestigateFinish",
+      "slot": "0x18f199a70",
+      "evidence_va": "0x1856c9259"
+    },
+    {
+      "tag": 148,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPrtsInvestigateFinishedCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPrtsInvestigateFinishedCount",
+      "slot": "0x18f199a80",
+      "evidence_va": "0x1856c927f"
+    },
+    {
+      "tag": 149,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPrtsInvestigateNoteReadingDoneForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPrtsInvestigateNoteReadingDone",
+      "slot": "0x18f199b08",
+      "evidence_va": "0x1856c92a5"
+    },
+    {
+      "tag": 150,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPrtsInvestigateNoteUnlockedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPrtsInvestigateNoteUnlocked",
+      "slot": "0x18f199b10",
+      "evidence_va": "0x1856c92cb"
+    },
+    {
+      "tag": 151,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPrtsReadingDoneForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPrtsReadingDone",
+      "slot": "0x18f199af0",
+      "evidence_va": "0x1856c92f1"
+    },
+    {
+      "tag": 152,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckPRTSUnlockedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckPRTSUnlocked",
+      "slot": "0x18f19d460",
+      "evidence_va": "0x1856c9317"
+    },
+    {
+      "tag": 153,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckQuestStateForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckQuestState",
+      "slot": "0x18f199af8",
+      "evidence_va": "0x1856c933d"
+    },
+    {
+      "tag": 154,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckQuestSubmitItemForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckQuestSubmitItem",
+      "slot": "0x18f19d4c8",
+      "evidence_va": "0x1856c9363"
+    },
+    {
+      "tag": 155,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckQuestSubmitItemWithSubGameForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckQuestSubmitItemWithSubGame",
+      "slot": "0x18f19d4d8",
+      "evidence_va": "0x1856c9389"
+    },
+    {
+      "tag": 156,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckRandomNumberForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckRandomNumber",
+      "slot": "0x18f19d4a8",
+      "evidence_va": "0x1856c93af"
+    },
+    {
+      "tag": 157,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckRecycleBinRemoteCollectUnlockedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckRecycleBinRemoteCollectUnlocked",
+      "slot": "0x18f18d918",
+      "evidence_va": "0x1856c93d5"
+    },
+    {
+      "tag": 158,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckRemoteCommFinishForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckRemoteCommFinish",
+      "slot": "0x18f199ae0",
+      "evidence_va": "0x1856c93fb"
+    },
+    {
+      "tag": 159,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckRepairBuildingForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckRepairBuilding",
+      "slot": "0x18f199ae8",
+      "evidence_va": "0x1856c9421"
+    },
+    {
+      "tag": 160,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckRepeatableTalkFinishForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckRepeatableTalkFinish",
+      "slot": "0x18f19d4b8",
+      "evidence_va": "0x1856c9447"
+    },
+    {
+      "tag": 161,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckRichContentReadingDoneForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckRichContentReadingDone",
+      "slot": "0x18f19d498",
+      "evidence_va": "0x1856c946d"
+    },
+    {
+      "tag": 162,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckRiftIsFullFillingForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckRiftIsFullFilling",
+      "slot": "0x18f19d4a0",
+      "evidence_va": "0x1856c9493"
+    },
+    {
+      "tag": 163,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckRiftIsStatusFilledForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckRiftIsStatusFilled",
+      "slot": "0x18f19d480",
+      "evidence_va": "0x1856c94b9"
+    },
+    {
+      "tag": 164,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckScanInteractiveForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckScanInteractive",
+      "slot": "0x18f18d2b0",
+      "evidence_va": "0x1856c94df"
+    },
+    {
+      "tag": 165,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSceneAreaUnlockedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSceneAreaUnlocked",
+      "slot": "0x18f19d528",
+      "evidence_va": "0x1856c9505"
+    },
+    {
+      "tag": 166,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSceneCollectionNumForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSceneCollectionNum",
+      "slot": "0x18f19d508",
+      "evidence_va": "0x1856c952b"
+    },
+    {
+      "tag": 167,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckScriptMonsterKilledForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckScriptMonsterKilled",
+      "slot": "0x18f19d510",
+      "evidence_va": "0x1856c9551"
+    },
+    {
+      "tag": 168,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckScriptTaskStateEqualForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckScriptTaskStateEqual",
+      "slot": "0x18f199ad0",
+      "evidence_va": "0x1856c9577"
+    },
+    {
+      "tag": 169,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSeasonTowerLevelAchieveCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSeasonTowerLevelAchieveCount",
+      "slot": "0x18f18d380",
+      "evidence_va": "0x1856c959d"
+    },
+    {
+      "tag": 170,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckServerGlobalVarForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckServerGlobalVar",
+      "slot": "0x18f199ad8",
+      "evidence_va": "0x1856c95c3"
+    },
+    {
+      "tag": 171,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSettlementLevelForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSettlementLevel",
+      "slot": "0x18f18d480",
+      "evidence_va": "0x1856c95e9"
+    },
+    {
+      "tag": 172,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSewageTreatPlantLevelForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSewageTreatPlantLevel",
+      "slot": "0x18f19d4f8",
+      "evidence_va": "0x1856c960f"
+    },
+    {
+      "tag": 173,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckShootingRangeDailyLevelPassForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckShootingRangeDailyLevelPass",
+      "slot": "0x18f19d500",
+      "evidence_va": "0x1856c9635"
+    },
+    {
+      "tag": 174,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckShootingRangeLvForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckShootingRangeLv",
+      "slot": "0x18f19d4e8",
+      "evidence_va": "0x1856c965b"
+    },
+    {
+      "tag": 175,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSimulationTrainingHandCardCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSimulationTrainingHandCardCount",
+      "slot": "0x18f18d538",
+      "evidence_va": "0x1856c9681"
+    },
+    {
+      "tag": 176,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSnapshotIdentifySuccessForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSnapshotIdentifySuccess",
+      "slot": "0x18f18d030",
+      "evidence_va": "0x1856c96a7"
+    },
+    {
+      "tag": 177,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSNSDialogCompleteForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSNSDialogComplete",
+      "slot": "0x18f19d488",
+      "evidence_va": "0x1856c96cd"
+    },
+    {
+      "tag": 178,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSNSDialogContentForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSNSDialogContent",
+      "slot": "0x18f19d518",
+      "evidence_va": "0x1856c96f3"
+    },
+    {
+      "tag": 179,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSoilMgrLevelForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSoilMgrLevel",
+      "slot": "0x18f1992b0",
+      "evidence_va": "0x1856c9719"
+    },
+    {
+      "tag": 180,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSpaceshipGrowCabinHarvestForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSpaceshipGrowCabinHarvest",
+      "slot": "0x18f19d4f0",
+      "evidence_va": "0x1856c973f"
+    },
+    {
+      "tag": 181,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSpaceshipGrowCabinSowForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSpaceshipGrowCabinSow",
+      "slot": "0x18f19d560",
+      "evidence_va": "0x1856c9765"
+    },
+    {
+      "tag": 182,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSpaceshipRoomBuiltForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSpaceshipRoomBuilt",
+      "slot": "0x18f1992a0",
+      "evidence_va": "0x1856c978b"
+    },
+    {
+      "tag": 183,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSpaceshipRoomBuiltByIdForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSpaceshipRoomBuiltById",
+      "slot": "0x18f1992b8",
+      "evidence_va": "0x1856c97b1"
+    },
+    {
+      "tag": 184,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSpaceshipRoomLevelForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSpaceshipRoomLevel",
+      "slot": "0x18f1992a8",
+      "evidence_va": "0x1856c97d7"
+    },
+    {
+      "tag": 185,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSpaceshipRoomStationCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSpaceshipRoomStationCount",
+      "slot": "0x18f199290",
+      "evidence_va": "0x1856c97fd"
+    },
+    {
+      "tag": 186,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckSpaceshipRoomUnlockForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckSpaceshipRoomUnlock",
+      "slot": "0x18f199298",
+      "evidence_va": "0x1856c9823"
+    },
+    {
+      "tag": 187,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckStatisticValByEnumForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckStatisticValByEnum",
+      "slot": "0x18f19d568",
+      "evidence_va": "0x1856c9849"
+    },
+    {
+      "tag": 188,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckStorageBoxHasEnoughItemForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckStorageBoxHasEnoughItem",
+      "slot": "0x18f19d550",
+      "evidence_va": "0x1856c986f"
+    },
+    {
+      "tag": 189,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckTalkOptionFinishForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckTalkOptionFinish",
+      "slot": "0x18f199278",
+      "evidence_va": "0x1856c9895"
+    },
+    {
+      "tag": 190,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckTDSettlementForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckTDSettlement",
+      "slot": "0x18f19d558",
+      "evidence_va": "0x1856c98bb"
+    },
+    {
+      "tag": 191,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckTDStartForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckTDStart",
+      "slot": "0x18f19d540",
+      "evidence_va": "0x1856c98e1"
+    },
+    {
+      "tag": 192,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckTeamMemberCountOddEvenForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckTeamMemberCountOddEven",
+      "slot": "0x18f199288",
+      "evidence_va": "0x1856c9907"
+    },
+    {
+      "tag": 193,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckTerminalReadingDoneForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckTerminalReadingDone",
+      "slot": "0x18f19d548",
+      "evidence_va": "0x1856c992d"
+    },
+    {
+      "tag": 194,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckTimestampForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckTimestamp",
+      "slot": "0x18f19d530",
+      "evidence_va": "0x1856c9953"
+    },
+    {
+      "tag": 195,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckTmpShopAlreadyBuyCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckTmpShopAlreadyBuyCount",
+      "slot": "0x18f19d538",
+      "evidence_va": "0x1856c9979"
+    },
+    {
+      "tag": 196,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckTrunkFinishInCurDialogForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckTrunkFinishInCurDialog",
+      "slot": "0x18f18d0d0",
+      "evidence_va": "0x1856c999f"
+    },
+    {
+      "tag": 197,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckTyphoeaArcheryUnitsCompleteForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckTyphoeaArcheryUnitsComplete",
+      "slot": "0x18f18d1a0",
+      "evidence_va": "0x1856c99c5"
+    },
+    {
+      "tag": 198,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckUnlockMultipleTechForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckUnlockMultipleTech",
+      "slot": "0x18f199318",
+      "evidence_va": "0x1856c99eb"
+    },
+    {
+      "tag": 199,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckUnlockTechForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckUnlockTech",
+      "slot": "0x18f199328",
+      "evidence_va": "0x1856c9a11"
+    },
+    {
+      "tag": 200,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckUnlockTechLayerForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckUnlockTechLayer",
+      "slot": "0x18f1992f0",
+      "evidence_va": "0x1856c9a37"
+    },
+    {
+      "tag": 201,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckUnlockWorldLevelForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckUnlockWorldLevel",
+      "slot": "0x18f199300",
+      "evidence_va": "0x1856c9a5d"
+    },
+    {
+      "tag": 202,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckUnrepeatableRewardIdGotForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckUnrepeatableRewardIdGot",
+      "slot": "0x18f19d5a0",
+      "evidence_va": "0x1856c9a83"
+    },
+    {
+      "tag": 203,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckVersionForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckVersion",
+      "slot": "0x18f19d5a8",
+      "evidence_va": "0x1856c9aa9"
+    },
+    {
+      "tag": 204,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckWeaponGachaPoolOpenForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckWeaponGachaPoolOpen",
+      "slot": "0x18f18d238",
+      "evidence_va": "0x1856c9acf"
+    },
+    {
+      "tag": 205,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckWeeklyRaidStatForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckWeeklyRaidStat",
+      "slot": "0x18f19d590",
+      "evidence_va": "0x1856c9af5"
+    },
+    {
+      "tag": 206,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckWikiEntryUnlockedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckWikiEntryUnlocked",
+      "slot": "0x18f18ccf0",
+      "evidence_va": "0x1856c9b1b"
+    },
+    {
+      "tag": 207,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckWikiUnlockedForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckWikiUnlocked",
+      "slot": "0x18f19d598",
+      "evidence_va": "0x1856c9b41"
+    },
+    {
+      "tag": 208,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckWonderBuildInAccelerateTimeForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckWonderBuildInAccelerateTime",
+      "slot": "0x18f18ce38",
+      "evidence_va": "0x1856c9b67"
+    },
+    {
+      "tag": 209,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckWonderBuildStageFullExpForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckWonderBuildStageFullExp",
+      "slot": "0x18f19d580",
+      "evidence_va": "0x1856c9b8d"
+    },
+    {
+      "tag": 210,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckWonderSupplyInventoryItemCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckWonderSupplyInventoryItemCount",
+      "slot": "0x18f19d588",
+      "evidence_va": "0x1856c9bb3"
+    },
+    {
+      "tag": 211,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CheckWorldLevelForMemoryPack",
+      "data_class": "Beyond.Gameplay.CheckWorldLevel",
+      "slot": "0x18f1992e0",
+      "evidence_va": "0x1856c9bd9"
+    },
+    {
+      "tag": 212,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CombineConditionForMemoryPack",
+      "data_class": "Beyond.Gameplay.CombineCondition",
+      "slot": "0x18f1998a0",
+      "evidence_va": "0x1856c9bff"
+    },
+    {
+      "tag": 213,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CompareInteractivePropertyBoolForMemoryPack",
+      "data_class": "Beyond.Gameplay.CompareInteractivePropertyBool",
+      "slot": "0x18f1992e8",
+      "evidence_va": "0x1856c9c25"
+    },
+    {
+      "tag": 214,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CompareInteractivePropertyIntForMemoryPack",
+      "data_class": "Beyond.Gameplay.CompareInteractivePropertyInt",
+      "slot": "0x18f1992c8",
+      "evidence_va": "0x1856c9c4b"
+    },
+    {
+      "tag": 215,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_CompareInteractivePropertyStringForMemoryPack",
+      "data_class": "Beyond.Gameplay.CompareInteractivePropertyString",
+      "slot": "0x18f1992d8",
+      "evidence_va": "0x1856c9c71"
+    },
+    {
+      "tag": 216,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckCurrentDungeonForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckCurrentDungeon",
+      "slot": "0x18f18caf0",
+      "evidence_va": "0x1856c9c97"
+    },
+    {
+      "tag": 217,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckCurrentDungeonBothForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckCurrentDungeonBoth",
+      "slot": "0x18f1993c0",
+      "evidence_va": "0x1856c9cbd"
+    },
+    {
+      "tag": 218,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckCurrentLevelForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckCurrentLevel",
+      "slot": "0x18f18cb78",
+      "evidence_va": "0x1856c9ce3"
+    },
+    {
+      "tag": 219,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckCurrentMapForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckCurrentMap",
+      "slot": "0x18f18cb80",
+      "evidence_va": "0x1856c9d09"
+    },
+    {
+      "tag": 220,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckDomainShopPanelHasSoldOutGroupForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckDomainShopPanelHasSoldOutGroup",
+      "slot": "0x18f18c4e8",
+      "evidence_va": "0x1856c9d2f"
+    },
+    {
+      "tag": 221,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckIsEquipFormulaChainModifiedForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckIsEquipFormulaChainModified",
+      "slot": "0x18f18e228",
+      "evidence_va": "0x1856c9d55"
+    },
+    {
+      "tag": 222,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckIsInFacCropRegionForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckIsInFacCropRegion",
+      "slot": "0x18f18e388",
+      "evidence_va": "0x1856c9d7b"
+    },
+    {
+      "tag": 223,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckIsInFacLinkingModeForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckIsInFacLinkingMode",
+      "slot": "0x18f18e488",
+      "evidence_va": "0x1856c9da1"
+    },
+    {
+      "tag": 224,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckIsInFacMainRegionForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckIsInFacMainRegion",
+      "slot": "0x18f18e560",
+      "evidence_va": "0x1856c9dc7"
+    },
+    {
+      "tag": 225,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckIsInFacTopViewForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckIsInFacTopView",
+      "slot": "0x18f18c548",
+      "evidence_va": "0x1856c9ded"
+    },
+    {
+      "tag": 226,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckIsInFactoryModeForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckIsInFactoryMode",
+      "slot": "0x18f18e5f0",
+      "evidence_va": "0x1856c9e13"
+    },
+    {
+      "tag": 227,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckIsInGeneralAbilitySelectModeForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckIsInGeneralAbilitySelectMode",
+      "slot": "0x18f18c530",
+      "evidence_va": "0x1856c9e39"
+    },
+    {
+      "tag": 228,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckIsItemInQuickBarForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckIsItemInQuickBar",
+      "slot": "0x18f18cb58",
+      "evidence_va": "0x1856c9e5f"
+    },
+    {
+      "tag": 229,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckIsLimitedGuideShowingForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckIsLimitedGuideShowing",
+      "slot": "0x18f18c538",
+      "evidence_va": "0x1856c9e85"
+    },
+    {
+      "tag": 230,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckIsOpenDomainMainForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckIsOpenDomainMain",
+      "slot": "0x18f18cb68",
+      "evidence_va": "0x1856c9eab"
+    },
+    {
+      "tag": 231,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckIsOpenDomainShopForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckIsOpenDomainShop",
+      "slot": "0x18f18cbe0",
+      "evidence_va": "0x1856c9ed1"
+    },
+    {
+      "tag": 232,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckIsOpenSnapShotForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckIsOpenSnapShot",
+      "slot": "0x18f18c568",
+      "evidence_va": "0x1856c9ef7"
+    },
+    {
+      "tag": 233,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckIsPhaseCharInfoDefaultCharForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckIsPhaseCharInfoDefaultChar",
+      "slot": "0x18f18dd88",
+      "evidence_va": "0x1856c9f1d"
+    },
+    {
+      "tag": 234,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckIsPhaseForbiddenForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckIsPhaseForbidden",
+      "slot": "0x18f18deb0",
+      "evidence_va": "0x1856c9f43"
+    },
+    {
+      "tag": 235,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckIsWeaponEquippedForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckIsWeaponEquipped",
+      "slot": "0x18f18d9e8",
+      "evidence_va": "0x1856c9f69"
+    },
+    {
+      "tag": 236,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckItemInBagSlotForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckItemInBagSlot",
+      "slot": "0x18f18da58",
+      "evidence_va": "0x1856c9f8f"
+    },
+    {
+      "tag": 237,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckMapMissionTrackingStateForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckMapMissionTrackingState",
+      "slot": "0x18f18c080",
+      "evidence_va": "0x1856c9fb5"
+    },
+    {
+      "tag": 238,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckSelectGeneralAbilityForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckSelectGeneralAbility",
+      "slot": "0x18f18c1f0",
+      "evidence_va": "0x1856c9fdb"
+    },
+    {
+      "tag": 239,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckShouldOpenHubNofityPanelForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckShouldOpenHubNofityPanel",
+      "slot": "0x18f18c570",
+      "evidence_va": "0x1856ca001"
+    },
+    {
+      "tag": 240,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckSnapShotTraceForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckSnapShotTrace",
+      "slot": "0x18f18bcc8",
+      "evidence_va": "0x1856ca027"
+    },
+    {
+      "tag": 241,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_CheckWireLinkAvailableForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.CheckWireLinkAvailable",
+      "slot": "0x18f18cde0",
+      "evidence_va": "0x1856ca04d"
+    },
+    {
+      "tag": 242,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnBagFullForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnBagFull",
+      "slot": "0x18f18b838",
+      "evidence_va": "0x1856ca073"
+    },
+    {
+      "tag": 243,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnBattleBuffAddedForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnBattleBuffAdded",
+      "slot": "0x18f18b8d0",
+      "evidence_va": "0x1856ca099"
+    },
+    {
+      "tag": 244,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnBlackboxSettlementRewardsHasBlueprintForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnBlackboxSettlementRewardsHasBlueprint",
+      "slot": "0x18f18b910",
+      "evidence_va": "0x1856ca0bf"
+    },
+    {
+      "tag": 245,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnBuildingPanelOpenForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnBuildingPanelOpen",
+      "slot": "0x18f18bd68",
+      "evidence_va": "0x1856ca0e5"
+    },
+    {
+      "tag": 246,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnCardGameBlackjackPhaseEventForGuideForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnCardGameBlackjackPhaseEventForGuide",
+      "slot": "0x18f18b3d0",
+      "evidence_va": "0x1856ca10b"
+    },
+    {
+      "tag": 247,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnCardGameDoudizhuPhaseEventForGuideForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnCardGameDoudizhuPhaseEventForGuide",
+      "slot": "0x18f18b458",
+      "evidence_va": "0x1856ca131"
+    },
+    {
+      "tag": 248,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnCastComboSkillForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnCastComboSkill",
+      "slot": "0x18f1950b8",
+      "evidence_va": "0x1856ca157"
+    },
+    {
+      "tag": 249,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnCastNormalSkillForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnCastNormalSkill",
+      "slot": "0x18f194920",
+      "evidence_va": "0x1856ca17d"
+    },
+    {
+      "tag": 250,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnCastUltimateSkillForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnCastUltimateSkill",
+      "slot": "0x18f194a10",
+      "evidence_va": "0x1856ca1a3"
+    },
+    {
+      "tag": 251,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnCharBreakPanelOpenForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnCharBreakPanelOpen",
+      "slot": "0x18f194a80",
+      "evidence_va": "0x1856ca1c9"
+    },
+    {
+      "tag": 252,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnCharInfoModelInitFinishForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnCharInfoModelInitFinish",
+      "slot": "0x18f194bb8",
+      "evidence_va": "0x1856ca1ef"
+    },
+    {
+      "tag": 253,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnComboSkillReadyForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnComboSkillReady",
+      "slot": "0x18f1942e0",
+      "evidence_va": "0x1856ca215"
+    },
+    {
+      "tag": 254,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnDomainDepotMainPanelOpenForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnDomainDepotMainPanelOpen",
+      "slot": "0x18f18bd80",
+      "evidence_va": "0x1856ca23b"
+    },
+    {
+      "tag": 255,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnDungeonCommonEntryPanelOpenForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnDungeonCommonEntryPanelOpen",
+      "slot": "0x18f18bd40",
+      "evidence_va": "0x1856ca261"
+    },
+    {
+      "tag": 256,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnEnterMainHudForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnEnterMainHud",
+      "slot": "0x18f1946a0",
+      "evidence_va": "0x1856ca287"
+    },
+    {
+      "tag": 257,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacBlueprintTabOpenForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacBlueprintTabOpen",
+      "slot": "0x18f18c2d0",
+      "evidence_va": "0x1856ca2ad"
+    },
+    {
+      "tag": 258,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacChooseItemInUnloaderForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacChooseItemInUnloader",
+      "slot": "0x18f18cbe8",
+      "evidence_va": "0x1856ca2d3"
+    },
+    {
+      "tag": 259,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacConveyorOperatedForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacConveyorOperated",
+      "slot": "0x18f194028",
+      "evidence_va": "0x1856ca2f9"
+    },
+    {
+      "tag": 260,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacCurMachineCacheAddItemForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacCurMachineCacheAddItem",
+      "slot": "0x18f194280",
+      "evidence_va": "0x1856ca31f"
+    },
+    {
+      "tag": 261,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacEnterBuildingModeSwitchForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacEnterBuildingModeSwitch",
+      "slot": "0x18f193d40",
+      "evidence_va": "0x1856ca345"
+    },
+    {
+      "tag": 262,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacFertilizationPanelOpenForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacFertilizationPanelOpen",
+      "slot": "0x18f18c2a8",
+      "evidence_va": "0x1856ca36b"
+    },
+    {
+      "tag": 263,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacMachineCrafterDisplayFormulaForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacMachineCrafterDisplayFormula",
+      "slot": "0x18f18bd50",
+      "evidence_va": "0x1856ca391"
+    },
+    {
+      "tag": 264,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacMainPinHintShowForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacMainPinHintShow",
+      "slot": "0x18f193ef0",
+      "evidence_va": "0x1856ca3b7"
+    },
+    {
+      "tag": 265,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacNotEnoughPowerForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacNotEnoughPower",
+      "slot": "0x18f193ab0",
+      "evidence_va": "0x1856ca3dd"
+    },
+    {
+      "tag": 266,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacOpenBackupPowerPopupForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacOpenBackupPowerPopup",
+      "slot": "0x18f18c2b8",
+      "evidence_va": "0x1856ca403"
+    },
+    {
+      "tag": 267,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacPendingSlotChangedForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacPendingSlotChanged",
+      "slot": "0x18f193bf8",
+      "evidence_va": "0x1856ca429"
+    },
+    {
+      "tag": 268,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacPlaceBuildingForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacPlaceBuilding",
+      "slot": "0x18f18cbd0",
+      "evidence_va": "0x1856ca44f"
+    },
+    {
+      "tag": 269,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacPrepareBuildingEnterAreaForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacPrepareBuildingEnterArea",
+      "slot": "0x18f193750",
+      "evidence_va": "0x1856ca475"
+    },
+    {
+      "tag": 270,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacQuickBarAddItemForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacQuickBarAddItem",
+      "slot": "0x18f18cbd8",
+      "evidence_va": "0x1856ca49b"
+    },
+    {
+      "tag": 271,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacReachFastTravelForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacReachFastTravel",
+      "slot": "0x18f193938",
+      "evidence_va": "0x1856ca4c1"
+    },
+    {
+      "tag": 272,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacShowBackupPowerForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacShowBackupPower",
+      "slot": "0x18f193a40",
+      "evidence_va": "0x1856ca4e7"
+    },
+    {
+      "tag": 273,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacStartBackupPowerForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacStartBackupPower",
+      "slot": "0x18f193228",
+      "evidence_va": "0x1856ca50d"
+    },
+    {
+      "tag": 274,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacStartFastTravelQteForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacStartFastTravelQte",
+      "slot": "0x18f1933d8",
+      "evidence_va": "0x1856ca533"
+    },
+    {
+      "tag": 275,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacTriggerFastTravelQteForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacTriggerFastTravelQte",
+      "slot": "0x18f1935a0",
+      "evidence_va": "0x1856ca559"
+    },
+    {
+      "tag": 276,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFacZeroPowerForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFacZeroPower",
+      "slot": "0x18f193628",
+      "evidence_va": "0x1856ca57f"
+    },
+    {
+      "tag": 277,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFoodBoxPickedForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFoodBoxPicked",
+      "slot": "0x18f18cbc0",
+      "evidence_va": "0x1856ca5a5"
+    },
+    {
+      "tag": 278,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnFormulaPanelOpenForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnFormulaPanelOpen",
+      "slot": "0x18f18bd18",
+      "evidence_va": "0x1856ca5cb"
+    },
+    {
+      "tag": 279,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnGeneralAbilityHoverForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnGeneralAbilityHover",
+      "slot": "0x18f18c348",
+      "evidence_va": "0x1856ca5f1"
+    },
+    {
+      "tag": 280,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnGeneralAbilityUseForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnGeneralAbilityUse",
+      "slot": "0x18f1930c8",
+      "evidence_va": "0x1856ca617"
+    },
+    {
+      "tag": 281,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnGetItemForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnGetItem",
+      "slot": "0x18f18cbc8",
+      "evidence_va": "0x1856ca63d"
+    },
+    {
+      "tag": 282,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnGetItemOfTypeForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnGetItemOfType",
+      "slot": "0x18f18c358",
+      "evidence_va": "0x1856ca663"
+    },
+    {
+      "tag": 283,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnInteractOptionShowForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnInteractOptionShow",
+      "slot": "0x18f18cbb0",
+      "evidence_va": "0x1856ca689"
+    },
+    {
+      "tag": 284,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnItemUseBarAddItemForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnItemUseBarAddItem",
+      "slot": "0x18f18cbb8",
+      "evidence_va": "0x1856ca6af"
+    },
+    {
+      "tag": 285,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnLiquidInteractInDumpModeForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnLiquidInteractInDumpMode",
+      "slot": "0x18f192d38",
+      "evidence_va": "0x1856ca6d5"
+    },
+    {
+      "tag": 286,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnLiquidPoolBagItemSelectedCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnLiquidPoolBagItemSelectedCount",
+      "slot": "0x18f192778",
+      "evidence_va": "0x1856ca6fb"
+    },
+    {
+      "tag": 287,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnLiquidPoolLiquidCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnLiquidPoolLiquidCount",
+      "slot": "0x18f1927d0",
+      "evidence_va": "0x1856ca721"
+    },
+    {
+      "tag": 288,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnMailHasLostItemForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnMailHasLostItem",
+      "slot": "0x18f192a28",
+      "evidence_va": "0x1856ca747"
+    },
+    {
+      "tag": 289,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnMainHudActionFinishedForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnMainHudActionFinished",
+      "slot": "0x18f18c560",
+      "evidence_va": "0x1856ca76d"
+    },
+    {
+      "tag": 290,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnMixPoolSelectFinishForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnMixPoolSelectFinish",
+      "slot": "0x18f1925d0",
+      "evidence_va": "0x1856ca793"
+    },
+    {
+      "tag": 291,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnMultiplayerMatchPanelOpenForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnMultiplayerMatchPanelOpen",
+      "slot": "0x18f55ed40",
+      "evidence_va": "0x1856ca7b9"
+    },
+    {
+      "tag": 292,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnNormalFriendPanelOpenForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnNormalFriendPanelOpen",
+      "slot": "0x18f1926c0",
+      "evidence_va": "0x1856ca7df"
+    },
+    {
+      "tag": 293,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnOpenFacHubDataProductPageForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnOpenFacHubDataProductPage",
+      "slot": "0x18f192718",
+      "evidence_va": "0x1856ca805"
+    },
+    {
+      "tag": 294,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnOpenFacHubPanelWithoutNotifyForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnOpenFacHubPanelWithoutNotify",
+      "slot": "0x18f1923b8",
+      "evidence_va": "0x1856ca82b"
+    },
+    {
+      "tag": 295,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnOpenFacUnloaderPanelForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnOpenFacUnloaderPanel",
+      "slot": "0x18f18cc28",
+      "evidence_va": "0x1856ca851"
+    },
+    {
+      "tag": 296,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnOtherPlayerSocialBuildingPanelOpenForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnOtherPlayerSocialBuildingPanelOpen",
+      "slot": "0x18f18cc30",
+      "evidence_va": "0x1856ca877"
+    },
+    {
+      "tag": 297,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnPaintingScrollCompletedForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnPaintingScrollCompleted",
+      "slot": "0x18f192460",
+      "evidence_va": "0x1856ca89d"
+    },
+    {
+      "tag": 298,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnPlayerActionTriggerOnlyForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnPlayerActionTriggerOnly",
+      "slot": "0x18f18cc10",
+      "evidence_va": "0x1856ca8c3"
+    },
+    {
+      "tag": 299,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnQuickMenuSystemHoverForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnQuickMenuSystemHover",
+      "slot": "0x18f18cc18",
+      "evidence_va": "0x1856ca8e9"
+    },
+    {
+      "tag": 300,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnRecycleBinCollectForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnRecycleBinCollect",
+      "slot": "0x18f192270",
+      "evidence_va": "0x1856ca90f"
+    },
+    {
+      "tag": 301,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnSettlementOrderSubmitFinishedForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnSettlementOrderSubmitFinished",
+      "slot": "0x18f1922f0",
+      "evidence_va": "0x1856ca935"
+    },
+    {
+      "tag": 302,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnSquadReviveForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnSquadRevive",
+      "slot": "0x18f191e60",
+      "evidence_va": "0x1856ca95b"
+    },
+    {
+      "tag": 303,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnSTTAllOpenProgressFinishedForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnSTTAllOpenProgressFinished",
+      "slot": "0x18f191f50",
+      "evidence_va": "0x1856ca981"
+    },
+    {
+      "tag": 304,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnTechTreeNodeUnlockForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnTechTreeNodeUnlock",
+      "slot": "0x18f18cc00",
+      "evidence_va": "0x1856ca9a7"
+    },
+    {
+      "tag": 305,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnUILevelMapEnterLevelForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnUILevelMapEnterLevel",
+      "slot": "0x18f18cc08",
+      "evidence_va": "0x1856ca9cd"
+    },
+    {
+      "tag": 306,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnUIPanelCloseForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnUIPanelClose",
+      "slot": "0x18f18cbf0",
+      "evidence_va": "0x1856ca9f3"
+    },
+    {
+      "tag": 307,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnUIPanelOpenForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnUIPanelOpen",
+      "slot": "0x18f191d20",
+      "evidence_va": "0x1856caa19"
+    },
+    {
+      "tag": 308,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnUIScrollListGraduallyShowFinishedForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnUIScrollListGraduallyShowFinished",
+      "slot": "0x18f18cbf8",
+      "evidence_va": "0x1856caa3f"
+    },
+    {
+      "tag": 309,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnWeekRaidIntroCharFormationOpenForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnWeekRaidIntroCharFormationOpen",
+      "slot": "0x18f191dd0",
+      "evidence_va": "0x1856caa65"
+    },
+    {
+      "tag": 310,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnWonderBuildSideInfoShownForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnWonderBuildSideInfoShown",
+      "slot": "0x18f191e30",
+      "evidence_va": "0x1856caa8b"
+    },
+    {
+      "tag": 311,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_Conditions_OnWonderBuildTakeRewardForMemoryPack",
+      "data_class": "Beyond.Gameplay.Conditions.OnWonderBuildTakeReward",
+      "slot": "0x18f18cc80",
+      "evidence_va": "0x1856caab1"
+    },
+    {
+      "tag": 312,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_DepotHasItemForMemoryPack",
+      "data_class": "Beyond.Gameplay.DepotHasItem",
+      "slot": "0x18f1993d0",
+      "evidence_va": "0x1856caad7"
+    },
+    {
+      "tag": 313,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_DoFacTradeCashAnyOrderForMemoryPack",
+      "data_class": "Beyond.Gameplay.DoFacTradeCashAnyOrder",
+      "slot": "0x18f19d570",
+      "evidence_va": "0x1856caafd"
+    },
+    {
+      "tag": 314,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_DungeonKeptTimeForMemoryPack",
+      "data_class": "Beyond.Gameplay.DungeonKeptTime",
+      "slot": "0x18f19d578",
+      "evidence_va": "0x1856cab23"
+    },
+    {
+      "tag": 315,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_FacBattleBuildingCurEnergyForMemoryPack",
+      "data_class": "Beyond.Gameplay.FacBattleBuildingCurEnergy",
+      "slot": "0x18f19d5e0",
+      "evidence_va": "0x1856cab49"
+    },
+    {
+      "tag": 316,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_FacBoxConveyorLengthSumForMemoryPack",
+      "data_class": "Beyond.Gameplay.FacBoxConveyorLengthSum",
+      "slot": "0x18f19d5e8",
+      "evidence_va": "0x1856cab6f"
+    },
+    {
+      "tag": 317,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_FacBuildingCountInSceneForMemoryPack",
+      "data_class": "Beyond.Gameplay.FacBuildingCountInScene",
+      "slot": "0x18f19d5d0",
+      "evidence_va": "0x1856cab95"
+    },
+    {
+      "tag": 318,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_FacBuildingFluidContainerHasItemForMemoryPack",
+      "data_class": "Beyond.Gameplay.FacBuildingFluidContainerHasItem",
+      "slot": "0x18f19d5d8",
+      "evidence_va": "0x1856cabbb"
+    },
+    {
+      "tag": 319,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_FacBuildingProducingCountInSceneForMemoryPack",
+      "data_class": "Beyond.Gameplay.FacBuildingProducingCountInScene",
+      "slot": "0x18f19d5c0",
+      "evidence_va": "0x1856cabe1"
+    },
+    {
+      "tag": 320,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_FacBuildingWorkingForMemoryPack",
+      "data_class": "Beyond.Gameplay.FacBuildingWorking",
+      "slot": "0x18f19d5c8",
+      "evidence_va": "0x1856cac07"
+    },
+    {
+      "tag": 321,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_FacPowerCostSumForMemoryPack",
+      "data_class": "Beyond.Gameplay.FacPowerCostSum",
+      "slot": "0x18f19d5b0",
+      "evidence_va": "0x1856cac2d"
+    },
+    {
+      "tag": 322,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_FacProducePowerReachForMemoryPack",
+      "data_class": "Beyond.Gameplay.FacProducePowerReach",
+      "slot": "0x18f19d5b8",
+      "evidence_va": "0x1856cac53"
+    },
+    {
+      "tag": 323,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_FacProducingFormulaCountInSceneForMemoryPack",
+      "data_class": "Beyond.Gameplay.FacProducingFormulaCountInScene",
+      "slot": "0x18f19d620",
+      "evidence_va": "0x1856cac79"
+    },
+    {
+      "tag": 324,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_FacStatisticItemGenForMemoryPack",
+      "data_class": "Beyond.Gameplay.FacStatisticItemGen",
+      "slot": "0x18f19d628",
+      "evidence_va": "0x1856cac9f"
+    },
+    {
+      "tag": 325,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_FacStatisticItemGenRateForMemoryPack",
+      "data_class": "Beyond.Gameplay.FacStatisticItemGenRate",
+      "slot": "0x18f19d610",
+      "evidence_va": "0x1856cacc5"
+    },
+    {
+      "tag": 326,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_FacStorageBoxHasItemsForMemoryPack",
+      "data_class": "Beyond.Gameplay.FacStorageBoxHasItems",
+      "slot": "0x18f19d618",
+      "evidence_va": "0x1856caceb"
+    },
+    {
+      "tag": 327,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionBothForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionBoth",
+      "slot": "0x18f1993a8",
+      "evidence_va": "0x1856cad11"
+    },
+    {
+      "tag": 328,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionBothCareScopeForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionBothCareScope",
+      "slot": "0x18f199398",
+      "evidence_va": "0x1856cad37"
+    },
+    {
+      "tag": 329,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionClientForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionClient",
+      "slot": "0x18f198828",
+      "evidence_va": "0x1856cad5d"
+    },
+    {
+      "tag": 330,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionClientOnceForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionClientOnce",
+      "slot": "0x18f198830",
+      "evidence_va": "0x1856cad83"
+    },
+    {
+      "tag": 331,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionClientOnce_bool_UnityEngine_Vector2Int_ForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionClientOnce`2<bool,UnityEngine.Vector2Int>",
+      "slot": "0x18f1940c8",
+      "evidence_va": "0x1856cada9"
+    },
+    {
+      "tag": 332,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionClientOnce_bool_ForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionClientOnce`1<bool>",
+      "slot": "0x18f18c550",
+      "evidence_va": "0x1856cadcf"
+    },
+    {
+      "tag": 333,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionClientOnce_int_int_int_ForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionClientOnce`3<int,int,int>",
+      "slot": "0x18f18b470",
+      "evidence_va": "0x1856cadf5"
+    },
+    {
+      "tag": 334,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionClientOnce_int_ForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionClientOnce`1<int>",
+      "slot": "0x18f18c328",
+      "evidence_va": "0x1856cae1b"
+    },
+    {
+      "tag": 335,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionClientOnce_string_bool_string_ForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionClientOnce`3<string,bool,string>",
+      "slot": "0x18f191d28",
+      "evidence_va": "0x1856cae41"
+    },
+    {
+      "tag": 336,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionClientOnce_string_bool_ForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionClientOnce`2<string,bool>",
+      "slot": "0x18f18bd30",
+      "evidence_va": "0x1856cae67"
+    },
+    {
+      "tag": 337,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionClientOnce_string_int_bool_ForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionClientOnce`3<string,int,bool>",
+      "slot": "0x18f1942c8",
+      "evidence_va": "0x1856cae8d"
+    },
+    {
+      "tag": 338,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionClientOnce_string_int_ForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionClientOnce`2<string,int>",
+      "slot": "0x18f1927c0",
+      "evidence_va": "0x1856caeb3"
+    },
+    {
+      "tag": 339,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionClientOnce_string_UnityEngine_Vector3_float_float_ForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionClientOnce`4<string,UnityEngine.Vector3,float,float>",
+      "slot": "0x18f193760",
+      "evidence_va": "0x1856caed9"
+    },
+    {
+      "tag": 340,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionClientOnce_string_ForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionClientOnce`1<string>",
+      "slot": "0x18f18cc90",
+      "evidence_va": "0x1856caeff"
+    },
+    {
+      "tag": 341,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionClientOnce_ulong_ForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionClientOnce`1<ulong>",
+      "slot": "0x18f1924e8",
+      "evidence_va": "0x1856caf25"
+    },
+    {
+      "tag": 342,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionServerForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionServer",
+      "slot": "0x18f19d5f0",
+      "evidence_va": "0x1856caf4b"
+    },
+    {
+      "tag": 343,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionServerCareScopeForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionServerCareScope",
+      "slot": "0x18f19d600",
+      "evidence_va": "0x1856caf71"
+    },
+    {
+      "tag": 344,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionServerCareScopeWithCompareOperatorForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionServerCareScopeWithCompareOperator",
+      "slot": "0x18f19d608",
+      "evidence_va": "0x1856caf97"
+    },
+    {
+      "tag": 345,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GameConditionServerPlaceHolderForMemoryPack",
+      "data_class": "Beyond.Gameplay.GameConditionServerPlaceHolder",
+      "slot": "0x18f19d5f8",
+      "evidence_va": "0x1856cafbd"
+    },
+    {
+      "tag": 346,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_HasItemCountForMemoryPack",
+      "data_class": "Beyond.Gameplay.HasItemCount",
+      "slot": "0x18f19d650",
+      "evidence_va": "0x1856cafe3"
+    },
+    {
+      "tag": 347,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_InInnMainHudForMemoryPack",
+      "data_class": "Beyond.Gameplay.InInnMainHud",
+      "slot": "0x18f18cf00",
+      "evidence_va": "0x1856cb009"
+    },
+    {
+      "tag": 348,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_InMainHudForMemoryPack",
+      "data_class": "Beyond.Gameplay.InMainHud",
+      "slot": "0x18f18cf78",
+      "evidence_va": "0x1856cb02f"
+    },
+    {
+      "tag": 349,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_InteractiveCheckBoolForMemoryPack",
+      "data_class": "Beyond.Gameplay.InteractiveCheckBool",
+      "slot": "0x18f19d658",
+      "evidence_va": "0x1856cb055"
+    },
+    {
+      "tag": 350,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_InteractiveCheckIntForMemoryPack",
+      "data_class": "Beyond.Gameplay.InteractiveCheckInt",
+      "slot": "0x18f19d640",
+      "evidence_va": "0x1856cb07b"
+    },
+    {
+      "tag": 351,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_KillSpecificEnemyForMemoryPack",
+      "data_class": "Beyond.Gameplay.KillSpecificEnemy",
+      "slot": "0x18f199918",
+      "evidence_va": "0x1856cb0a1"
+    },
+    {
+      "tag": 352,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_PlayerHasCharInMainScopeForMemoryPack",
+      "data_class": "Beyond.Gameplay.PlayerHasCharInMainScope",
+      "slot": "0x18f18c9f8",
+      "evidence_va": "0x1856cb0c7"
+    },
+    {
+      "tag": 353,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_PlayerHasItemForMemoryPack",
+      "data_class": "Beyond.Gameplay.PlayerHasItem",
+      "slot": "0x18f199370",
+      "evidence_va": "0x1856cb0ed"
+    },
+    {
+      "tag": 354,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_PlayerHasItemInItemBagForMemoryPack",
+      "data_class": "Beyond.Gameplay.PlayerHasItemInItemBag",
+      "slot": "0x18f199388",
+      "evidence_va": "0x1856cb113"
+    },
+    {
+      "tag": 355,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_ReachDestinationForMemoryPack",
+      "data_class": "Beyond.Gameplay.ReachDestination",
+      "slot": "0x18f199348",
+      "evidence_va": "0x1856cb139"
+    },
+    {
+      "tag": 356,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_SettlementCheckExpEnoughToLevelupForMemoryPack",
+      "data_class": "Beyond.Gameplay.SettlementCheckExpEnoughToLevelup",
+      "slot": "0x18f19d648",
+      "evidence_va": "0x1856cb15f"
+    },
+    {
+      "tag": 357,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_SystemPoiLevelForMemoryPack",
+      "data_class": "Beyond.Gameplay.SystemPoiLevel",
+      "slot": "0x18f18ca70",
+      "evidence_va": "0x1856cb185"
+    },
+    {
+      "tag": 358,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_TaskReachDestinationForMemoryPack",
+      "data_class": "Beyond.Gameplay.TaskReachDestination",
+      "slot": "0x18f199360",
+      "evidence_va": "0x1856cb1ab"
+    },
+    {
+      "tag": 359,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_WeekRaidPlayerHasItemForMemoryPack",
+      "data_class": "Beyond.Gameplay.WeekRaidPlayerHasItem",
+      "slot": "0x18f19d630",
+      "evidence_va": "0x1856cb1d1"
+    }
+  ]
+}

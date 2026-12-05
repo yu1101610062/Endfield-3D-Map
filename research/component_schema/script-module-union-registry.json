@@ -1,0 +1,152 @@
+{
+  "source": "MemoryPack.Beyond.dll script-module formatter .cctor 0x185af16d0; complete native dictionary capacity 21; module methodPointers 0x18fae9b40",
+  "entries": [
+    {
+      "tag": 0,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_BeaconPoleControllerDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.BeaconPoleControllerData",
+      "slot": "0x18f1331c0",
+      "evidence_va": "0x185af1889"
+    },
+    {
+      "tag": 1,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_BossBattlerDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.BossBattlerData",
+      "slot": "0x18f1331f0",
+      "evidence_va": "0x185af18af"
+    },
+    {
+      "tag": 2,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_EncounterDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.EncounterData",
+      "slot": "0x18f1331e0",
+      "evidence_va": "0x185af18d5"
+    },
+    {
+      "tag": 3,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_EncounterDataV2ForMemoryPack",
+      "data_class": "Beyond.Gameplay.EncounterDataV2",
+      "slot": "0x18f132068",
+      "evidence_va": "0x185af18fb"
+    },
+    {
+      "tag": 4,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_EncounterDataV3ForMemoryPack",
+      "data_class": "Beyond.Gameplay.EncounterDataV3",
+      "slot": "0x18f132058",
+      "evidence_va": "0x185af1921"
+    },
+    {
+      "tag": 5,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_EncounterSurvivalDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.EncounterSurvivalData",
+      "slot": "0x18f132088",
+      "evidence_va": "0x185af1947"
+    },
+    {
+      "tag": 6,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_FogNestControllerDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.FogNestControllerData",
+      "slot": "0x18f132078",
+      "evidence_va": "0x185af196d"
+    },
+    {
+      "tag": 7,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GhostWallModuleDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.GhostWallModuleData",
+      "slot": "0x18f132020",
+      "evidence_va": "0x185af1993"
+    },
+    {
+      "tag": 8,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_GuideButterflyModuleDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.GuideButterflyModuleData",
+      "slot": "0x18f132008",
+      "evidence_va": "0x185af19b9"
+    },
+    {
+      "tag": 9,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_KickSlugBallControllerDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.KickSlugBallControllerData",
+      "slot": "0x18f132040",
+      "evidence_va": "0x185af19df"
+    },
+    {
+      "tag": 10,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_MatrixRepairControllerDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.MatrixRepairControllerData",
+      "slot": "0x18f132030",
+      "evidence_va": "0x185af1a05"
+    },
+    {
+      "tag": 11,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_RaceDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.RaceData",
+      "slot": "0x18f132110",
+      "evidence_va": "0x185af1a2b"
+    },
+    {
+      "tag": 12,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_RollingStoneControllerDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.RollingStoneControllerData",
+      "slot": "0x18f1320f8",
+      "evidence_va": "0x185af1a51"
+    },
+    {
+      "tag": 13,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_RunePuzzleDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.RunePuzzleData",
+      "slot": "0x18f132138",
+      "evidence_va": "0x185af1a77"
+    },
+    {
+      "tag": 14,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_SpecialSightControllerDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.SpecialSightControllerData",
+      "slot": "0x18f132120",
+      "evidence_va": "0x185af1a9d"
+    },
+    {
+      "tag": 15,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_SuperPressureBoardGroupDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.SuperPressureBoardGroupData",
+      "slot": "0x18f1320b8",
+      "evidence_va": "0x185af1ac3"
+    },
+    {
+      "tag": 16,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_TianshizhuangDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.TianshizhuangData",
+      "slot": "0x18f1320a0",
+      "evidence_va": "0x185af1ae9"
+    },
+    {
+      "tag": 17,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_TyphoeaArcheryUnitAdvancedDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.TyphoeaArcheryUnitAdvancedData",
+      "slot": "0x18f1320e8",
+      "evidence_va": "0x185af1b0f"
+    },
+    {
+      "tag": 18,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_TyphoeaArcheryUnitDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.TyphoeaArcheryUnitData",
+      "slot": "0x18f1320d0",
+      "evidence_va": "0x185af1b35"
+    },
+    {
+      "tag": 19,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_WaterAbsorbedImpactDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.WaterAbsorbedImpactData",
+      "slot": "0x18f132190",
+      "evidence_va": "0x185af1b5b"
+    },
+    {
+      "tag": 20,
+      "data_type": "Beyond.MemoryPack.Beyond_Gameplay_WaterProgressSyncDataForMemoryPack",
+      "data_class": "Beyond.Gameplay.WaterProgressSyncData",
+      "slot": "0x18f132180",
+      "evidence_va": "0x185af1b81"
+    }
+  ]
+}

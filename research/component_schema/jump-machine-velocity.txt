@@ -1,0 +1,82 @@
+187dd81fc mov edx, 0x90
+187dd8201 lea rcx, [rbp - 0x29]
+187dd8205 mov r8, rsi
+187dd8208 call 0x18004c4f0
+187dd820d movsd xmm1, qword ptr [rax]
+187dd8211 mov ecx, dword ptr [rax + 8]
+187dd8214 movsd qword ptr [rbp - 0x49], xmm1
+187dd8219 movss xmm0, dword ptr [rbp - 0x59]
+187dd821e lea r8, [rbp - 0x39]
+187dd8222 unpcklps xmm0, xmm11
+187dd8226 lea rdx, [rbp - 0x59]
+187dd822a mov dword ptr [rbp - 0x51], ecx
+187dd822d lea rcx, [rbp - 0x29]
+187dd8231 movsd qword ptr [rbp - 0x39], xmm0
+187dd8236 movss dword ptr [rbp - 0x31], xmm7
+187dd823b movsd qword ptr [rbp - 0x59], xmm1
+187dd8240 call 0x1861321e0
+187dd8245 mov rcx, qword ptr [rip + 0x736d314]
+187dd824c xorps xmm12, xmm12
+187dd8250 movsd xmm3, qword ptr [rax]
+187dd8254 mov r14d, dword ptr [rax + 8]
+187dd8258 movsd qword ptr [rbp - 0x39], xmm3
+187dd825d call 0x180003870
+187dd8262 xor ecx, ecx
+187dd8264 call 0x1843aab50
+187dd8269 test rax, rax
+187dd826c je 0x187dd836c
+187dd8272 mov rax, qword ptr [rax + 0x70]
+187dd8276 test rax, rax
+187dd8279 je 0x187dd836c
+187dd827f mov rcx, qword ptr [rax + 0x260]
+187dd8286 test rcx, rcx
+187dd8289 je 0x187dd836c
+187dd828f xor edx, edx
+187dd8291 call 0x184427730
+187dd8296 mov rbx, rax
+187dd8299 test rax, rax
+187dd829c je 0x187dd836c
+187dd82a2 movss xmm10, dword ptr [rax + 0x128]
+187dd82ab mov ecx, 0x93
+187dd82b0 movss xmm8, dword ptr [rax + 0x12c]
+187dd82b9 mov rdx, rsi
+187dd82bc call 0x180002c10
+187dd82c1 movaps xmm9, xmm11
+187dd82c5 mov ecx, 0x95
+187dd82ca mov rdx, rsi
+187dd82cd addss xmm9, xmm0
+187dd82d2 call 0x180002c10
+187dd82d7 addss xmm0, dword ptr [rbp - 0x45]
+187dd82dc maxss xmm9, xmm0
+187dd82e1 movaps xmm0, xmm9
+187dd82e5 movaps xmm6, xmm9
+187dd82e9 subss xmm6, dword ptr [rbp - 0x45]
+187dd82ee subss xmm0, xmm11
+187dd82f3 addss xmm0, xmm0
+187dd82f7 divss xmm0, xmm10
+187dd82fc call 0x18030bcc0
+187dd8301 addss xmm6, xmm6
+187dd8305 movaps xmm7, xmm0
+187dd8308 addss xmm7, dword ptr [rbx + 0x138]
+187dd8310 divss xmm6, xmm8
+187dd8315 movaps xmm0, xmm6
+187dd8318 call 0x18030bcc0
+187dd831d movss xmm1, dword ptr [rbp - 0x39]
+187dd8322 addss xmm7, xmm0
+187dd8326 movd xmm3, r14d
+187dd832b divss xmm1, xmm7
+187dd832f divss xmm12, xmm7
+187dd8334 divss xmm3, xmm7
+187dd8338 subss xmm9, xmm11
+187dd833d unpcklps xmm1, xmm12
+187dd8341 movsd qword ptr [rdi], xmm1
+187dd8345 movss dword ptr [rdi + 8], xmm3
+187dd834a addss xmm9, xmm9
+187dd834f divss xmm9, xmm10
+187dd8354 movaps xmm0, xmm9
+187dd8358 call 0x18030bcc0
+187dd835d mulss xmm0, xmm10
+187dd8362 movss dword ptr [rdi + 4], xmm0
+187dd8367 jmp 0x187dd80b2
+187dd836c call 0x180b95cd4
+187dd8371 int3

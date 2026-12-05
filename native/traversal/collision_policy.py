@@ -1,6 +1,6 @@
-"""Version-bound static collider filtering; gameplay option bits are not activation bits."""
+"""Filter static colliders by shape, activation bits and known modifiers."""
 
-# Recovered from ColliderOptions field defaults in resource/client version 29286495.
+# Keep this mask in sync with supported_static_collider in assets/collision.hpp.
 # These modifiers do not request ignoring player collisions. Keep dynamic,
 # destructible, IgnoreCollider, AirWall and unknown options outside this policy.
 STATIC_BOX_MODIFIERS = {
@@ -20,7 +20,8 @@ STATIC_BOX_MODIFIERS = {
 STATIC_BOX_MASK = sum(STATIC_BOX_MODIFIERS.values())
 
 
-def exclusion_reason(shape, version):
+def exclusion_reason(shape, version=None):
+    """Older exporters may still pass a version. It only identifies the cache."""
     if not shape["key"][0].endswith("_0_0"):
         return "phase_shapes"
     packed = shape.get("layer", shape.get("layerCode"))
@@ -29,7 +30,6 @@ def exclusion_reason(shape, version):
     flags = shape["flags"]
     if flags == 0:
         return None
-    if (version == 29286495 and shape["key"][2] == "box"
-            and flags > 0 and flags & ~STATIC_BOX_MASK == 0):
+    if shape["key"][2] == "box" and flags > 0 and flags & ~STATIC_BOX_MASK == 0:
         return None
     return "unknown_options"

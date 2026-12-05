@@ -1,6 +1,6 @@
 """Restore static boxes omitted by an older zero-option-only export.
 
-Uses authored placement matrices and version-verified collider options. It does
+Uses authored placement matrices and known static box option bits. It does
 not accept player, target, route or special-case map coordinates.
 """
 import argparse
@@ -24,7 +24,7 @@ def restore(meta, records):
     for shape in records:
         if shape["key"][2] != "box" or not shape["flags"]:
             continue
-        reason = exclusion_reason(shape, meta["version"])
+        reason = exclusion_reason(shape)
         if reason:
             counts[reason] += 1
             continue

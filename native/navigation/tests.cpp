@@ -579,6 +579,19 @@ void tests() {
               "upper work batches retain the distant lower landing beyond the initial 64 faces");
         check(p.debug_stats().at("air_pairs").get<std::uint64_t>() > 0,
               "ordinary air expansion receives a turn before the remaining upper work resumes");
+        Options serial_options;serial_options.gpu=false;serial_options.candidate_threads=1;
+        Options parallel_options=serial_options;parallel_options.candidate_threads=8;
+        Planner serial(s,{},serial_options),parallel(s,{},parallel_options);
+        const auto sr=serial.route({4,320,4},target(14,0,4));
+        const auto pr=parallel.route({4,320,4},target(14,0,4));
+        check(sr.status==pr.status && sr.distance==pr.distance && sr.segments.size()==pr.segments.size() &&
+              serial.edge_count()==parallel.edge_count(),"Parallel candidate filtering changed route or graph");
+        for(size_t i=0;i<sr.segments.size();++i) {
+            const auto &a=sr.segments[i],&b=pr.segments[i];
+            check(a.action==b.action && a.a.x==b.a.x && a.a.y==b.a.y && a.a.z==b.a.z &&
+                  a.b.x==b.b.x && a.b.y==b.b.y && a.b.z==b.b.z,
+                  "Parallel candidate filtering changed ordered route segments");
+        }
     }
     {
         auto s = scene();

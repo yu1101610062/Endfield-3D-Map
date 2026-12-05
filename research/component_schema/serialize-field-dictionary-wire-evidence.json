@@ -1,0 +1,51 @@
+{
+  "evidence_kind": "offline-native-disassembly",
+  "type": "Beyond.SerializeFieldDictionary<TKey,TValue>",
+  "method": "DeserializeV2",
+  "observed_instantiation": "object, Beyond.Gameplay.Core.NpcAiInstanceData",
+  "method_spec": 398128,
+  "generic_function_index": 374741,
+  "native_va": "0x18523aaa0",
+  "prefix": {
+    "bytes": 1,
+    "null": 255,
+    "other": "continue; native does not validate as Boolean or require object member count 1"
+  },
+  "body": {
+    "count": "i32 little endian",
+    "entries": "alternating registered key formatter and registered value formatter"
+  },
+  "proof": [
+    "0x18523ab0d compares prefix with 0xff",
+    "0x18523ad50..0x18523ad56 assigns null and returns",
+    "0x18523ac05 reads count only for non-null prefix",
+    "0x18523ac52 /0x18523ac7d deserialize each key/value"
+  ],
+  "limits": "Prefix zero is not an empty dictionary shortcut. A non-null prefix still requires the 4-byte count. Apply bounded count validation in the offline parser even though the native loop skips negative counts.",
+  "callers": [
+    {
+      "parent": "NpcRuntimeProxyData",
+      "call": "0x1843ecbfa",
+      "target": "0x18523aaa0",
+      "field": "overrideAIBehaviorDataDictionary"
+    },
+    {
+      "parent": "InteractiveTemplateData",
+      "call": "0x1848d09aa",
+      "target": "0x1848edca0",
+      "field": "propertyIdToKeyMap"
+    },
+    {
+      "parent": "InteractiveTemplateData",
+      "call": "0x1848d09ef",
+      "target": "0x1848ec640",
+      "field": "propertyKeyToIdMap"
+    },
+    {
+      "parent": "InteractiveTemplateData",
+      "call": "0x1848d0a86",
+      "target": "0x18519dc80",
+      "field": "templateVariant"
+    }
+  ]
+}

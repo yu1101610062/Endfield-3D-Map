@@ -1,0 +1,38 @@
+{
+  "evidence_kind": "offline-native-disassembly",
+  "module": "MemoryPack.Beyond.dll",
+  "module_method_pointers": "0x18fae9b40",
+  "layouts": [
+    {
+      "value_type": "Beyond.Gameplay.Core.LevelScriptPtr",
+      "context": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_Core_LevelScriptPtr_ForMemoryPack.constValue",
+      "parent_deserialize": "0x18571f8d0",
+      "wire": "unmanaged",
+      "size": 16,
+      "fields": [{"name":"scriptId","offset":0,"type":"u64"},{"name":"levelId","offset":8,"type":"i32"},{"name":"padding","offset":12,"size":4}],
+      "proof": ["0x18571f925 checks remaining >=16", "0x18571f93e reads xmmword directly", "0x18571f946 advances reader by16"],
+      "independent_wrapper": {"deserialize":"0x18b3a8208","object_header":1,"fields":["u64 scriptId"]}
+    },
+    {
+      "value_type": "Beyond.Gameplay.Core.WaterVolumePtr",
+      "context": "Beyond.MemoryPack.Beyond_Gameplay_Actions_Param_Beyond_Gameplay_Core_WaterVolumePtr_ForMemoryPack.constValue",
+      "parent_deserialize": "0x185916550",
+      "wire": "unmanaged",
+      "size": 8,
+      "fields": [{"name":"id","offset":0,"type":"u64"}],
+      "proof": ["0x1859165b2 calls 0x185c91ca0", "0x185c91caa checks remaining >=8", "0x185c91cc3 reads qword directly", "0x185c91cc6 advances reader by8"],
+      "independent_wrapper": {"deserialize":"0x18b3a8afc","object_header":1,"fields":["u64 id"]}
+    }
+  ],
+  "union": {
+    "type": "Beyond.Gameplay.GameCondition",
+    "formatter_type_definition":22934,
+    "cctor":"0x1856c50b0",
+    "dictionary_capacity_va":"0x1856c7af4",
+    "count":360,
+    "tag_range":[0,359],
+    "registry":"game-condition-union-registry.json",
+    "binding":"native Dictionary<Type,ushort>.Add, wrapper.GetValue return type"
+  },
+  "limitations": "These are exact parent-field and formatter layouts, not a general rule that every value type is unmanaged. Do not replace the independent wrapper's object format with its parent's raw field format. No runtime access or gameplay operations were performed."
+}

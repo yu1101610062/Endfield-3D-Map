@@ -1,0 +1,35 @@
+0x1888938bc mov qword ptr [rsp + 8], rbx
+0x1888938c1 push rdi
+0x1888938c2 sub rsp, 0x20
+0x1888938c6 cmp dword ptr [rcx + 0x30], 0x10
+0x1888938ca mov rdi, rdx
+0x1888938cd mov rbx, rcx
+0x1888938d0 jge 0x1888938e1
+0x1888938d2 xor r8d, r8d
+0x1888938d5 mov edx, 0x10
+0x1888938da call 0x18b7e03dc ;
+0x1888938df jmp 0x1888938e5 ;
+0x1888938e1 mov rax, qword ptr [rcx + 0x50]
+0x1888938e5 movups xmm0, xmmword ptr [rax]
+0x1888938e8 mov edx, 0x10
+0x1888938ed mov rcx, rbx
+0x1888938f0 movups xmmword ptr [rdi], xmm0
+0x1888938f3 mov rbx, qword ptr [rsp + 0x30]
+0x1888938f8 add rsp, 0x20
+0x1888938fc pop rdi
+0x1888938fd jmp 0x1843ea7e0 ;
+0x188893902 int3
+0x188893903 int3
+0x188893904 mov qword ptr [rsp + 8], rbx
+0x188893909 push rdi
+0x18889390a sub rsp, 0x20
+0x18889390e cmp dword ptr [rcx + 0x30], 8
+0x188893912 mov rdi, rdx
+0x188893915 mov rbx, rcx
+0x188893918 jge 0x188893929
+0x18889391a xor r8d, r8d
+0x18889391d mov edx, 8
+0x188893922 call 0x18b7e03dc ;
+0x188893927 jmp 0x18889392d ;
+0x188893929 mov rax, qword ptr [rcx + 0x50]
+0x18889392d mov rax, qword ptr [rax]
