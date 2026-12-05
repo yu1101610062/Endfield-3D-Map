@@ -23,7 +23,8 @@ void wait_scene(SampleState &sample, bool plan) {
         auto &state = presentation::state();
         auto s = state.scene.load();
         auto p = state.plan.load();
-        if (s && s->generation == sample.generation && (!plan || (p && p->generation == sample.generation))) {
+        if (s && s->generation == sample.generation && s->navigation &&
+            (!plan || (p && p->generation == sample.generation))) {
             std::cout << sample.scene << ": " << GetTickCount64() - start << " ms, "
                       << s->mesh.triangles.size() / 3 << " triangles\n";
             return;

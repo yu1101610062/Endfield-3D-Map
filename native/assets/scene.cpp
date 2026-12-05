@@ -8,6 +8,7 @@
 #include <regex>
 #include <cmath>
 #include <numeric>
+#include <chrono>
 
 namespace endfield_map::assets {
 namespace {
@@ -206,7 +207,7 @@ void Installation::manifest(View payload) {
     auto stride = (a.data.size() - a.pos) / count;
     require(stride >= 16, "Invalid manifest row size");
     const std::regex chunk(
-        R"(^assets/beyond/dynamicassets/scenes/pc/([^/]+)/navmeshchunks/(?:(\d+)_)?(\d+)_navmeshchunkdata\.asset$)");
+        R"(^assets/beyond/dynamicassets/scenes/pc/([^/]+)/navmeshchunks/(?:(\d+(?:_\d+)*)_)?(\d+)_navmeshchunkdata\.asset$)");
     for (size_t i = 0, start = a.pos; i < count; ++i) {
         a.seek(start + i * stride + 8);
         auto path = text_at(a.get<unsigned>(), true);
@@ -249,7 +250,7 @@ void Installation::manifest(View payload) {
             auto id = std::stoull(match[3].str());
             require((id >> 15) < 32768, "Invalid navigation tile ID");
             Coord coord{(int(id & 0x7fff) - 5000) * 64, (int(id >> 15) - 5000) * 64};
-            auto &rows = match[2].matched ? partitions[match[1].str()][std::stoull(match[2].str())]
+            auto &rows = match[2].matched ? partitions[match[1].str()][match[2].str()]
                                           : nav[match[1].str()];
             require(rows.emplace(coord, filename).second, "Duplicate manifest navigation tile");
         } else {
@@ -479,7 +480,15 @@ Geometry Installation::navigation(const Chunks &chunks, std::vector<std::string>
         warnings.push_back(std::to_string(failed) + " navigation bundles unavailable: " + first);
     return out;
 }
-Scene Installation::load(const std::string &id, const Cancel &cancel, bool allow_empty_geometry) {
+Scene Installation::load(const std::string &id, const Cancel &cancel, bool allow_empty_geometry,
+                         const navchunks::Selection &selection) {
+    auto out = load_base(id, cancel, allow_empty_geometry, selection);
+    complete_scene(out, cancel);
+    return out;
+}
+Scene Installation::load_base(const std::string &id, const Cancel &cancel, bool allow_empty_geometry,
+                              const navchunks::Selection &selection) {
+    const auto started = std::chrono::steady_clock::now();
     require(levels.contains(id) || configs.contains(id), "Unknown installed scene");
     Scene out;
     out.id = id;
@@ -515,53 +524,63 @@ Scene Installation::load(const std::string &id, const Cancel &cancel, bool allow
             for (auto &[coord, bundle] : nav[world])
                 if (level.grids.contains({floor_div(coord.first, 128), floor_div(coord.second, 128)}))
                     owned[coord] = bundle;
-        out.geometry = navigation(owned, out.warnings, cancel);
-        if (out.geometry.faces.empty() && out.warnings.empty() && !level.seamless) {
-            Geometry merged;
-            std::vector<std::array<float, 4>> bounds;
-            bool disjoint = true;
-            for (auto &[partition, rows] : partitions[id]) {
-                Chunks part;
-                for (auto &[coord, bundle] : rows)
-                    if (level.grids.contains({floor_div(coord.first, 128), floor_div(coord.second, 128)}))
-                        part[coord] = bundle;
-                std::vector<std::string> warnings;
-                auto g = navigation(part, warnings, cancel);
-                if (!warnings.empty()) {
-                    disjoint = false;
-                    break;
+        // A protocol tile REPLACES its base tile. Never union mutually exclusive
+        // terrain, nor infer a state from coordinates, map names or height.
+        {
+            std::set<Coord> conditional;
+            for (const auto &[protocol, rows] : partitions[world])
+                for (const auto &[coord, bundle] : rows)
+                    if (level.grids.contains({floor_div(coord.first,128),floor_div(coord.second,128)}))
+                        conditional.insert(coord);
+            for (const auto &coord : conditional) {
+                const auto tile = std::uint64_t(coord.first/64+5000) |
+                                  (std::uint64_t(coord.second/64+5000)<<15);
+                out.navigation_requests.push_back({world,tile});
+                std::map<std::string,std::string> variants;
+                for (const auto &[protocol,rows] : partitions[world])
+                    if (auto found=rows.find(coord); found!=rows.end()) variants.emplace(protocol,found->second);
+                std::optional<std::string> base, selected;
+                if (auto found=owned.find(coord); found!=owned.end()) base=found->second;
+                if (auto found=selection.find(tile); found!=selection.end()) {
+                    require(navchunks::valid_protocol(found->second),"Invalid navigation protocol key");
+                    selected=found->second;out.navigation_selection.emplace(*found);
                 }
-                if (g.triangles.empty())
-                    continue;
-                std::array<float, 4> box{INFINITY, INFINITY, -INFINITY, -INFINITY};
-                for (auto p : g.triangles) {
-                    box[0] = std::min(box[0], p.x);
-                    box[1] = std::min(box[1], p.z);
-                    box[2] = std::max(box[2], p.x);
-                    box[3] = std::max(box[3], p.z);
-                }
-                for (auto b : bounds)
-                    if (!(box[2] <= b[0] || box[0] >= b[2] || box[3] <= b[1] || box[1] >= b[3]))
-                        disjoint = false;
-                if (!disjoint)
-                    break;
-                bounds.push_back(box);
-                append_geometry(merged, std::move(g));
+                const auto choice=navchunks::choose_resource(base,variants,selected);
+                out.navigation_protocols_ready &= choice.confirmed;
+                if (choice.resource) owned[coord]=*choice.resource;
+                else owned.erase(coord);
+                if (selected && !choice.confirmed)
+                    out.warnings.push_back("Selected navigation protocol resource unavailable: " + *selected);
             }
-            if (disjoint && !merged.faces.empty()) {
-                out.geometry = std::move(merged);
-                out.geometry_kind = "static_partitions";
-                out.warnings.push_back("Static scene partitions; runtime activation is unknown");
-            }
+            if (!out.navigation_requests.empty()) out.geometry_kind = "runtime_protocol_tiles";
         }
+        out.geometry = navigation(owned, out.warnings, cancel);
     }
-    require(allow_empty_geometry || !out.geometry.faces.empty() || out.has_plan, "No native plan or readable scene-owned geometry");
+    require(allow_empty_geometry || !out.geometry.faces.empty() || out.has_plan || !out.navigation_requests.empty(),
+            "No native plan or readable scene-owned geometry");
     if(out.geometry.faces.empty() && !out.has_plan) {
         out.geometry_kind="unavailable";
         out.warnings.push_back("No native plan or readable scene-owned geometry");
     }
     out.mechanisms = mechanism_scenes.value(id, Json::array());
     out.interactives = interactive_scenes.value(id, Json::array());
+    out.load_timings_ms["base"] = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - started).count();
+    return out;
+}
+void Installation::complete_scene(Scene &out, const Cancel &cancel) {
+    if (out.navigation_ready) return;
+    out.connections.clear(); out.supports.clear(); out.effects.clear();
+    out.mechanism_graph = Json::object();
+    out.support_diagnostics = Json::object(); out.effect_diagnostics = Json::object();
+    const auto &id = out.id;
+    const auto started = std::chrono::steady_clock::now();
+    auto lap = started;
+    auto timing = [&](const char *name) {
+        const auto now = std::chrono::steady_clock::now();
+        out.load_timings_ms[name] = std::chrono::duration<double, std::milli>(now-lap).count();
+        lap = now;
+    };
     if (interactive_models.is_null())
         interactive_models = config_json("Data/Json/GameplayConfig/ModelTable.json");
     load_connections(
@@ -569,6 +588,7 @@ Scene Installation::load(const std::string &id, const Cancel &cancel, bool allow
         interactive_models, [&](const std::string &asset, const std::string &external) {
             return dynamic_dependency(asset, external, cancel);
         });
+    timing("connections");
     try {
         out.supports = support_patches(id, out.geometry, out.support_diagnostics, cancel);
     } catch (const std::exception &e) {
@@ -577,6 +597,16 @@ Scene Installation::load(const std::string &id, const Cancel &cancel, bool allow
         out.support_diagnostics["error"] = e.what();
         out.warnings.push_back(std::string("Dynamic support extraction unavailable: ") + e.what());
     }
+    timing("supports");
+    try {
+        static_supports(out, cancel);
+    } catch (const std::exception &e) {
+        cancellation(cancel);
+        out.support_diagnostics["static"]["complete"] = false;
+        out.support_diagnostics["static"]["error"] = e.what();
+        out.warnings.push_back(std::string("Static standing surface extraction unavailable: ") + e.what());
+    }
+    timing("static_supports");
     try {
         effect_geometry(out, cancel);
     } catch (const std::exception &e) {
@@ -586,7 +616,10 @@ Scene Installation::load(const std::string &id, const Cancel &cancel, bool allow
         out.warnings.push_back(std::string("Effect geometry extraction unavailable: ") + e.what());
     }
     out.warnings.insert(out.warnings.end(), mechanism_warnings.begin(), mechanism_warnings.end());
-    return out;
+    timing("effects");
+    out.load_timings_ms["navigation_assets"] = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now()-started).count();
+    out.navigation_ready = true;
 }
 void Installation::effect_geometry(Scene &scene, const Cancel &cancel) {
     const auto scope=dynamic_scene_scopes.value(scene.id,Json());
@@ -1175,6 +1208,11 @@ Json scene_metadata(const Scene &s) {
             {"floor_regions", s.floor_regions},
             {"has_plan", s.has_plan},
             {"geometry_kind", s.geometry_kind},
+            {"navigation_ready", s.navigation_ready},
+            {"navigation_protocols_ready", s.navigation_protocols_ready},
+            {"navigation_requests", s.navigation_requests},
+            {"navigation_selection", s.navigation_selection},
+            {"load_timings_ms", s.load_timings_ms},
             {"mechanisms", s.mechanisms},
             {"interactive_inventory", s.interactives},
             {"interactive_inventory_count", s.interactives.size()},

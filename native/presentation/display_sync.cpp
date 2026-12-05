@@ -60,6 +60,9 @@ struct Observations {
     std::vector<Observation> rows, inspection;
     std::vector<MapVarObservation> variables;
     std::vector<ResourceObservation> resources;
+    std::vector<navchunks::Observation> navigation;
+    navchunks::Selection last_navigation_sweep;
+    bool have_navigation_sweep = false;
     Observation player;
     bool sent = false;
     void compose() {
@@ -86,8 +89,20 @@ struct Observations {
         auto &s = state();
         auto loaded = s.scene.load();
         if (scene != loaded) {
+            auto previous_navigation = std::move(navigation);
+            auto previous_sweep = std::move(last_navigation_sweep);
+            const bool preserve_navigation = scene && loaded && scene->generation == loaded->generation &&
+                scene->metadata.at("scene_id") == loaded->metadata.at("scene_id") &&
+                scene->metadata.value("navigation_requests",assets::Json::array()) ==
+                    loaded->metadata.value("navigation_requests",assets::Json::array());
+            const bool had_sweep = have_navigation_sweep;
             *this = {};
             scene = loaded;
+            if (preserve_navigation) {
+                navigation = std::move(previous_navigation);
+                last_navigation_sweep = std::move(previous_sweep);
+                have_navigation_sweep = had_sweep;
+            } else s.navigation_chunks.store({});
             s.visual.store({});
             s.mechanisms.store({});
             s.mechanism_observations.store({});
@@ -98,6 +113,7 @@ struct Observations {
                 inspection.resize(scene->mechanism_queries->inspection_requests.size());
                 variables.resize(scene->support_queries.requests.size());
                 resources.resize(scene->support_queries.resources.size());
+                navigation.resize(scene->metadata.value("navigation_requests",assets::Json::array()).size());
                 compose();
             }
         }
@@ -108,7 +124,8 @@ struct Observations {
         if (!sent && !link.requests.busy()) {
             link.requests.send(display::Queries{plan.scene, plan.generation, scene->revision, plan.requests,
                                                 plan.inspection_requests, scene->support_queries.requests, scene->support_queries.resources,
-                                                !plan.manual_transports.empty()});
+                                                !plan.manual_transports.empty(),
+                                                scene->metadata.value("navigation_requests",std::vector<navchunks::Request>{})});
             sent = true;
         }
         if (batch.is_null() || batch.at("revision") != scene->revision)
@@ -143,6 +160,29 @@ struct Observations {
               });
         if (!batch.at("player").is_null())
             batch.at("player").get_to(player);
+        const auto navigation_requests = scene->metadata.value("navigation_requests",std::vector<navchunks::Request>{});
+        if (batch.contains("navigation") && !batch.at("navigation").empty()) {
+            const auto first = batch.at("navigation_first").get<size_t>();
+            apply(first, batch.at("navigation"), navigation, navigation_requests,
+                [](const auto &row, const auto &request) { return row.request == request; });
+            if (first + batch.at("navigation").size() == navigation.size()) {
+                auto snapshot = std::make_shared<navchunks::Snapshot>();
+                snapshot->scene = plan.scene; snapshot->generation = plan.generation;
+                snapshot->observations = navigation;
+                for (const auto &row : navigation)
+                    // Every entry has been refreshed in this complete sweep.
+                    // A fixed age cutoff can expire its first entries on a
+                    // slow game frame rate and cause endless partial reloads.
+                    if (row.protocol)
+                        snapshot->selection.emplace(row.request.tile_id,*row.protocol);
+                // Require two agreeing complete sweeps to avoid publishing a
+                // mixed set while a scene-state transition is still in flight.
+                if (have_navigation_sweep && snapshot->selection == last_navigation_sweep)
+                    s.navigation_chunks.store(snapshot);
+                last_navigation_sweep = snapshot->selection;
+                have_navigation_sweep = true;
+            }
+        }
         if (complete || (rows.empty() && inspection.empty() && variables.empty() && resources.empty()))
             compose();
     }

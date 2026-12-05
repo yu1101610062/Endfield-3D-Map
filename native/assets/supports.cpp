@@ -2,6 +2,10 @@
 #include <cmath>
 #include <numeric>
 #include <unordered_map>
+#include <deque>
+#include <atomic>
+#include <future>
+#include <thread>
 
 namespace endfield_map::assets {
 namespace {
@@ -105,6 +109,22 @@ bool standing(Point a, Point b, Point c) {
     // significant: the underside of a thin roof is never a standing surface.
     return length > 1e-6 && n.y >= .694658370459 * length;
 }
+bool valid_support_face(const NavigationFace &face) {
+    if(face.count<3 || face.count>6 || face.area>=32)return false;
+    for(unsigned k=0;k<face.count;++k)if(!valid(face.points[k]))return false;
+    const auto n=normal(face.points[0],face.points[1],face.points[2]);
+    const double length=std::sqrt(double(n.x)*n.x+double(n.y)*n.y+double(n.z)*n.z);
+    if(length<=1e-8)return false;
+    for(unsigned k=1;k+1<face.count;++k)
+        if(!standing(face.points[0],face.points[k],face.points[k+1]))return false;
+    for(unsigned k=0;k<face.count;++k) {
+        const auto a=face.points[k],b=face.points[(k+1)%face.count],c=face.points[(k+2)%face.count];
+        const auto p=face.points[0];
+        if(std::abs(double(n.x)*(a.x-p.x)+double(n.y)*(a.y-p.y)+double(n.z)*(a.z-p.z))>length*.001 ||
+           normal(a,b,c).y< -1e-6f)return false;
+    }
+    return true;
+}
 using VertexKey = std::array<std::uint32_t, 3>;
 VertexKey key(Point p) {
     return {std::bit_cast<std::uint32_t>(p.x == 0 ? 0.f : p.x),
@@ -201,6 +221,13 @@ bool supported_ecs_support_collider(const SupportShape &shape, const PrefabSuppo
 bool walkable_ecs_support_collider(const SupportShape &shape, const PrefabSupportPhysicsPolicy &physics) {
     return supported_ecs_support_collider(shape, physics) &&
            (physics.walkable_layers & (1u << shape.physics_layer));
+}
+
+bool static_support_collider(const SupportShape &shape, const PrefabSupportPhysicsPolicy &physics) {
+    const auto kind = shape.provenance.value("kind", "");
+    return (kind == "compound_box" || kind == "compound_mesh") &&
+           walkable_ecs_support_collider(shape, physics) &&
+           supported_static_collider(shape.collider.box, shape.layer, shape.flags);
 }
 
 std::vector<SupportShape> support_shapes(View init, View streaming, Json &counts, const Cancel &cancel,
@@ -346,8 +373,118 @@ std::vector<NavigationFace> support_faces(const std::vector<Point> &triangles, c
     return result;
 }
 
+void merge_coplanar_support_faces(std::vector<NavigationFace> &faces, const Cancel &cancel) {
+    using Edge=std::array<VertexKey,2>;
+    std::map<Edge,std::set<unsigned>> edges;
+    std::deque<std::pair<unsigned,unsigned>> pending;
+    auto edge_key=[](Point a,Point b) {Edge e{key(a),key(b)};std::sort(e.begin(),e.end());return e;};
+    auto insert=[&](unsigned i) {
+        const auto &f=faces[i];
+        for(unsigned e=0;e<f.count;++e) {
+            auto &owners=edges[edge_key(f.points[e],f.points[(e+1)%f.count])];
+            for(auto j:owners)pending.emplace_back(std::min(i,j),std::max(i,j));
+            owners.insert(i);
+        }
+    };
+    auto remove=[&](unsigned i) {
+        const auto &f=faces[i];
+        for(unsigned e=0;e<f.count;++e) {
+            auto it=edges.find(edge_key(f.points[e],f.points[(e+1)%f.count]));
+            if(it!=edges.end()) {it->second.erase(i);if(it->second.empty())edges.erase(it);}
+        }
+    };
+    for(unsigned i=0;i<faces.size();++i) {if(i%256==0)cancellation(cancel);insert(i);}
+    while(!pending.empty()) {
+        cancellation(cancel);
+        const auto [i,j]=pending.front();pending.pop_front();
+        const auto &a=faces[i],&b=faces[j];
+        if(!a.count || !b.count || a.area!=b.area)continue;
+        int ea=-1,eb=-1,matches=0;
+        for(unsigned x=0;x<a.count;++x)for(unsigned y=0;y<b.count;++y)
+            if(key(a.points[x])==key(b.points[(y+1)%b.count]) &&
+               key(a.points[(x+1)%a.count])==key(b.points[y])) {ea=int(x);eb=int(y);++matches;}
+        if(matches!=1)continue;
+        auto n=normal(a.points[0],a.points[1],a.points[2]);
+        const double length=std::sqrt(double(n.x)*n.x+double(n.y)*n.y+double(n.z)*n.z);
+        if(length<1e-8)continue;
+        bool coplanar=true;
+        for(unsigned k=0;k<b.count;++k) {
+            auto p=b.points[k],o=a.points[0];
+            coplanar&=std::abs(n.x*double(p.x-o.x)+n.y*double(p.y-o.y)+n.z*double(p.z-o.z))<=length*.0001;
+        }
+        if(!coplanar)continue;
+        std::vector<Point> poly;
+        for(unsigned k=0;k<a.count;++k)poly.push_back(a.points[(unsigned(ea)+1+k)%a.count]);
+        for(unsigned k=2;k<b.count;++k)poly.push_back(b.points[(unsigned(eb)+k)%b.count]);
+        bool simplified=true;
+        while(simplified && poly.size()>3) {
+            simplified=false;
+            for(size_t k=0;k<poly.size();++k) {
+                auto p=poly[(k+poly.size()-1)%poly.size()],q=poly[k],r=poly[(k+1)%poly.size()];
+                auto cross=normal(p,q,r);
+                const double sq=double(cross.x)*cross.x+double(cross.y)*cross.y+double(cross.z)*cross.z;
+                const double span=double(r.x-p.x)*(r.x-p.x)+double(r.y-p.y)*(r.y-p.y)+double(r.z-p.z)*(r.z-p.z);
+                const double dot=double(q.x-p.x)*(q.x-r.x)+double(q.y-p.y)*(q.y-r.y)+double(q.z-p.z)*(q.z-r.z);
+                if(sq<=1e-12*std::max(1.,span) && dot<=0) {
+                    poly.erase(poly.begin()+k);simplified=true;break;
+                }
+            }
+        }
+        if(poly.size()>6)continue;
+        bool convex=true;
+        for(size_t k=0;k<poly.size();++k) {
+            auto cross=normal(poly[k],poly[(k+1)%poly.size()],poly[(k+2)%poly.size()]);
+            convex&=double(cross.x)*n.x+double(cross.y)*n.y+double(cross.z)*n.z>=-1e-8*length;
+        }
+        if(!convex)continue;
+        auto merged=a;merged.count=unsigned(poly.size());merged.points={};
+        std::copy(poly.begin(),poly.end(),merged.points.begin());
+        // Floating-point clipping can leave a near-collinear fan triangle.
+        // Keep the original valid faces when their merged wire polygon would
+        // fail the same standing/convexity rules enforced by the receiver.
+        if(!valid_support_face(merged))continue;
+        remove(i);remove(j);
+        faces[i]=merged;faces[j].count=0;insert(i);
+    }
+    std::erase_if(faces,[](const auto &f){return !f.count;});
+    join(faces);
+}
+
+size_t prune_small_planar_supports(std::vector<NavigationFace> &faces, float minimum_area, const Cancel &cancel) {
+    require(std::isfinite(minimum_area) && minimum_area>0,"Invalid standing-plane area");
+    std::vector<int> component(faces.size(),-1);
+    std::vector<double> areas;
+    for(size_t i=0;i<faces.size();++i) {
+        cancellation(cancel);
+        if(component[i]>=0)continue;
+        const auto origin=faces[i].points[0],n=normal(origin,faces[i].points[1],faces[i].points[2]);
+        const double length=std::sqrt(double(n.x)*n.x+double(n.y)*n.y+double(n.z)*n.z);
+        const int id=int(areas.size());areas.push_back(0);
+        std::vector<size_t> pending{i};component[i]=id;
+        for(size_t k=0;k<pending.size();++k) {
+            const auto &f=faces[pending[k]];
+            for(unsigned p=1;p+1<f.count;++p)
+                areas[id]+=std::abs(normal(f.points[0],f.points[p],f.points[p+1]).y)*.5;
+            for(unsigned e=0;e<f.count;++e) {
+                const auto j=f.neighbours[e];
+                if(j<0 || size_t(j)>=faces.size() || component[j]>=0)continue;
+                bool coplanar=true;
+                for(unsigned p=0;p<faces[j].count;++p) {
+                    const auto q=faces[j].points[p];
+                    coplanar&=std::abs(n.x*double(q.x-origin.x)+n.y*double(q.y-origin.y)+
+                                      n.z*double(q.z-origin.z))<=length*.0001;
+                }
+                if(coplanar) {component[j]=id;pending.push_back(size_t(j));}
+            }
+        }
+    }
+    std::vector<NavigationFace> retained;
+    for(size_t i=0;i<faces.size();++i)if(areas[component[i]]>=minimum_area)retained.push_back(faces[i]);
+    const auto removed=faces.size()-retained.size();faces=std::move(retained);join(faces);return removed;
+}
+
 void remove_covered_support_faces(std::vector<SupportPatch> &patches, const Geometry &base, Json &counts,
-                                  const Cancel &cancel) {
+                                  const Cancel &cancel, float height_tolerance, float boundary_margin, bool clip_partial) {
     constexpr float cell = 8.f;
     std::map<std::pair<int, int>, std::vector<const Face *>> index;
     auto tile = [](float value) { return int(std::floor(value / cell)); };
@@ -361,8 +498,8 @@ void remove_covered_support_faces(std::vector<SupportPatch> &patches, const Geom
         }
         if ((tile(b.x) - tile(a.x) + 1LL) * (tile(b.z) - tile(a.z) + 1LL) > 4096)
             continue;
-        for (int x = tile(a.x); x <= tile(b.x); ++x)
-            for (int z = tile(a.z); z <= tile(b.z); ++z)
+        for (int x = tile(a.x-boundary_margin); x <= tile(b.x+boundary_margin); ++x)
+            for (int z = tile(a.z-boundary_margin); z <= tile(b.z+boundary_margin); ++z)
                 index[{x, z}].push_back(&face);
     }
     auto contains = [&](const Face &face, const NavigationFace &tri) {
@@ -372,7 +509,7 @@ void remove_covered_support_faces(std::vector<SupportPatch> &patches, const Geom
         for (unsigned i = 0; i < tri.count; ++i) {
             const auto p = tri.points[i];
             const auto height = a.y - (n.x * (p.x - a.x) + n.z * (p.z - a.z)) / n.y;
-            if (std::abs(height - p.y) > .08f)
+            if (std::abs(height - p.y) > height_tolerance)
                 return false;
             bool positive = false, negative = false;
             for (size_t e = 0; e < face.points.size(); ++e) {
@@ -386,21 +523,116 @@ void remove_covered_support_faces(std::vector<SupportPatch> &patches, const Geom
         }
         return true;
     };
-    for (auto &patch : patches) {
-        cancellation(cancel);
-        std::erase_if(patch.faces, [&](const auto &face) {
-            auto it = index.find({tile(face.points[0].x), tile(face.points[0].z)});
-            if (it == index.end())
-                return false;
-            for (auto base_face : it->second)
-                if (contains(*base_face, face)) {
-                    increment(counts, "covered_faces");
-                    return true;
+    // A physical triangle may span several adjacent NavMesh polygons. Test
+    // their union by convex subtraction, never by summing overlapping areas
+    // or checking just the vertices (both can conceal a genuine interior gap).
+    using Polygon=std::vector<Point>;
+    auto subtract_union = [&](const NavigationFace &tri, float margin) -> std::optional<std::vector<Polygon>> {
+        std::set<const Face *> candidates;
+        float x0=tri.points[0].x,x1=x0,z0=tri.points[0].z,z1=z0;
+        for(unsigned k=1;k<tri.count;++k) {
+            x0=std::min(x0,tri.points[k].x);x1=std::max(x1,tri.points[k].x);
+            z0=std::min(z0,tri.points[k].z);z1=std::max(z1,tri.points[k].z);
+        }
+        if((std::int64_t(tile(x1))-tile(x0)+1)*(std::int64_t(tile(z1))-tile(z0)+1)>4096)return {};
+        for(int x=tile(x0);x<=tile(x1);++x)for(int z=tile(z0);z<=tile(z1);++z)
+            if(auto it=index.find({x,z});it!=index.end())candidates.insert(it->second.begin(),it->second.end());
+        auto area=[](const Polygon &p) {
+            double value=0;
+            for(size_t k=1;k+1<p.size();++k)
+                value+=(double(p[k].x)-p[0].x)*(double(p[k+1].z)-p[0].z)-
+                       (double(p[k].z)-p[0].z)*(double(p[k+1].x)-p[0].x);
+            return value*.5;
+        };
+        std::vector<Polygon> remaining{Polygon(tri.points.begin(),tri.points.begin()+tri.count)};
+        for(auto face:candidates) {
+            const auto origin=face->points[0],n=normal(origin,face->points[1],face->points[2]);
+            if(std::abs(n.y)<1e-5)continue;
+            bool coplanar=true;
+            for(unsigned k=0;k<tri.count;++k) {
+                const auto p=tri.points[k];
+                const auto height=origin.y-(n.x*(p.x-origin.x)+n.z*(p.z-origin.z))/n.y;
+                coplanar&=std::abs(height-p.y)<=height_tolerance;
+            }
+            if(!coplanar)continue;
+            const auto orientation=area(face->points);
+            if(std::abs(orientation)<1e-8)continue;
+            const double sign=orientation>0?1:-1;
+            std::vector<Polygon> next;
+            for(auto piece:remaining) {
+                for(size_t e=0;e<face->points.size() && !piece.empty();++e) {
+                    const auto a=face->points[e],b=face->points[(e+1)%face->points.size()];
+                    const double dx=double(b.x)-a.x,dz=double(b.z)-a.z;
+                    auto side=[&](Point p) {return sign*(dx*(p.z-a.z)-dz*(p.x-a.x))+
+                        double(margin)*std::hypot(dx,dz);};
+                    Polygon inside,outside;
+                    for(size_t k=0;k<piece.size();++k) {
+                        const auto p=piece[k],q=piece[(k+1)%piece.size()];
+                        const double d=side(p),f=side(q);
+                        (d>=0?inside:outside).push_back(p);
+                        if((d>=0)!=(f>=0)) {
+                            const double t=d/(d-f);
+                            Point cut{float(p.x+t*(q.x-p.x)),float(p.y+t*(q.y-p.y)),float(p.z+t*(q.z-p.z))};
+                            inside.push_back(cut);outside.push_back(cut);
+                        }
+                    }
+                    if(std::abs(area(outside))>1e-7)next.push_back(std::move(outside));
+                    piece=std::move(inside);
                 }
-            return false;
-        });
+            }
+            remaining=std::move(next);
+            if(remaining.empty())return remaining;
+            // Conservatively retain pathological fragments instead of making
+            // coverage approximate or allocating an unbounded arrangement.
+            if(remaining.size()>256)return {};
+        }
+        return remaining;
+    };
+    std::atomic<size_t> next_patch=0,covered_count=0,complexity_count=0;
+    auto prune=[&](SupportPatch &patch) {
+        cancellation(cancel);
+        std::vector<NavigationFace> retained;
+        for(const auto &face:patch.faces) {
+            cancellation(cancel);
+            auto it = index.find({tile(face.points[0].x), tile(face.points[0].z)});
+            bool covered=false;
+            if (it != index.end()) for (auto base_face : it->second)
+                if (contains(*base_face, face)) {
+                    covered=true;break;
+                }
+            if(covered) {++covered_count;continue;}
+            auto remaining=subtract_union(face,boundary_margin);
+            if(remaining && remaining->empty()) {++covered_count;continue;}
+            if(!clip_partial) {retained.push_back(face);continue;}
+            // The removal margin only eliminates redundant edge rims. Any
+            // retained surface is clipped against the real NavMesh boundary,
+            // so no artificial seam is inserted between old and new ground.
+            // Non-walkable authored areas participate too: a triangle crossing
+            // their boundary must not turn water/forbidden polygons into floor.
+            if(boundary_margin>0)remaining=subtract_union(face,0.f);
+            if(!remaining) {++complexity_count;continue;}
+            for(const auto &poly:*remaining)for(size_t k=1;k+1<poly.size();++k) {
+                if(!standing(poly[0],poly[k],poly[k+1]))continue;
+                NavigationFace fragment;fragment.count=3;
+                fragment.points={poly[0],poly[k],poly[k+1]};retained.push_back(fragment);
+            }
+        }
+        patch.faces=std::move(retained);
         join(patch.faces);
+    };
+    const unsigned workers=patches.size()>1024?std::min(6u,std::max(1u,std::thread::hardware_concurrency())):1u;
+    if(workers==1)for(auto &patch:patches)prune(patch);
+    else {
+        std::vector<std::future<void>> jobs;
+        for(unsigned i=0;i<workers;++i)jobs.push_back(std::async(std::launch::async,[&] {
+            for(auto i=next_patch.fetch_add(1);i<patches.size();i=next_patch.fetch_add(1))prune(patches[i]);
+        }));
+        std::exception_ptr failure;
+        for(auto &job:jobs)try {job.get();}catch(...) {if(!failure)failure=std::current_exception();}
+        if(failure)std::rethrow_exception(failure);
     }
+    increment(counts,"covered_faces",covered_count.load());
+    increment(counts,"coverage_complexity_omitted",complexity_count.load());
 }
 
 void to_json(Json &j, const SupportPatch &p) {
@@ -509,6 +741,24 @@ SupportFootprintIndex::SupportFootprintIndex(const std::vector<Point> &collision
         insert(face_cells, large_faces, i, low, high);
     }
 }
+void SupportFootprintIndex::append_corridor_faces(std::vector<NavigationFace> &out,Point a,Point b,
+                                                 float radius,Point offset) const {
+    a={a.x-offset.x,a.y-offset.y,a.z-offset.z};b={b.x-offset.x,b.y-offset.y,b.z-offset.z};
+    const int x0=footprint_cell(std::min(a.x,b.x)-radius),x1=footprint_cell(std::max(a.x,b.x)+radius),
+              z0=footprint_cell(std::min(a.z,b.z)-radius),z1=footprint_cell(std::max(a.z,b.z)+radius);
+    if((std::int64_t(x1)-x0+1)*(std::int64_t(z1)-z0+1)>4096)return;
+    std::vector<unsigned> candidates=large_faces;
+    for(int x=x0;x<=x1;++x)for(int z=z0;z<=z1;++z)
+        if(auto it=face_cells.find({x,z});it!=face_cells.end())candidates.insert(candidates.end(),it->second.begin(),it->second.end());
+    std::sort(candidates.begin(),candidates.end());candidates.erase(std::unique(candidates.begin(),candidates.end()),candidates.end());
+    for(auto i:candidates) {
+        auto face=faces[i];
+        for(unsigned k=0;k<face.count;++k) {
+            face.points[k].x+=offset.x;face.points[k].y+=offset.y;face.points[k].z+=offset.z;
+        }
+        out.push_back(face);
+    }
+}
 bool SupportFootprintIndex::contains(Point feet, float radius, float height_tolerance) const {
     if (!valid(feet) || !std::isfinite(radius) || radius <= 0 || radius > 4 ||
         !std::isfinite(height_tolerance) || height_tolerance < 0 || height_tolerance > 1)
@@ -596,8 +846,22 @@ bool support_corridor_contains(const std::vector<NavigationFace> &faces,Point fe
         return out;
     };
     bool centre=false;
+    const float low_x=std::min(feet.x,destination.x)-radius-.001f;
+    const float high_x=std::max(feet.x,destination.x)+radius+.001f;
+    const float low_z=std::min(feet.z,destination.z)-radius-.001f;
+    const float high_z=std::max(feet.z,destination.z)+radius+.001f;
     for(const auto &f:faces) {
         if(f.count<3 || f.count>6)return false;
+        // Spatial cells are deliberately coarse and can contain thousands of
+        // unrelated triangles. Only polygons touching the swept disk's bounds
+        // can cover its centre or conceal a boundary inside that disk. Keep
+        // intersecting large polygons intact; do not clip or sample coverage.
+        float min_x=INFINITY,max_x=-INFINITY,min_z=INFINITY,max_z=-INFINITY;
+        for(unsigned k=0;k<f.count;++k) {
+            min_x=std::min(min_x,f.points[k].x);max_x=std::max(max_x,f.points[k].x);
+            min_z=std::min(min_z,f.points[k].z);max_z=std::max(max_z,f.points[k].z);
+        }
+        if(max_x<low_x || min_x>high_x || max_z<low_z || min_z>high_z)continue;
         std::vector<Point> poly(f.points.begin(),f.points.begin()+f.count);
         poly=clip_height(std::move(poly),-step_height,true);
         poly=clip_height(std::move(poly),step_height,false);
@@ -684,10 +948,7 @@ void from_json(const Json &j, SupportPatch &patch) {
                 p.faces.size() * sizeof(NavigationFace) + p.collision.size() * sizeof(Point) <= support_byte_budget,
             "Support geometry budget exceeded");
     for (const auto &face : p.faces) {
-        require(face.count == 3 && face.area < 32 && standing(face.points[0], face.points[1], face.points[2]),
-                "Invalid support face");
-        for (unsigned k = 0; k < face.count; ++k)
-            require(valid(face.points[k]), "Invalid support vertex");
+        require(valid_support_face(face),"Invalid support face");
         for (auto neighbour : face.neighbours)
             require(neighbour >= -1 && neighbour < std::int64_t(p.faces.size()), "Invalid support adjacency");
     }

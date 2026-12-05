@@ -24,7 +24,8 @@ int wmain(int argc, wchar_t **argv) {
         auto request = assets::Json::parse(assets::read_file(argv[2]));
         auto initial_memory = process_memory();
         assets::Installation installed(argv[1]);
-        auto loaded = installed.load(request.at("scene"));
+        auto loaded = installed.load(request.at("scene"), {}, false,
+            request.value("navigation_selection", navchunks::Selection{}));
         // Explicit offline fixture only: hold an exported graph constant while
         // comparing search implementations. Never imported by the live Mod.
         if (request.contains("replay_scene_metadata")) {
@@ -48,6 +49,14 @@ int wmain(int argc, wchar_t **argv) {
         s.id = loaded.id;
         s.generation = request.value("generation", std::uint64_t{});
         s.faces = assets::navigation_faces(loaded.geometry);
+        // Offline sensitivity control for investigating authored area policy.
+        // This never changes the live Mod or persisted navigation data.
+        const auto area_control = request.value("walkable_area_control", std::vector<unsigned>{});
+        for (const auto area : area_control)
+            assets::require(area > 0 && area < 32, "Invalid diagnostic navigation area");
+        for (auto &face : s.faces)
+            if (std::find(area_control.begin(), area_control.end(), face.area) != area_control.end())
+                face.area = 0;
         s.triangles = std::move(loaded.geometry.triangles);
         s.owners = std::move(loaded.geometry.triangle_faces);
         s.connections = loaded.connections;
@@ -337,6 +346,7 @@ int wmain(int argc, wchar_t **argv) {
                             {"profile", query_profile},
                             {"omit_walls_control", request.value("omit_walls_control", false)},
                             {"omit_bridges_control", request.value("omit_bridges_control", false)},
+                            {"walkable_area_control", area_control},
                             {"static_obstacles", bool(s.surfaces && s.surfaces->obstacles)},
                             {"collision_load_ms", collision_ms},
                             {"omit_obstacles_control", request.value("omit_obstacles_control", false)},
@@ -387,6 +397,31 @@ int wmain(int argc, wchar_t **argv) {
                                        {"gates", e.gates}, {"state_pending",e.state_pending}, {"control",e.control},
                                        {"support_devices",e.support_devices}, {"manual_puzzle",e.manual_puzzle},
                                        {"manual_action",e.manual_action},{"manual_transport",e.manual_transport}});
+        // Offline-only local attachment checks reuse the exact same installed
+        // geometry and captured state; never synthesize an in-game marker.
+        out["diagnostic_routes"]=assets::Json::array();
+        const auto checks=request.value("diagnostic_routes",assets::Json::array());
+        assets::require(checks.is_array() && checks.size()<=8,"Invalid diagnostic route batch");
+        for(const auto &check:checks) {
+            const auto destination=check.at("target").get<std::array<float,3>>();
+            auto local=target;local.x=destination[0];local.y=destination[1];local.z=destination[2];
+            local.custom=false;local.tier=local.tier_index=-1;
+            const auto begin=std::chrono::steady_clock::now();
+            const float budget=std::clamp(check.value("budget_seconds",10.f),1.f,60.f);
+            planner.set_cancel([&]{return std::chrono::duration<float>(std::chrono::steady_clock::now()-begin).count()>budget;});
+            assets::Json record={{"name",check.value("name","")},{"target",destination}};
+            try {
+                const auto result=planner.route({p[0],p[1],p[2]},local);
+                record.update({{"status",int(result.status)},{"error",result.error},{"distance",result.distance},
+                    {"start_face",result.start_face},{"goal_face",result.goal_face},{"needs_check",result.needs_check},
+                    {"segments",assets::Json::array()}});
+                for(const auto &segment:result.segments)record["segments"].push_back({{"a",coords(segment.a)},
+                    {"b",coords(segment.b)},{"action",navigation::action_name(segment.action)}});
+            } catch(const std::exception &e) {record["error"]=e.what();record["incomplete"]=true;}
+            planner.set_cancel({});
+            record["query_ms"]=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count();
+            out["diagnostic_routes"].push_back(std::move(record));
+        }
         std::ofstream file(argv[3]);
         file << out.dump(2);
         if (request.value("debug_connectivity", false)) {

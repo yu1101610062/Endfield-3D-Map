@@ -16,7 +16,8 @@ struct Worker : win32::Child<ipc::Shared> {
     Worker() : Child(L"--worker", game_handle ? GetProcessId(game_handle) : GetCurrentProcessId(),
                      ipc::magic, ipc::version, true, game_handle) {}
     std::uint64_t request(ipc::Kind kind, const SampleState &sample, int tier,
-                          const std::shared_ptr<const RoiFrame> &roi = {}) {
+                          const std::shared_ptr<const RoiFrame> &roi = {},
+                          const navchunks::Selection &selection = {}) {
         ipc::Request r;
         r.serial = ++serial;
         r.generation = sample.generation;
@@ -24,6 +25,12 @@ struct Worker : win32::Child<ipc::Shared> {
         r.tier = tier;
         r.sample = sample;
         std::memcpy(r.scene, sample.scene, sizeof(r.scene));
+        Bytes selector;
+        if (kind == ipc::Kind::scene || kind == ipc::Kind::scene_preview) {
+            selector = Json::to_cbor(Json(selection));
+            require(selector.size() <= ipc::roi_capacity, "Navigation selector budget exceeded");
+            r.bytes = unsigned(selector.size());
+        }
         if (roi) {
             require(roi->image.rgba.size() <= ipc::roi_capacity, "Minimap ROI budget exceeded");
             r.captured_ms = roi->captured_ms;
@@ -34,6 +41,7 @@ struct Worker : win32::Child<ipc::Shared> {
         InterlockedIncrement(&shared->request_sequence);
         MemoryBarrier();
         shared->request = r;
+        if (!selector.empty()) std::copy(selector.begin(), selector.end(), shared->roi.begin());
         if (roi)
             std::copy(roi->image.rgba.begin(), roi->image.rgba.end(), shared->roi.begin());
         MemoryBarrier();
@@ -75,7 +83,8 @@ void run() {
             std::uint64_t generation = ~0ull, pending = 0, last_roi = 0;
             ipc::Kind pending_kind = ipc::Kind::none;
             std::string scene_id;
-            bool scene_done = false;
+            navchunks::Selection selection;
+            bool scene_done = false, preview_done = false;
             int plan_tier = INT_MIN;
             ULONGLONG retry_at = 0, settings_saved = 0;
             while (!quit.load()) {
@@ -104,7 +113,10 @@ void run() {
                     if (sample.generation != generation || scene_id != sample.scene) {
                         generation = sample.generation;
                         scene_id = sample.scene;
+                        selection.clear();
+                        s.navigation_chunks.store({});
                         scene_done = false;
+                        preview_done = false;
                         plan_tier = INT_MIN;
                         s.scene.store({});
                         s.plan.store({});
@@ -113,11 +125,29 @@ void run() {
                         s.visual_captured = 0;
                         s.roi.store({});
                         last_roi = 0;
-                        pending = worker.request(ipc::Kind::scene, sample, -1);
-                        pending_kind = ipc::Kind::scene;
+                        pending = worker.request(ipc::Kind::scene_preview, sample, -1);
+                        pending_kind = ipc::Kind::scene_preview;
                         retry_at = 0;
                     }
                     auto loaded = s.scene.load();
+                    if (auto observed = s.navigation_chunks.load(); observed &&
+                        observed->scene == scene_id && observed->generation == generation &&
+                        observed->selection != selection) {
+                        selection = observed->selection;
+                        scene_done = false;
+                        retry_at = 0;
+                        // Retain the visible mesh while invalidating routes
+                        // whose supporting terrain has just changed state.
+                        if (loaded) {
+                            auto waiting = std::make_shared<SceneData>(*loaded);
+                            waiting->revision = ++revision;
+                            waiting->navigation.reset();
+                            waiting->metadata["navigation_protocols_ready"] = false;
+                            s.scene.store(waiting); loaded = waiting;
+                        }
+                        pending_kind = ipc::Kind::scene;
+                        pending = worker.request(pending_kind, sample, -1, {}, selection);
+                    }
                     int tier = sample.tier > 0 ? sample.tier : -1;
                     if (sample.tier < 0 && GetTickCount64() - s.visual_captured.load() <= 700 &&
                         s.visual_tier.load() > 0)
@@ -128,8 +158,8 @@ void run() {
                         !loaded->metadata.at("tier_names").contains(std::to_string(tier)))
                         tier = -1;
                     if (!scene_done && !pending && GetTickCount64() >= retry_at) {
-                        pending = worker.request(ipc::Kind::scene, sample, -1);
-                        pending_kind = ipc::Kind::scene;
+                        pending_kind = preview_done ? ipc::Kind::scene : ipc::Kind::scene_preview;
+                        pending = worker.request(pending_kind, sample, -1, {}, selection);
                     }
                     if (scene_done &&
                         (!pending || (pending_kind == ipc::Kind::visual_tier && sample.tier >= 0)) &&
@@ -167,7 +197,8 @@ void run() {
                     } else {
                         auto data = decode_packet_json(payload);
                         s.fail({});
-                        if (response.kind == ipc::Kind::scene) {
+                        if (response.kind == ipc::Kind::scene || response.kind == ipc::Kind::scene_preview) {
+                            const bool complete = response.kind == ipc::Kind::scene;
                             require(data.value("scene_id", std::string()) == scene_id,
                                     "Scene identity mismatch");
                             auto next = std::make_shared<SceneData>();
@@ -201,9 +232,9 @@ void run() {
                                 next->markers.push_back(std::move(m));
                             }
                             data.erase("mesh");
-                            next->surfaces = traversal::load_scene(
+                            if (complete) next->surfaces = traversal::load_scene(
                                 win32::self_path().parent_path(), data);
-                            if(data.contains("navigation")) {
+                            if(complete && data.value("navigation_protocols_ready",true) && data.contains("navigation")) {
                                 auto nav=std::make_shared<navigation::Scene>();
                                 nav->id=scene_id;nav->generation=generation;nav->revision=next->revision;
                                 const auto &packet=data.at("navigation");
@@ -217,11 +248,13 @@ void run() {
                                 nav->floors=data.value("floor_regions",Json::array());
                                 next->navigation=std::move(nav);data.erase("navigation");
                             }
+                            data.erase("navigation");
                             next->mechanism_queries = mechanisms::query_plan(data, generation);
                             next->support_queries = mechanisms::support_query_plan(data);
                             next->metadata = std::move(data);
                             s.scene.store(next);
-                            scene_done = true;
+                            preview_done = true;
+                            scene_done = complete;
                         } else if (response.kind == ipc::Kind::plan) {
                             auto next = std::make_shared<PlanData>();
                             next->generation = generation;

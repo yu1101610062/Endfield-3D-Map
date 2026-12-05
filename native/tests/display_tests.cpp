@@ -16,7 +16,7 @@ void raster() {
     s.diagnostic_overview = true;
     auto scene = std::make_shared<SceneData>();
     scene->generation = scene->revision = 1;
-    scene->metadata = {{"scene_id", "fixture"}, {"has_plan", false}};
+    scene->metadata = {{"scene_id", "fixture"}, {"has_plan", false}, {"navigation_ready", false}};
     auto basis = iso_basis({});
     for (float z : {10.f, -10.f}) {
         // A nearer red surface must survive the later blue surface.
@@ -58,15 +58,50 @@ void raster() {
     for (int i = 0; i < image.width() * image.height(); ++i) {
         auto c = image.pixels()[i], a = c >> 24;
         require((c & 255) <= a && ((c >> 8) & 255) <= a && ((c >> 16) & 255) <= a, "Not premultiplied BGRA");
-        // The main-floor highlight desaturates elevated geometry.
+        // Other storeys retain their original color and most of their brightness.
         auto r = (c >> 16) & 255, b = c & 255;
         if (r > 40 && r > 2 * b)
             ++red;
     }
     require(red > 10000, "Depth or channel order is incorrect");
+    std::vector<unsigned> unobscured(image.pixels(), image.pixels()+image.width()*image.height());
+    auto behind=std::make_shared<auto_camera::FloorPatch>();
+    behind->fill.push_back({scene->mesh.triangles[3].position,scene->mesh.triangles[4].position,
+                            scene->mesh.triangles[5].position});
+    auto set_highlight=[&](std::shared_ptr<const auto_camera::FloorPatch> patch) {
+        for(auto *list:initial.draw->CmdLists)
+            for(auto &cmd:list->CmdBuffer)
+                if(cmd.UserCallback==Ui::map_callback) {
+                    auto &pass=*static_cast<DrawPass *>(cmd.UserCallbackData);
+                    if(pass.mode==0)pass.floor_patch=patch;
+                }
+    };
+    set_highlight(behind);
+    require(cpu.render(initial),"Highlight changes did not invalidate the render cache");
+    require(std::equal(unobscured.begin(),unobscured.end(),image.pixels()),
+            "A highlighted lower storey painted over nearer geometry");
+    auto front=std::make_shared<auto_camera::FloorPatch>();
+    front->fill.push_back({scene->mesh.triangles[0].position,scene->mesh.triangles[1].position,
+                           scene->mesh.triangles[2].position});
+    set_highlight(front);
+    require(cpu.render(initial),"Visible highlight was not rendered");
+    unsigned tinted=0;
+    for(size_t i=0;i<unobscured.size();++i) {
+        const auto old=unobscured[i],now=image.pixels()[i];
+        if(old==now)continue;
+        const auto old_red=(old>>16)&255,new_red=(now>>16)&255;
+        if(old_red>40 && old_red>2*(old&255)) {
+            ++tinted;
+            require(new_red>=old_red*.8f,"Highlight erased the underlying surface color");
+        }
+    }
+    require(tinted>10000,"Visible active floor did not receive a subtle tint");
+    require(!cpu.render(initial),"Unchanged floor highlight defeated frame caching");
     for (int i = 0; i < 6; ++i)
         cpu.render(frame());
     require(!cpu.render(frame()), "Static frame was rasterized again");
+    if(auto channel=s.navigation_progress.load())
+        require(!channel->history.load(), "Display-only scene repeatedly submitted unavailable navigation jobs");
     auto lock = initial.button;
     Input pointer{{LONG(lock.x + 8), LONG(lock.y + 8)}, true, true};
     auto interact = [&]() {
@@ -116,6 +151,8 @@ void dynamic_ground_test() {
     floor.points = {assets::Point{-110, 0, -90}, {110, 0, -90}, {110, 0, 90}, {-110, 0, 90}};
     patch.faces.push_back(floor);
     nav->supports.push_back(patch);
+    auto recovered=patch;recovered.id+=1;recovered.provenance={{"navigation_only",true}};
+    nav->supports.push_back(recovered);
     scene->navigation = nav;
     s.scene.store(scene);
     mechanisms::Snapshot snapshot;
@@ -142,6 +179,7 @@ void dynamic_ground_test() {
     };
     cpu.render(frame());
     snapshot.devices.push_back({patch.id, mechanisms::Availability::open});
+    snapshot.devices.push_back({recovered.id, mechanisms::Availability::open});
     auto active = compose_scene_visual(scene, &snapshot, empty);
     require(active->mesh->triangles.size() == 6 && active->support_faces == 1 &&
                 !active->mesh->sides.empty(), "Active ground must have a visible surface and boundary");
@@ -174,7 +212,9 @@ void dynamic_ground_test() {
     require(compose_scene_visual(scene, &snapshot, closed) == closed, "Unknown state invented ground");
     snapshot.devices.front().availability = mechanisms::Availability::open;
     snapshot.devices.push_back({patch.id, mechanisms::Availability::closed});
-    require(compose_scene_visual(scene, &snapshot)->active_supports.empty(), "Conflicting observations drew ground");
+    const auto conflicting=compose_scene_visual(scene,&snapshot);
+    require(!std::binary_search(conflicting->active_supports.begin(),conflicting->active_supports.end(),patch.id) &&
+                conflicting->mesh->triangles.empty(),"Conflicting observations drew ground");
     snapshot.devices.pop_back();
     snapshot.stale = true;
     require(compose_scene_visual(scene, &snapshot)->active_supports.empty(), "Expired observations drew ground");
@@ -209,10 +249,11 @@ void channel_test() {
     q.devices.push_back({42, "switch", "test"});
     q.variables.push_back({"fixture", 17, "", ""});
     q.resources.push_back({"fixture", 0x100000055ULL});
+    q.navigation.push_back({"fixture_world",0x100000077ULL});
     shared->requests.send(q);
     auto next = shared->requests.receive().get<display::Queries>();
     require(next.devices[0].id == 42 && next.variables[0].int_key == 17 &&
-                next.resources[0].logic_id == 0x100000055ULL && !shared->requests.busy(),
+                next.resources[0].logic_id == 0x100000055ULL && next.navigation==q.navigation && !shared->requests.busy(),
             "Query roundtrip failed");
     display::Batch batch;
     batch.revision = 7;
@@ -228,10 +269,15 @@ void channel_test() {
     resource.script_enabled = true;
     resource.script_registered = true;
     resource.sampled_ms = 123;
+    batch.navigation_first = 5;
+    batch.navigation.push_back({q.navigation[0],std::string("1099511627777_2_9_77"),123,"getter",{}});
     shared->observations.send(batch.encode());
     auto response = shared->observations.receive();
     auto reading = response.at("devices").at(0).get<mechanisms::Observation>();
     auto resource_reading = response.at("resources").at(0).get<mechanisms::ResourceObservation>();
+    const auto navigation_reading=response.at("navigation").at(0).get<navchunks::Observation>();
+    require(response.at("navigation_first")==5 && navigation_reading.request==q.navigation[0] &&
+            navigation_reading.protocol==batch.navigation[0].protocol,"Navigation protocol lost precision or buckets in IPC");
     require(response.at("resource_first") == 9 && resource_reading.request.logic_id == 0x100000055ULL &&
                 resource_reading.loaded == false && resource_reading.script_enabled == true &&
                 !resource_reading.scene_matches && resource_reading.sampled_ms == 123,

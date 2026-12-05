@@ -41,6 +41,16 @@ void write_navigation_diagnostics(DWORD game_pid) noexcept {
                        {"error", t.error}}},
                      {"route", nullptr}};
         data["planning"] = nullptr;
+        data["navigation_chunks"] = nullptr;
+        if (auto chunks = state.navigation_chunks.load()) {
+            data["navigation_chunks"] = {{"scene", chunks->scene}, {"generation", chunks->generation},
+                {"observations", chunks->observations}, {"selection", chunks->selection}};
+            data["navigation_selection"] = chunks->selection;
+        }
+        data["scene_loading"] = {{"display_ready", bool(scene)},
+            {"navigation_ready", bool(scene && scene->navigation)},
+            {"error", state.last_error()},
+            {"timings_ms", scene ? scene->metadata.value("load_timings_ms", Json::object()) : Json::object()}};
         data["dynamic_display"] = nullptr;
         if (auto visual = state.visual.load(); visual && visual->scene == scene)
             data["dynamic_display"] = {{"active_supports", visual->active_supports},

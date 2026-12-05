@@ -24,6 +24,7 @@ std::shared_ptr<const SceneVisual> compose_scene_visual(
 
     assets::Geometry geometry;
     for (const auto &patch : scene->navigation->supports) {
+        if(patch.provenance.value("navigation_only",false))continue;
         if (!std::binary_search(result->active_supports.begin(), result->active_supports.end(), patch.id))
             continue;
         for (const auto &face : patch.faces) {

@@ -50,7 +50,7 @@ add_library(map_assets STATIC
   native/assets/binary.cpp native/assets/archive.cpp native/assets/vfs.cpp native/assets/unity.cpp native/assets/packet.cpp native/assets/scene_packet.cpp
   native/assets/scene.cpp native/assets/texture.cpp native/assets/mechanisms.cpp native/assets/connections.cpp native/assets/bridges.cpp
   native/mechanisms/authoring.cpp native/mechanisms/capability.cpp native/assets/interactive_capabilities.cpp
-  native/assets/supports.cpp native/assets/support_activation.cpp native/assets/prefab_supports.cpp native/assets/prefab_support_geometry.cpp native/assets/effects.cpp native/assets/effect_states.cpp native/assets/operations.cpp
+  native/assets/supports.cpp native/assets/static_supports.cpp native/assets/support_activation.cpp native/assets/prefab_supports.cpp native/assets/prefab_support_geometry.cpp native/assets/effects.cpp native/assets/effect_states.cpp native/assets/operations.cpp
   native/assets/regions.cpp native/assets/patch.cpp native/assets/collision.cpp native/assets/manual_transports.cpp)
 target_include_directories(map_assets PUBLIC native ${brotli_SOURCE_DIR}/c/include)
 target_link_libraries(map_assets PUBLIC nlohmann_json::nlohmann_json brotlidec brotlienc map_texture_decoder)

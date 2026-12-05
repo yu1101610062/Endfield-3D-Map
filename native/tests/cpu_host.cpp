@@ -140,7 +140,9 @@ void sample(unsigned frame) {
 }
 void model(const std::filesystem::path &root, unsigned repetitions, const std::string &scene_id) {
     assets::Installation installed(root);
-    auto scene = installed.load(scene_id);
+    const auto &snapshot = dynamic_snapshot.is_null() ? navigation_request : dynamic_snapshot;
+    auto scene = installed.load(scene_id, {}, false, snapshot.is_null() ? navchunks::Selection{} :
+        snapshot.value("navigation_selection",navchunks::Selection{}));
     auto data = std::make_shared<presentation::SceneData>();
     data->generation = data->revision = 1;
     data->metadata = assets::scene_metadata(scene);

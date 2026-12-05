@@ -224,6 +224,7 @@ void Ui::panel(const char *title, Rect rect, const View &view, int mode,
     } else if (render_mesh && !render_mesh->triangles.empty()) {
         auto &pass = passes[mode];
         pass = {view, bounds, mode, opacity};
+        if (mode == 0) pass.floor_patch = floor_patch;
         draw->AddCallback(map_callback, &pass);
     }
     if (mode == 0)
@@ -351,7 +352,10 @@ Frame Ui::frame(unsigned width, unsigned height, const Input &input) {
     // freshness fallback as navigation before using it for drawing or framing.
     if (scene && devices->stale)
         render_mesh = std::shared_ptr<const assets::RenderMesh>(scene, &scene->mesh);
-    route = navigation_worker.submit(scene ? scene->navigation : nullptr, sample, target_floor_selection, devices);
+    // A display preview is not a navigation scene. Do not schedule hundreds of
+    // unavailable jobs while the asset worker is preparing the full geometry.
+    route = scene && scene->navigation ?
+        navigation_worker.submit(scene->navigation, sample, target_floor_selection, devices) : nullptr;
     shared.drawn_route_segments = 0;
     shared.diagnostic_route.store(route);
     const bool replay = shared.diagnostic_background && shared.diagnostic_replay;
@@ -615,6 +619,14 @@ Frame Ui::frame(unsigned width, unsigned height, const Input &input) {
         }
         if (active & 4)
             panel("纵向剖面", rects[2], section, 2, scene, sample, 0);
+        if (!scene->metadata.value("navigation_ready", true) ||
+            !scene->metadata.value("navigation_protocols_ready", true)) {
+            ImGui::SetCursorScreenPos({content.x + 12, content.y + 12});
+            ImGui::TextDisabled(scene->metadata.value("navigation_protocols_ready", true) ?
+                "地图已显示 · 正在准备导航…" : "地图已显示 · 正在确认场景地面状态…");
+            const auto error = shared.last_error();
+            if (!error.empty()) ImGui::TextWrapped("%s", error.c_str());
+        }
     } else {
         ImGui::SetCursorScreenPos({content.x + 12, content.y + 12});
         ImGui::TextDisabled("正在读取游戏地图…");

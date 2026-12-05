@@ -186,6 +186,8 @@ inline std::shared_ptr<const Snapshot> with_support_states(const Snapshot &base,
     const std::vector<MapVarObservation> &observed,std::uint64_t now,const Snapshot *previous=nullptr,
     const std::vector<ResourceObservation> &resources={}) {
     auto next=std::make_shared<Snapshot>(base);
+    std::map<std::uint64_t,size_t> identities;
+    for(size_t i=0;i<next->devices.size();++i)identities.try_emplace(next->devices[i].id,i);
     for(const auto &[id,condition] : plan.definitions) {
         DeviceState state; state.id=id;
         state.availability=support_availability(condition,observed,now,resources);
@@ -200,8 +202,8 @@ inline std::shared_ptr<const Snapshot> with_support_states(const Snapshot &base,
             condition.value("kind","")=="always"?"authored-unconditional-support":
             scripted?"client-script-support-load":"client-mapvar-support-load";
         // Namespace collisions never allow two interpretations of one entity.
-        auto collision=std::find_if(next->devices.begin(),next->devices.end(),[&](auto &d){return d.id==id;});
-        if(collision!=next->devices.end()) collision->availability=Availability::unknown;
+        auto [collision,inserted]=identities.try_emplace(id,next->devices.size());
+        if(!inserted) next->devices[collision->second].availability=Availability::unknown;
         else next->devices.push_back(std::move(state));
     }
     next->revision=previous?previous->revision+!same_semantics(*previous,*next):1;

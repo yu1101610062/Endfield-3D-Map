@@ -68,6 +68,7 @@ struct SharedState {
     std::atomic<std::shared_ptr<const std::vector<mechanisms::Observation>>> mechanism_observations;
     std::atomic<std::shared_ptr<const std::vector<mechanisms::MapVarObservation>>> map_var_observations;
     std::atomic<std::shared_ptr<const std::vector<mechanisms::ResourceObservation>>> resource_observations;
+    std::atomic<std::shared_ptr<const navchunks::Snapshot>> navigation_chunks;
     std::atomic<std::shared_ptr<navigation::ProgressChannel>> navigation_progress;
     std::atomic<unsigned> drawn_route_segments{0};
     TimingSeries cpu, cpu_ui;

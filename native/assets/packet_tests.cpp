@@ -34,6 +34,27 @@ int main() {
               "Compressed scene lost binary data or metadata");
         check(decode_packet_json(raw) == scene, "Legacy raw CBOR compatibility failed");
         Scene loaded;
+        const std::optional<std::string> default_tile="water";
+        const std::map<std::string,std::string> variants{{"27","raised"},{"42_2_9_77","changed"}};
+        auto unknown=endfield_map::navchunks::choose_resource(default_tile,variants,{});
+        check(unknown.resource==default_tile && !unknown.confirmed,"Unknown state became a confirmed base tile");
+        auto raised=endfield_map::navchunks::choose_resource(default_tile,variants,std::string("27"));
+        check(raised.confirmed && raised.resource=="raised","Active terrain did not replace its base tile");
+        auto changed=endfield_map::navchunks::choose_resource(default_tile,variants,std::string("42_2_9_77"));
+        check(changed.confirmed && changed.resource=="changed","Extended state buckets were truncated");
+        auto lowered=endfield_map::navchunks::choose_resource(default_tile,variants,std::string());
+        check(lowered.confirmed && lowered.resource==default_tile,"Returning to default terrain retained a variant");
+        auto missing=endfield_map::navchunks::choose_resource(default_tile,variants,std::string("999"));
+        check(!missing.confirmed && !missing.resource,"Missing active terrain silently used a different state");
+        auto partition_only=endfield_map::navchunks::choose_resource(std::optional<std::string>{},variants,std::string("27"));
+        check(partition_only.confirmed && partition_only.resource=="raised","Partition-only terrain required a nonexistent base tile");
+        endfield_map::navchunks::Observation state_reading;
+        state_reading.request={"arbitrary_world",12345};state_reading.protocol="42_2_9_77";
+        check(Json(state_reading).get<endfield_map::navchunks::Observation>().protocol==state_reading.protocol,
+              "Runtime protocol text was changed by transport");
+        state_reading.protocol="";
+        check(Json(state_reading).get<endfield_map::navchunks::Observation>().protocol==std::string(),
+              "Default state was confused with unknown state");
         loaded.id="renamed-scene";
         loaded.geometry.faces.push_back({{{0,2,0},{0,2,4},{4,2,0}},3});
         loaded.geometry.triangles=loaded.geometry.faces.front().points;
@@ -44,6 +65,10 @@ int main() {
                   wire.at("mesh").at("triangles").get_binary().size()==3*sizeof(Vertex),
               "Production scene packet lost its geometry or identity");
         check(wire==scene_packet(loaded),"Production scene packet changed when encoded");
+        check(wire.at("navigation_ready")==false,"Unfinished display scene became navigable in transit");
+        loaded.navigation_ready=true;
+        check(decode_packet_json(encode_scene_packet(loaded)).at("navigation_ready")==true,
+              "Completed navigation readiness was lost in transit");
 
         const Json plan = {{"width", 2}, {"height", 1}, {"rgba", Json::binary(Bytes{0, 1, 2, 3, 4, 5, 6, 7})}};
         const auto small = encode_packet(Json::to_cbor(plan));

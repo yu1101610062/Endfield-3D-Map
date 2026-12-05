@@ -50,7 +50,7 @@ using endfield_map::display::Queries;
 endfield_map::display::Shared *channel = nullptr;
 Queries queries;
 std::optional<Batch> pending;
-size_t device_cursor = 0, inspection_cursor = 0, variable_cursor = 0, resource_cursor = 0;
+size_t device_cursor = 0, inspection_cursor = 0, variable_cursor = 0, resource_cursor = 0, navigation_cursor = 0;
 ULONGLONG next_devices = 0;
 
 void sample_mechanisms(const endfield_map::SampleState &sample) {
@@ -58,6 +58,7 @@ void sample_mechanisms(const endfield_map::SampleState &sample) {
     if (!sample.valid || !queries.revision || queries.generation != sample.generation ||
         queries.scene != sample.scene || now < next_devices || pending ||
         (queries.devices.empty() && queries.inspection.empty() && queries.variables.empty() && queries.resources.empty() &&
+         queries.navigation.empty() &&
          !queries.player))
         return;
     next_devices = now + 50;
@@ -67,6 +68,7 @@ void sample_mechanisms(const endfield_map::SampleState &sample) {
     batch.inspection_first = inspection_cursor;
     batch.variable_first = variable_cursor;
     batch.resource_first = resource_cursor;
+    batch.navigation_first = navigation_cursor;
     auto read = [&](auto &requests, size_t &cursor, auto &rows, size_t limit) {
         if (requests.empty())
             return;
@@ -98,12 +100,24 @@ void sample_mechanisms(const endfield_map::SampleState &sample) {
         }
         resource_cursor = (resource_cursor + batch.resources.size()) % queries.resources.size();
     }
+    if (!queries.navigation.empty()) {
+        batch.navigation = reader.read_navigation_chunks(std::span(queries.navigation).subspan(navigation_cursor), 16);
+        if (batch.navigation.empty()) {
+            auto &row = batch.navigation.emplace_back();
+            row.request = queries.navigation[navigation_cursor];
+            row.sampled_ms = now;
+            row.error = "navigation-read-empty";
+        }
+        navigation_cursor = (navigation_cursor + batch.navigation.size()) % queries.navigation.size();
+    }
     if (queries.player &&
         ((!device_cursor && !queries.devices.empty()) ||
          (!inspection_cursor && !queries.inspection.empty()) ||
          (!variable_cursor && !queries.variables.empty()) ||
          (!resource_cursor && !queries.resources.empty()) ||
-         (queries.devices.empty() && queries.inspection.empty() && queries.variables.empty() && queries.resources.empty())))
+         (!navigation_cursor && !queries.navigation.empty()) ||
+         (queries.devices.empty() && queries.inspection.empty() && queries.variables.empty() && queries.resources.empty() &&
+          queries.navigation.empty())))
         batch.player = reader.read_player_interaction_origin();
     pending.emplace(std::move(batch));
 }
@@ -304,7 +318,7 @@ DWORD WINAPI run(void* module) {
                         auto next = request.get<Queries>();
                         std::lock_guard lock(sampler_lock);
                         std::swap(queries, next);
-                        device_cursor = inspection_cursor = variable_cursor = resource_cursor = next_devices = 0;
+                        device_cursor = inspection_cursor = variable_cursor = resource_cursor = navigation_cursor = next_devices = 0;
                         pending.reset();
                     }
                     std::optional<Batch> batch;

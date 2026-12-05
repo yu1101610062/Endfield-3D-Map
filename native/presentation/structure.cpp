@@ -13,23 +13,6 @@ constexpr ImU32 dark = IM_COL32(8, 18, 26, 218);
 constexpr ImU32 axes[] = {IM_COL32(255, 120, 108, 255), IM_COL32(149, 243, 126, 255),
                           IM_COL32(101, 182, 255, 255)};
 
-void paint_floor(ImDrawList *draw, const View &view, const auto_camera::FloorPatch &patch, float opacity) {
-    auto project = [&](Point p) { return pixel(view.project(p)); };
-    // The active surface remains legible behind overhead geometry. Only put
-    // antialiasing on its perimeter, never along the mesh's internal seams.
-    auto flags = draw->Flags;
-    draw->Flags &= ~ImDrawListFlags_AntiAliasedFill;
-    auto fill = IM_COL32(32, 240, 210, int(185 * opacity));
-    for (auto &tri : patch.fill)
-        draw->AddTriangleFilled(project(tri[0]), project(tri[1]), project(tri[2]), fill);
-    draw->Flags = flags;
-    for (auto &edge : patch.outline) {
-        auto a = project(edge[0]), b = project(edge[1]);
-        draw->AddLine(a, b, IM_COL32(4, 37, 43, int(225 * opacity)), 3);
-        draw->AddLine(a, b, IM_COL32(147, 255, 232, int(255 * opacity)), 1.5f);
-    }
-}
-
 void guide_line(ImDrawList *draw, ImVec2 a, ImVec2 b, ImU32 color, bool solid, bool terminal) {
     float dx = b.x - a.x, dy = b.y - a.y, span = std::hypot(dx, dy);
     if (span < 1)
@@ -177,8 +160,6 @@ void level_marks(ImDrawList *draw, std::vector<Rect> &labels, const View &view, 
 
 void Ui::structure_guides(ImDrawList *draw, const View &view, Point player) {
     guide_labels.clear();
-    if (floor_patch)
-        paint_floor(draw, view, *floor_patch, opacity);
     auto rect = view.rect;
     auto box = project_axes(view, player);
     auto origin = pixel(box[0]), feet = pixel(box[7]);

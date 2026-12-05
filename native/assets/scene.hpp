@@ -1,5 +1,6 @@
 #pragma once
 #include "unity.hpp"
+#include "navigation_chunks.hpp"
 #include <set>
 #include <functional>
 #include <limits>
@@ -83,8 +84,9 @@ struct NavigationFace {
     std::array<std::int32_t, 6> neighbours{-1, -1, -1, -1, -1, -1};
     std::uint32_t count = 0, area = 0;
 };
-// Authored DynamicStreaming geometry. Never part of permanent navigation:
-// eligibility of a collider does not establish its owning group's live state.
+// Authored physical standing geometry. DynamicStreaming sources still require
+// their owning group's live state; verified static base-partition sources use
+// an explicit always-active definition. Never infer activation from geometry.
 struct SupportPatch {
     std::uint64_t id = 0;
     std::string name, chunk;
@@ -154,6 +156,11 @@ struct Scene {
     Json support_diagnostics = Json::object();
     std::vector<EffectGeometry> effects;
     Json effect_diagnostics = Json::object();
+    Json load_timings_ms = Json::object();
+    std::vector<navchunks::Request> navigation_requests;
+    navchunks::Selection navigation_selection;
+    bool navigation_protocols_ready = true;
+    bool navigation_ready = false;
     std::vector<std::string> warnings;
     bool has_plan = false;
     Geometry geometry;
@@ -169,7 +176,7 @@ class Installation {
     std::map<std::string, std::string> collision_assets;
     std::map<std::string, Level> levels;
     std::map<std::string, Chunks> nav;
-    std::map<std::string, std::map<std::uint64_t, Chunks>> partitions;
+    std::map<std::string, std::map<std::string, Chunks>> partitions;
     std::map<std::pair<std::string, std::string>, std::vector<std::pair<std::string, std::string>>> artwork;
     std::map<std::string, std::map<std::string, std::string>> scene_artwork;
     Json configs = Json::object(), names = Json::object(), tier_names = Json::object();
@@ -183,6 +190,7 @@ class Installation {
     void manifest(View);
     void labels();
     void effect_geometry(Scene &, const Cancel &);
+    void static_supports(Scene &, const Cancel &);
     Geometry navigation(const Chunks &, std::vector<std::string> &, const Cancel &);
 
   public:
@@ -191,7 +199,12 @@ class Installation {
     Json table(const std::string &);
     Json config_json(const std::string &);
     Json scenes() const;
-    Scene load(const std::string &, const Cancel & = {}, bool allow_empty_geometry = false);
+    Scene load(const std::string &, const Cancel & = {}, bool allow_empty_geometry = false,
+               const navchunks::Selection & = {});
+    // Publish permanent display geometry before expensive navigation extraction.
+    Scene load_base(const std::string &, const Cancel & = {}, bool allow_empty_geometry = false,
+                    const navchunks::Selection & = {});
+    void complete_scene(Scene &, const Cancel & = {});
     BundleFiles dynamic_asset(const std::string &, const Cancel & = {});
     BundleFiles dynamic_dependency(const std::string &asset, const std::string &external,
                                    const Cancel & = {});

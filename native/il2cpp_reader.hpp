@@ -12,6 +12,7 @@
 #include <vector>
 #include "sample_state.hpp"
 #include "mechanisms/reader_types.hpp"
+#include "navigation_chunks.hpp"
 
 namespace endfield_map {
 
@@ -52,6 +53,11 @@ public:
     // unloaded or unregistered roots remain unknown rather than being disabled.
     std::vector<mechanisms::ResourceObservation> read_resources(
         std::span<const mechanisms::ResourceRequest>, std::size_t max_records = 8);
+    // Authored navigation tile protocols, including currently unloaded tiles.
+    // The game computes its own scene/stronghold/POI selector; this getter does
+    // not load a tile or modify state. Empty protocol means the base asset.
+    std::vector<navchunks::Observation> read_navigation_chunks(
+        std::span<const navchunks::Request>, std::size_t max_records = 16);
     CameraAxes camera_axes();
     std::string last_error() const;
 

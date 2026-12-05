@@ -213,8 +213,8 @@ unsigned shade(unsigned rgba, float opacity, float distance) {
         other *= other * (3 - 2 * other);
         float grey = .2126f * (rgba & 255) + .7152f * ((rgba >> 8) & 255) + .0722f * ((rgba >> 16) & 255);
         auto channel = [&](int shift) {
-            return unsigned(std::lerp(float((color >> shift) & 255), grey, .12f + .53f * other) *
-                            (.88f - .34f * other));
+            return unsigned(std::lerp(float((color >> shift) & 255), grey, .12f * other) *
+                            (1.f - .08f * other));
         };
         color = channel(0) | (channel(8) << 8) | (channel(16) << 16);
     }
@@ -294,12 +294,13 @@ void Software::map(const DrawPass &pass, RECT clip) {
                     over(to[x], from[x]);
         }
     };
-    if (layer.valid && layer.matrix == matrix && EqualRect(&layer.clip, &clip)) {
+    if (layer.valid && layer.matrix == matrix && layer.floor_patch == pass.floor_patch && EqualRect(&layer.clip, &clip)) {
         composite();
         return;
     }
     layer.valid = true;
     layer.matrix = matrix;
+    layer.floor_patch = pass.floor_patch;
     layer.clip = clip;
     layer.pixels.assign(size_t(stride) * height, 0u);
     depth.assign(size_t(stride) * height, -FLT_MAX);
@@ -384,6 +385,53 @@ void Software::map(const DrawPass &pass, RECT clip) {
             }
         }
     }
+    // Highlight the actual visible surface in the same depth buffer as the
+    // map. A UI triangle drawn afterwards would paint over nearer storeys.
+    // This pass only blends color: it never creates an occluding depth layer.
+    if (pass.mode == 0 && pass.floor_patch) {
+        auto tint = [&](int x, int y, float z, unsigned ink) {
+            if (x < clip.left || x >= clip.right || y < clip.top || y >= clip.bottom ||
+                std::abs(z) > v.depth * .5f) return;
+            const auto offset = (y-clip.top)*stride + x-clip.left;
+            if (z >= depth[offset] - .08f) over(layer.pixels[offset],ink);
+        };
+        const auto fill = premul(bgra(IM_COL32(45,235,209,255)),unsigned(36*pass.opacity));
+        for (const auto &tri : pass.floor_patch->fill) {
+            const auto a=project(tri[0]), b=project(tri[1]), c=project(tri[2]);
+            const float bx=b.x-a.x, by=b.y-a.y, cx1=c.x-a.x, cy1=c.y-a.y;
+            const float det=bx*cy1-by*cx1;
+            if (std::abs(det)<1e-6f) continue;
+            const float zx=((b.z-a.z)*cy1-(c.z-a.z)*by)/det;
+            const float zy=((c.z-a.z)*bx-(b.z-a.z)*cx1)/det;
+            spans(a,b,c,clip,[&](int y,int l,int r) {
+                float z=a.z+zx*(l+.5f-a.x)+zy*(y+.5f-a.y);
+                for(int x=l;x<r;++x,z+=zx) tint(x,y,z,fill);
+            });
+        }
+        const auto outline=premul(bgra(IM_COL32(134,255,226,255)),unsigned(210*pass.opacity));
+        for (const auto &edge : pass.floor_patch->outline) {
+            const auto a=project(edge[0]),b=project(edge[1]);
+            const float dx=b.x-a.x,dy=b.y-a.y;
+            float start=0,end=1;
+            auto cut=[&](float x,float d,float lo,float hi) {
+                if(std::abs(d)<1e-6f)return x>=lo&&x<hi;
+                const float t=(lo-x)/d,u=(hi-x)/d;
+                start=std::max(start,std::min(t,u));end=std::min(end,std::max(t,u));
+                return start<=end;
+            };
+            if(!cut(a.x,dx,float(clip.left),float(clip.right)) ||
+               !cut(a.y,dy,float(clip.top),float(clip.bottom))) continue;
+            const int steps=std::max(1,int(std::ceil((end-start)*std::max(std::abs(dx),std::abs(dy)))));
+            int previous_x=INT_MIN,previous_y=INT_MIN;
+            for(int n=0;n<=steps;++n) {
+                const float t=start+(end-start)*n/steps;
+                const int x=int(a.x+dx*t),y=int(a.y+dy*t);
+                if(x==previous_x&&y==previous_y)continue;
+                previous_x=x;previous_y=y;
+                tint(x,y,a.z+(b.z-a.z)*t,outline);
+            }
+        }
+    }
     composite();
 }
 bool Software::render(const Frame &frame) {
@@ -442,6 +490,8 @@ bool Software::render(const Frame &frame) {
                 auto &p = *static_cast<const DrawPass *>(cmd.UserCallbackData);
                 auto matrix = p.view.matrix(p.target, p.opacity, p.mode);
                 append(&matrix);
+                const auto *patch = p.floor_patch.get();
+                append(&patch);
             }
         }
     }

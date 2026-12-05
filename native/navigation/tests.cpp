@@ -116,6 +116,17 @@ void dynamic_step_tests() {
     check(assets::support_corridor_contains(assets::support_faces(neck_floor(.4f)),
               {.6f,0,0},{1.5f,0,0},.35f,.39f),
           "Continuous full-width floor was rejected by swept footprint coverage");
+    auto crowded=assets::support_faces(neck_floor(.4f));
+    auto offset=assets::support_faces(neck_floor(.4f));
+    for(int i=0;i<500;++i)for(auto face:offset) {
+        for(unsigned k=0;k<face.count;++k)face.points[k].x+=10.f+float(i)*.01f;
+        crowded.push_back(face);
+    }
+    check(assets::support_corridor_contains(crowded,{.6f,0,0},{1.5f,0,0},.35f,.39f),
+          "Unrelated triangles in the spatial cell changed local floor coverage");
+    auto large_floor=square(-20,0,-20,40);
+    check(assets::support_corridor_contains({large_floor},{0,0,0},{1,0,1},.35f,.39f),
+          "A large covering polygon was discarded because its vertices are outside the corridor");
     Options options;options.gpu=false;
     auto neck_scene=scene();assets::SupportPatch neck_patch;neck_patch.id=0xe500000000000001ULL;
     neck_patch.collision=narrow_neck;neck_patch.faces=assets::support_faces(narrow_neck);
@@ -142,6 +153,54 @@ void dynamic_step_tests() {
     check(std::none_of(graph["edges"].begin(),graph["edges"].end(),[](const auto &e) {
               return e[2]==int(Action::walk) && ((e[0]==0 && e[1]!=0)||(e[1]==0 && e[0]!=0));
           }),"Step-up body lift ignored a low ceiling");
+}
+void static_ground_walk_tests() {
+    auto s=scene();s.faces={square(0,0,0),square(16,0,0)};
+    assets::SupportPatch patch;patch.id=0xe50000000000000aULL;
+    patch.provenance={{"source","authored-static-base-partition"}};
+    patch.activation={{"kind","always"}};
+    for(float x:{4.f,8.f,12.f})
+        for(auto p:{Point{x,0,0},Point{x,0,4},Point{x+4,0,4},
+                    Point{x,0,0},Point{x+4,0,4},Point{x+4,0,0}})patch.collision.push_back(p);
+    patch.faces=assets::support_faces(patch.collision);
+    assets::merge_coplanar_support_faces(patch.faces);
+    check(patch.faces.size()==1,"Static connection fixture did not form a large merged floor");
+    s.supports.push_back(patch);
+    auto state=std::make_shared<mechanisms::Snapshot>();state->scene=s.id;state->generation=s.generation;
+    state->stale=false;mechanisms::DeviceState d;d.id=patch.id;d.availability=mechanisms::Availability::open;
+    state->devices.push_back(d);
+    Options options;options.gpu=false;
+    Planner planner(s,{},options);planner.set_mechanisms(state);
+    const auto route=planner.route({10,0,2},target(18,0,2));
+    check(route.status==Status::ready && std::all_of(route.segments.begin(),route.segments.end(),
+              [](const auto &segment){return segment.action==Action::walk;}),
+          "Recovered static ground failed to attach the current position to authored navigation");
+    solid_box(s,{11,-1,-5},{11.5f,10,9});
+    Planner blocked(s,{},options);blocked.set_mechanisms(state);
+    check(blocked.route({10,0,2},target(18,0,2)).status!=Status::ready,
+          "Static ground connectivity optimization bypassed a real full-height obstacle");
+
+    // Different static model IDs may share connectivity only while both are
+    // present. Removing an instance must rebuild it, not leave a cached union.
+    auto adjacent=scene();adjacent.faces={square(0,0,0),square(28,0,0)};
+    auto both=std::make_shared<mechanisms::Snapshot>(*state);both->devices.clear();
+    for(unsigned index=0;index<2;++index) {
+        auto part=patch;part.id+=index;part.collision.clear();
+        const float x=4.f+12.f*index;
+        for(auto p:{Point{x,0,0},Point{x,0,4},Point{x+12,0,4},
+                    Point{x,0,0},Point{x+12,0,4},Point{x+12,0,0}})part.collision.push_back(p);
+        part.faces=assets::support_faces(part.collision);
+        adjacent.supports.push_back(std::move(part));
+        auto present=d;present.id=patch.id+index;both->devices.push_back(present);
+    }
+    Planner separate(adjacent,{},options);separate.set_mechanisms(both);
+    check(separate.route({10,0,2},target(30,0,2)).status==Status::ready,
+          "Adjacent static model instances lost their walk connection");
+    auto removed=std::make_shared<mechanisms::Snapshot>(*both);
+    removed->devices.back().availability=mechanisms::Availability::closed;
+    separate.set_mechanisms(removed);
+    check(separate.route({10,0,2},target(30,0,2)).status!=Status::ready,
+          "Static connectivity survived removal of its supporting model");
 }
 void airborne_target_tests() {
     Options options;
@@ -830,6 +889,7 @@ int main() {
     try {
         tests();
         dynamic_step_tests();
+        static_ground_walk_tests();
         std::cout << "Navigation tests passed\n";
         return 0;
     } catch (const std::exception &e) {

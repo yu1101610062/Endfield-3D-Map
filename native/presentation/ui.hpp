@@ -13,6 +13,7 @@ struct DrawPass {
     Rect target;
     int mode = 0;
     float opacity = 1;
+    std::shared_ptr<const auto_camera::FloorPatch> floor_patch;
 };
 inline constexpr ImTextureID plan_id = 1;
 struct Input {

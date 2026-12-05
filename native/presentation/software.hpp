@@ -40,6 +40,7 @@ class Software {
         std::array<float, 16> matrix{};
         RECT clip{};
         bool valid = false;
+        std::shared_ptr<const auto_camera::FloorPatch> floor_patch;
     };
     std::array<Layer, 4> layers;
     Surface color;

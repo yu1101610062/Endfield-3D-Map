@@ -2,6 +2,7 @@
 #include "win32_raii.hpp"
 #include "sample_state.hpp"
 #include "mechanisms/reader_types.hpp"
+#include "navigation_chunks.hpp"
 #include <array>
 
 namespace endfield_map::mechanisms {
@@ -66,9 +67,10 @@ struct Queries {
     std::vector<MapVarRequest> variables;
     std::vector<ResourceRequest> resources;
     bool player = false;
+    std::vector<navchunks::Request> navigation;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Queries, scene, generation, revision, devices, inspection, variables, resources,
-                                   player)
+                                   player, navigation)
 
 struct Batch {
     std::uint64_t revision = 0;
@@ -77,6 +79,8 @@ struct Batch {
     std::vector<MapVarObservation> variables;
     std::vector<ResourceObservation> resources;
     std::optional<Observation> player;
+    size_t navigation_first = 0;
+    std::vector<navchunks::Observation> navigation;
     Json encode() const {
         auto rows = [](const auto &values) {
             auto data = Json::array();
@@ -88,7 +92,8 @@ struct Batch {
                 {"devices", rows(devices)},       {"inspection_first", inspection_first},
                 {"inspection", rows(inspection)}, {"variable_first", variable_first},
                 {"variables", variables},         {"resource_first", resource_first},
-                {"resources", resources},         {"player", player ? observation_json(*player) : Json()}};
+                {"resources", resources},         {"player", player ? observation_json(*player) : Json()},
+                {"navigation_first", navigation_first}, {"navigation", navigation}};
     }
 };
 } // namespace endfield_map::display

@@ -318,6 +318,27 @@ int main() {
         check(decode_compound(single_policy).empty(), "Compound actor accepted invalid physical layer 32");
         compound_value(32, 6u); compound_value(100, 59u);
         check(decode_compound(single_policy).empty(), "Compound Stairs trigger became physical support");
+        // Ordinary static floor: an authored compound mesh can be absent from
+        // NavMesh without losing its physical standing surface. Never broaden
+        // that recovery to triggers, unwalkable layers or unknown modifiers.
+        compound_value(100, 57u); compound_value(92, 0u);
+        auto static_floor = decode_compound(single_policy).at(0);
+        check(static_support_collider(static_floor, single_policy),
+              "A verified static compound floor was excluded from standing recovery");
+        static_floor.name = "unrelated-model";
+        static_floor.collider.position = {100, -50, 800};
+        check(static_support_collider(static_floor, single_policy),
+              "Static floor policy depended on model name or location");
+        for (auto flags : {8u, 16u, 32u, 0x81808u, 0x80000000u}) {
+            auto invalid = static_floor; invalid.flags = flags;
+            check(!static_support_collider(invalid, single_policy), "Unsafe static option became ground");
+        }
+        auto invalid_floor = static_floor; invalid_floor.layer |= 2u;
+        check(!static_support_collider(invalid_floor, single_policy), "Static trigger became ground");
+        invalid_floor = static_floor; invalid_floor.physics_layer = 12;
+        check(!static_support_collider(invalid_floor, single_policy), "Non-walkable static mesh became ground");
+        check(!static_support_collider(plain_single, single_policy),
+              "Standing recovery accepted a body absent from the static solid cache");
         single_value(52, 61u);
         rejects([&] { decode_single_support_collider(single_body, 987); });
         single_value(52, 60u); single_value(28, 5u);
@@ -325,6 +346,35 @@ int main() {
         rejects([&] { decode_single_support_collider(Bytes(68), 987); });
         std::vector<Point> floor{{0, 2, 0}, {0, 2, 2}, {2, 2, 2}, {0, 2, 0}, {2, 2, 2}, {2, 2, 0}};
         auto support = support_faces(floor);
+        auto planar=support;
+        check(prune_small_planar_supports(planar,.385f)==0,
+              "Standing-plane area rejected an ordinary subdivided floor");
+        merge_coplanar_support_faces(planar);
+        check(planar.size()==1 && planar[0].count==4,
+              "Coplanar floor triangles did not merge into their exact convex boundary");
+        auto tiny=support;
+        for(auto &f:tiny)for(unsigned k=0;k<f.count;++k) {
+            f.points[k].x*=.1f;f.points[k].z*=.1f;
+        }
+        check(prune_small_planar_supports(tiny,.385f)==2 && tiny.empty(),
+              "Tiny planar decoration acquired a character-sized standing surface");
+        auto folded=support;folded[1].points[2].y+=.05f;
+        check(prune_small_planar_supports(folded,3.f)==2 && folded.empty(),
+              "Non-coplanar facets were aggregated into one large standing plane");
+        std::vector<Point> ring;
+        for(int x=0;x<3;++x)for(int z=0;z<3;++z)if(x!=1 || z!=1)
+            for(auto p:std::vector<Point>{{float(x),0,float(z)},{float(x),0,float(z+1)},
+                {float(x+1),0,float(z+1)},{float(x),0,float(z)},{float(x+1),0,float(z+1)},
+                {float(x+1),0,float(z)}})ring.push_back(p);
+        auto hole=support_faces(ring);merge_coplanar_support_faces(hole);
+        double ring_area=0;
+        for(const auto &f:hole)for(unsigned k=1;k+1<f.count;++k) {
+            auto a=f.points[0],b=f.points[k],c=f.points[k+1];
+            ring_area+=std::abs(double(b.x-a.x)*(c.z-a.z)-double(b.z-a.z)*(c.x-a.x))*.5;
+        }
+        check(hole.size()>1 && std::abs(ring_area-8)<1e-6 &&
+              !support_corridor_contains(hole,{.5f,0,1.5f},{2.5f,0,1.5f},.1f,.39f),
+              "Convex floor simplification filled an actual hole or changed surface area");
         check(supported_platform_mesh_flags(1) && supported_platform_mesh_flags(0x40001) &&
                   supported_platform_mesh_flags(0x81) && supported_platform_mesh_flags(0x40081) &&
                   !supported_platform_mesh_flags(0x40000) && !supported_platform_mesh_flags(0),
@@ -369,6 +419,16 @@ int main() {
         check(restored.faces.size() == 2 && restored.collision.size() == mixed.size() &&
                   restored.faces[0].neighbours[2] == 1 && restored.activation.at("kind") == "unknown",
               "Dynamic support lost geometry, topology or uncertainty during worker transit");
+        auto merged_patch=dynamic;
+        merge_coplanar_support_faces(merged_patch.faces);
+        auto merged_roundtrip=Json::from_cbor(Json::to_cbor(Json(merged_patch))).get<SupportPatch>();
+        check(merged_roundtrip.faces.size()==1 && merged_roundtrip.faces[0].count==4,
+              "Merged static floor polygon was rejected during worker transit");
+        auto nonplanar=merged_patch;nonplanar.faces[0].points[3].y+=.2f;
+        rejects([&]{Json(nonplanar).get<SupportPatch>();});
+        auto concave=merged_patch;
+        concave.faces[0].points[2]=concave.faces[0].points[0];
+        rejects([&]{Json(concave).get<SupportPatch>();});
         check(dynamic.id == support_id("test_lv001", dynamic.chunk, 8, 0x20000000) &&
                   dynamic.id != support_id("test_lv002", dynamic.chunk, 8, 0x20000000) &&
                   dynamic.id != support_id("test_lv001", dynamic.chunk, 9, 0x20000000),
@@ -386,6 +446,30 @@ int main() {
         old_mesh.faces[0].points[0].y = 4;
         remove_covered_support_faces(patches, old_mesh, covered);
         check(!patches[0].faces.empty(), "Different elevation was treated as existing navigation coverage");
+        Geometry tiled_floor;
+        tiled_floor.faces={{{{-1,2,-1},{-1,2,3},{1,2,3},{1,2,-1}}},
+                           {{{1,2,-1},{1,2,3},{3,2,3},{3,2,-1}}}};
+        patches={dynamic};remove_covered_support_faces(patches,tiled_floor,covered);
+        check(patches[0].faces.empty(), "Adjacent NavMesh polygons failed to cover a spanning physical triangle");
+        for(auto &p:tiled_floor.faces[1].points)if(p.x==1)p.x=1.2f;
+        patches={dynamic};remove_covered_support_faces(patches,tiled_floor,covered);
+        check(!patches[0].faces.empty(), "Vertex-only coverage concealed a real hole between polygons");
+        // Duplicate/overlapping nav polygons must not double-count coverage.
+        tiled_floor.faces.push_back(tiled_floor.faces[0]);
+        patches={dynamic};remove_covered_support_faces(patches,tiled_floor,covered);
+        check(!patches[0].faces.empty(), "Overlapping polygons double-counted coverage of an uncovered gap");
+        patches={dynamic};remove_covered_support_faces(patches,tiled_floor,covered,{},.08f,0,true);
+        double gap_area=0;
+        for(const auto &f:patches[0].faces) {
+            auto a=f.points[0],b=f.points[1],c=f.points[2];
+            gap_area+=std::abs(double(b.x-a.x)*(c.z-a.z)-double(b.z-a.z)*(c.x-a.x))*.5;
+            for(unsigned k=0;k<f.count;++k)
+                check(f.points[k].x>=1-1e-5 && f.points[k].x<=1.2f+1e-5,
+                      "Partial static ground recovery overlapped an authored navigation area");
+        }
+        check(std::abs(gap_area-.4)<1e-5, "Static gap clipping changed the actual uncovered floor area");
+        patches={dynamic};remove_covered_support_faces(patches,tiled_floor,covered,{},.08f,.11f);
+        check(patches[0].faces.empty(), "Removal-only boundary margin failed to prune a redundant nav erosion rim");
         auto duplicate = dynamic;
         duplicate.id = support_id("test_lv001", dynamic.chunk, 9, 0x20000000);
         patches = {dynamic, duplicate};

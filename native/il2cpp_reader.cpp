@@ -1691,6 +1691,107 @@ struct Reader::Impl {
         }
         return observations;
     }
+    navchunks::Observation read_navigation_chunk(Roots &roots, const navchunks::Request &request) {
+        navchunks::Observation out;
+        out.request = request;
+        out.sampled_ms = GetTickCount64();
+        out.source = "client-navmesh-protocol-getter";
+        if (!callback || request.world.empty() || request.world.size() > 128 || !request.tile_id ||
+            !std::all_of(request.world.begin(), request.world.end(), [](unsigned char c) {
+                return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                       (c >= '0' && c <= '9') || c == '_';
+            })) {
+            out.error = "reader-not-ready-or-invalid-navigation-request";
+            return out;
+        }
+        auto manager = static_reference(roots, world_class, "navMeshChunkManager");
+        if (!manager) { out.error = "navigation-manager-unavailable"; return out; }
+        const auto type = api.object_get_class(manager);
+        auto scope_field = [&](const char *name) -> std::optional<std::string> {
+            auto value = entity_field(roots, manager, name, Result::String);
+            const auto found = fields.find({type, name, Result::String, false, false});
+            out.source += ";" + std::string(name) + "=";
+            if (found == fields.end() || !found->second) {
+                out.source += "missing-or-non-string";
+                return {};
+            }
+            out.source += api.type_name(api.field_get_type(found->second)) + ":";
+            if (!value) { out.source += "null"; return {}; }
+            char text[257]{};
+            target_string(text, value);
+            out.source += text;
+            return std::string(text);
+        };
+        // m_curMapName is the resource-world key; m_curMapPath is a resource
+        // folder, not a level name. Keep both in diagnostics, but never infer
+        // identity from a path suffix or use a stale manager from another map.
+        const auto current_world = scope_field("m_curMapName");
+        scope_field("m_curMapPath");
+        if (!current_world || current_world->empty()) {
+            out.error = "navigation-current-world-unavailable";
+            return out;
+        }
+        if (*current_world != request.world) {
+            out.error = "navigation-world-mismatch:requested=" + request.world + ";actual=" + *current_world;
+            return out;
+        }
+        auto getter = exact_method(type, "GetSurfaceProtocolID",
+            "Beyond.Gameplay.NavMeshChunkManager.NavMeshProtocolID", {"System.UInt64"});
+        if (!getter.method) {
+            out.error = "navigation-protocol-signature-unavailable";
+            for (const auto &signature : method_signatures(type, "GetSurfaceProtocolID")) {
+                if (out.error.size() >= 1024) break;
+                out.error += ";" + signature;
+            }
+            return out;
+        }
+        auto tile_id = request.tile_id;
+        Pointer args[]{&tile_id};
+        auto protocol = invoke(roots, getter, manager, args);
+        if (!protocol) { out.error = "navigation-protocol-unavailable"; return out; }
+        // ToString is the game's lossless manifest prefix. Extended scene
+        // buckets cannot be represented by oldStateID alone, so preserve the
+        // complete decimal/underscore string instead of truncating to uint64.
+        auto format = exact_method(api.object_get_class(protocol), "ToString", "System.String", {});
+        auto value = invoke(roots, format, protocol);
+        if (!value) { out.error = "navigation-protocol-text-unavailable"; return out; }
+        char text[257]{};
+        target_string(text, value);
+        const std::string key(text);
+        if (!std::all_of(key.begin(), key.end(), [](unsigned char c) {
+                return (c >= '0' && c <= '9') || c == '_';
+            })) {
+            out.error = "navigation-protocol-text-invalid";
+            return out;
+        }
+        // Retain diagnostic field validation without converting through
+        // double (protocols may exceed its exact integer range).
+        const auto old_id = entity_id_value(entity_field(roots, protocol, "oldStateID", Result::Number));
+        out.source += ";oldStateID=" + (old_id ? std::to_string(*old_id) : "missing-or-non-uint64");
+        out.protocol = key;
+        return out;
+    }
+    std::vector<navchunks::Observation> read_navigation_chunks(
+        std::span<const navchunks::Request> requests, std::size_t maximum) {
+        std::vector<navchunks::Observation> observations;
+        const auto count = (std::min)({requests.size(), maximum, std::size_t(16)});
+        observations.reserve(count);
+        const auto started = std::chrono::steady_clock::now();
+        for (std::size_t i = 0; i < count; ++i) {
+            try { Roots roots(api); observations.push_back(read_navigation_chunk(roots, requests[i])); }
+            catch (const std::exception &e) {
+                navchunks::Observation failure;
+                failure.request = requests[i];
+                failure.sampled_ms = GetTickCount64();
+                failure.source = "client-navmesh-protocol-getter";
+                failure.error = e.what();
+                observations.push_back(std::move(failure));
+            }
+            // Bound complete getter calls; no scene enumeration or loading.
+            if (std::chrono::steady_clock::now() - started >= std::chrono::milliseconds(3)) break;
+        }
+        return observations;
+    }
     mechanisms::MapVarObservation read_map_var(Roots &roots, const mechanisms::MapVarRequest &request) {
         mechanisms::MapVarObservation out;
         out.request = request;
@@ -2450,6 +2551,10 @@ std::vector<mechanisms::MapVarObservation> Reader::read_map_vars(
 std::vector<mechanisms::ResourceObservation> Reader::read_resources(
     std::span<const mechanisms::ResourceRequest> requests, std::size_t maximum) {
     return impl_->read_resources(requests, maximum);
+}
+std::vector<navchunks::Observation> Reader::read_navigation_chunks(
+    std::span<const navchunks::Request> requests, std::size_t maximum) {
+    return impl_->read_navigation_chunks(requests, maximum);
 }
 CameraAxes Reader::camera_axes() { return impl_->camera_axes(); }
 std::string Reader::last_error() const {

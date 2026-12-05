@@ -98,6 +98,7 @@ int run_worker(std::uintptr_t map_value, std::uintptr_t command_value, std::uint
     std::filesystem::path root = std::filesystem::path(game).parent_path();
     std::unique_ptr<Installation> installed;
     std::unique_ptr<Scene> scene;
+    navchunks::Selection selection;
     struct CachedPlan {
         std::string scene;
         int tier;
@@ -140,11 +141,21 @@ int run_worker(std::uintptr_t map_value, std::uintptr_t command_value, std::uint
         try {
             if (!installed)
                 installed = std::make_unique<Installation>(root, cancelled);
+            if (request.kind == ipc::Kind::scene || request.kind == ipc::Kind::scene_preview) {
+                const auto next = pixels.empty() ? navchunks::Selection{} : Json::from_cbor(pixels).get<navchunks::Selection>();
+                require(next.size() <= 8192, "Navigation selection budget exceeded");
+                if (next != selection) { scene.reset(); selection = next; }
+            }
             if (!scene || scene->id != request.scene)
-                scene = std::make_unique<Scene>(installed->load(request.scene, cancelled));
+                scene = std::make_unique<Scene>(installed->load_base(request.scene, cancelled, false, selection));
             Json packet;
             if (request.kind == ipc::Kind::scene) {
+                installed->complete_scene(*scene, cancelled);
+                const auto before_collision = GetTickCount64();
                 prepare_collision(*installed, *scene, cancelled);
+                scene->load_timings_ms["collision_cache"] = GetTickCount64()-before_collision;
+                payload = encode_scene_packet(*scene, cancelled);
+            } else if (request.kind == ipc::Kind::scene_preview) {
                 payload = encode_scene_packet(*scene, cancelled);
             } else if (request.kind == ipc::Kind::plan) {
                 auto hit = std::find_if(plans.begin(), plans.end(), [&](const auto &p) {
@@ -171,7 +182,7 @@ int run_worker(std::uintptr_t map_value, std::uintptr_t command_value, std::uint
             else
                 throw std::runtime_error("Unsupported worker request");
             cancellation(cancelled);
-            if(request.kind != ipc::Kind::scene) {
+            if(request.kind != ipc::Kind::scene && request.kind != ipc::Kind::scene_preview) {
                 payload = Json::to_cbor(packet);
                 packet = Json(); // Release the large binary/metadata JSON before compression.
                 payload = encode_packet(std::move(payload), {}, cancelled);
@@ -184,8 +195,12 @@ int run_worker(std::uintptr_t map_value, std::uintptr_t command_value, std::uint
         } catch (const std::exception &e) {
             std::strncpy(reply.error, e.what(), sizeof(reply.error) - 1);
         }
-        if (cancelled())
+        if (cancelled()) {
+            // A new generation may still name the same map. Never retain a
+            // partially enriched Scene and append its connections on retry.
+            if (scene && !scene->navigation_ready) scene.reset();
             continue;
+        }
         while (InterlockedCompareExchange(&shared->response_pending, 0, 0)) {
             if (cancelled())
                 break;

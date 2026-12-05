@@ -3,7 +3,7 @@
 #include "prefab_support_geometry.hpp"
 
 namespace endfield_map::assets {
-inline constexpr unsigned support_generator_revision = 7;
+inline constexpr unsigned support_generator_revision = 8;
 inline constexpr std::uint64_t support_id_namespace = 0xe500000000000000ULL;
 inline constexpr size_t support_byte_budget = 64u * 1024 * 1024;
 struct SupportShape {
@@ -25,6 +25,9 @@ std::vector<SupportShape> support_shapes(View init, View streaming, Json &counts
 SupportShape decode_single_support_collider(View, std::uint64_t mesh);
 bool supported_ecs_support_collider(const SupportShape &, const PrefabSupportPhysicsPolicy &);
 bool walkable_ecs_support_collider(const SupportShape &, const PrefabSupportPhysicsPolicy &);
+// Static floor recovery must be a subset of the full-solid static cache, as
+// well as the character's current walkable physics policy.
+bool static_support_collider(const SupportShape &, const PrefabSupportPhysicsPolicy &);
 // Packed shape state is independent of the separately checked physical layer.
 constexpr bool supported_dynamic_support(unsigned flags, unsigned layer) {
     return supported_stationary_support_options(flags) && (layer & 3u) == 1u;
@@ -32,8 +35,11 @@ constexpr bool supported_dynamic_support(unsigned flags, unsigned layer) {
 // Produces upward triangles at <=46 degrees, joins shared edges and removes
 // exact duplicates. Full collision is kept independently by SupportPatch.
 std::vector<NavigationFace> support_faces(const std::vector<Point> &, const Cancel & = {});
+void merge_coplanar_support_faces(std::vector<NavigationFace> &, const Cancel & = {});
+size_t prune_small_planar_supports(std::vector<NavigationFace> &, float minimum_area, const Cancel & = {});
 void remove_covered_support_faces(std::vector<SupportPatch> &, const Geometry &, Json &counts,
-                                  const Cancel & = {});
+                                  const Cancel & = {}, float height_tolerance = .08f, float boundary_margin = 0.f,
+                                  bool clip_partial = false);
 void deduplicate_support_patches(std::vector<SupportPatch> &, Json &counts, const Cancel & = {});
 // Prove the entire swept horizontal footprint, not only sampled centres or
 // endpoint disks. Input faces must already belong to currently usable ground.
@@ -57,5 +63,7 @@ class SupportFootprintIndex {
     // surfaces within the caller's existing step-height limit participate;
     // open gaps and narrow outside boundaries remain excluded.
     bool contains_steps(Point feet, float radius, float step_height) const;
+    void append_corridor_faces(std::vector<NavigationFace> &, Point from, Point to, float radius,
+                               Point offset = {}) const;
 };
 } // namespace endfield_map::assets

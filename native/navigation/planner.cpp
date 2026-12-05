@@ -162,9 +162,13 @@ struct Planner::Impl {
     std::vector<std::uint64_t> active_support_ids, face_support_ids;
     std::vector<int> face_support_indices;
     std::vector<assets::SupportFootprintIndex> support_footprints;
+    std::set<int> static_floor_supports;
     std::vector<auto_camera::Terrain> conditional_solids;
     assets::Cancel cancel;
     std::vector<Node> nodes;
+    // Centres stop moving after refinement; their physical standing proof is
+    // shared by every adjacent step, never by another scene/state rebuild.
+    mutable std::vector<signed char> standing_centres;
     std::vector<Bridge> bridges;
     std::map<int, std::vector<int>> split_nodes;
     struct Gate {
@@ -456,6 +460,20 @@ struct Planner::Impl {
                     for (size_t k = 2; k < poly.size(); ++k)
                         add_polygon({poly[0], poly[k - 1], poly[k]});
             }
+            if(ids.empty() && base.support>=0) {
+                double area=0;
+                for(unsigned k=1;k+1<base.face.count;++k) {
+                    const auto a=base.face.points[0],b=base.face.points[k],c=base.face.points[k+1];
+                    area+=std::abs(double(b.x-a.x)*(c.z-a.z)-double(b.z-a.z)*(c.x-a.x))*.5;
+                }
+                if(area<.001) {
+                    // Sub-millimetre clipping remnants can all disappear at
+                    // the gate splitter's precision threshold. Block that tiny
+                    // graph face; never crash the whole scene or skip its gate.
+                    nodes[original].face.area=1;nodes[original].face.neighbours.fill(-1);
+                    split_nodes.erase(original);continue;
+                }
+            }
             assets::require(!ids.empty(), "Empty door navigation subdivision");
         }
     }
@@ -614,6 +632,8 @@ struct Planner::Impl {
             if (!std::binary_search(active_support_ids.begin(),active_support_ids.end(),patch.id)) continue;
             checkpoint();
             const auto support=int(support_footprints.size());
+            if(patch.provenance.value("source","")=="authored-static-base-partition")
+                static_floor_supports.insert(support);
             support_footprints.emplace_back(patch.collision,cancel);
             const auto begin=int(scene.faces.size());
             for (auto f : patch.faces) {
@@ -780,11 +800,17 @@ struct Planner::Impl {
                     }
         }
         vertices.insert(vertices.end(),support_collision.begin(),support_collision.end());
+        stats.phase = "index_collision"; publish(true);
         decks = std::make_unique<auto_camera::Terrain>(vertices);
         checkpoint();
+        stats.phase = "index_standing"; publish(true);
         refine_support_centres();
+        standing_centres.assign(nodes.size(), -1);
+        stats.phase = "index_walk"; publish(true);
         build_walk();
+        stats.phase = "index_supports"; publish(true);
         build_support_walk();
+        stats.phase = "index_devices"; publish(true);
         connect_split_faces();
         build_bridge_access();
         build_devices();
@@ -853,13 +879,19 @@ struct Planner::Impl {
     }
     bool support_clear(int node,Point feet) const {
         const auto &n=nodes[node];
-        return (n.support<0 || support_footprints[n.support].contains(sub(feet,n.support_offset),movement.body_radius) ||
+        const bool centre = feet.x==n.center.x && feet.y==n.center.y && feet.z==n.center.z &&
+                            size_t(node)<standing_centres.size();
+        if(centre && standing_centres[node]>=0)return standing_centres[node]!=0;
+        const bool clear = (n.support<0 || support_footprints[n.support].contains(sub(feet,n.support_offset),movement.body_radius) ||
                 support_footprints[n.support].contains_steps(sub(feet,n.support_offset),movement.body_radius,walk_step_height)) &&
                conditional_body_clear(node,feet,feet);
+        if(centre)standing_centres[node]=clear?1:0;
+        return clear;
     }
     void refine_support_centres() {
         for(int i=0;i<int(nodes.size());++i) {
             auto &n=nodes[i];
+            if ((i & 127) == 0) checkpoint();
             // Moving decks preserve identical local standing points across
             // poses; their correspondence must not depend on nearby obstacles.
             if(n.support<0 || n.bridge>=0 || (support_clear(i,n.center) && body_clear(n.center,n.center)))continue;
@@ -899,13 +931,31 @@ struct Planner::Impl {
     }
     bool support_footprint_path(int u,int v,Point a,Point b) const {
         if(nodes[u].support<0 && nodes[v].support<0)return true;
+        // step_clear already proved standing at both endpoints. Its centre to
+        // endpoint legs often have exactly zero length; do not rebuild a union.
+        if(a.x==b.x && a.y==b.y && a.z==b.z)return true;
         std::vector<assets::NavigationFace> ground;
+        for(int endpoint:{u,v}) {
+            const auto &n=nodes[endpoint];
+            if(n.support>=0 && (endpoint==u || n.support!=nodes[u].support))
+                support_footprints[n.support].append_corridor_faces(ground,a,b,movement.body_radius,n.support_offset);
+        }
+        const float low_x=std::min(a.x,b.x)-movement.body_radius-.001f;
+        const float high_x=std::max(a.x,b.x)+movement.body_radius+.001f;
+        const float low_z=std::min(a.z,b.z)-movement.body_radius-.001f;
+        const float high_z=std::max(a.z,b.z)+movement.body_radius+.001f;
         for(int i:nearby(mix(a,b,.5f),horizontal(a,b)*.5f+movement.body_radius+.01f)) {
             const auto &n=nodes[i];
             if(n.face.area || n.bridge>=0 || n.auxiliary)continue;
             // Ordinary navigation is confirmed ground; dynamic pieces must
             // belong to the endpoint resources already carried by this edge.
             if(n.support>=0 && n.support!=nodes[u].support && n.support!=nodes[v].support)continue;
+            float min_x=INFINITY,max_x=-INFINITY,min_z=INFINITY,max_z=-INFINITY;
+            for(unsigned k=0;k<n.face.count;++k) {
+                min_x=std::min(min_x,n.face.points[k].x);max_x=std::max(max_x,n.face.points[k].x);
+                min_z=std::min(min_z,n.face.points[k].z);max_z=std::max(max_z,n.face.points[k].z);
+            }
+            if(max_x<low_x || min_x>high_x || max_z<low_z || min_z>high_z)continue;
             if(n.triangles.empty())ground.push_back(n.face);
             else for(auto index:n.triangles) {
                 assets::NavigationFace face;face.count=3;
@@ -918,28 +968,10 @@ struct Planner::Impl {
     bool step_clear(int u,int v,Point a,Point b) const {
         if(horizontal(a,b)>2.f || std::abs(a.y-b.y)>walk_step_height ||
            !support_clear(u,a) || !support_clear(v,b))return false;
-        // A short flight across a gap is still a jump. Every horizontal point
-        // must belong to an actual tread. Include the other triangles in each
-        // endpoint's physical patch: an internal diagonal is not a floor gap.
-        std::vector<std::pair<double,double>> covered;
-        for(int i:nearby(mix(a,b,.5f),horizontal(a,b)*.5f+.01f)) {
-            if(nodes[i].face.area || nodes[i].bridge>=0)continue;
-            if(i!=u && i!=v && (nodes[i].support<0 ||
-                (nodes[i].support!=nodes[u].support && nodes[i].support!=nodes[v].support)))continue;
-            const auto interval=face_segment_interval(i,a,b);
-            if(!interval)continue;
-            const auto lo=on_face(i,mix(a,b,float(interval->first))),hi=on_face(i,mix(a,b,float(interval->second)));
-            if(std::min(lo.y,hi.y)<std::min(a.y,b.y)-.08f ||
-               std::max(lo.y,hi.y)>std::max(a.y,b.y)+.08f)continue;
-            covered.push_back(*interval);
-        }
-        std::sort(covered.begin(),covered.end());
-        double covered_to=0;
-        for(auto [lo,hi]:covered) {
-            if(lo>covered_to+1e-6)return false;
-            covered_to=std::max(covered_to,hi);
-        }
-        if(covered_to<1-1e-6)return false;
+        // Prove the complete swept footprint using physical endpoint patches,
+        // including portions pruned from graph faces as duplicate NavMesh.
+        // Checking only graph-face centreline intervals invents seams at that
+        // pruning boundary. The stronger corridor proof still rejects holes.
         if(!support_footprint_path(u,v,a,b) ||
            !support_footprint_path(u,u,nodes[u].center,a) ||
            !support_footprint_path(v,v,b,nodes[v].center))return false;
@@ -951,24 +983,88 @@ struct Planner::Impl {
         return true;
     }
     void build_support_walk() {
+        // Dense static rock/floor meshes already have validated reciprocal
+        // portal walks. Do not re-prove every nearby pair inside the same
+        // usable component. Static resources are all already active in this
+        // graph; a change of the active set rebuilds it. Different static mesh
+        // instance IDs therefore need not duplicate the same connectivity.
+        // Only exact, unconditional, bidirectional walks with identical gate
+        // dependencies can establish this equivalence. Dynamic resources stay
+        // separate because their availability can have different conditions.
+        std::vector<int> component(nodes.size());std::iota(component.begin(),component.end(),0);
+        auto root=[&](int i) {while(component[i]!=i){component[i]=component[component[i]];i=component[i];}return i;};
+        std::set<std::uint64_t> permanent;
+        for(const auto &patch:source_scene.supports)
+            if(patch.provenance.value("source","")=="authored-static-base-partition" &&
+               std::binary_search(active_support_ids.begin(),active_support_ids.end(),patch.id))
+                permanent.insert(patch.id);
+        std::vector<std::vector<std::uint64_t>> conditions(nodes.size());
+        for(size_t i=0;i<nodes.size();++i)
+            for(auto id:nodes[i].gates)if(!permanent.contains(id))conditions[i].push_back(id);
+        auto equivalent=[&](const Edge &e) {
+            if(e.action!=Action::walk || e.check || e.device || e.validation ||
+               !static_floor_supports.contains(nodes[e.from].support) ||
+               !static_floor_supports.contains(nodes[e.to].support) ||
+               conditions[e.from]!=conditions[e.to])return false;
+            const auto &expected=conditions[e.from];size_t next=0;
+            for(auto id:e.gates)if(!permanent.contains(id)) {
+                if(next==expected.size() || expected[next++]!=id)return false;
+            }
+            return next==expected.size();
+        };
+        for(const auto &e:edges) {
+            if(!equivalent(e))continue;
+            if(!std::any_of(nodes[e.to].out.begin(),nodes[e.to].out.end(),[&](int id) {
+                return edges[id].to==e.from && equivalent(edges[id]);
+            }))continue;
+            const auto a=root(e.from),b=root(e.to);if(a!=b)component[b]=a;
+        }
+        for(size_t i=0;i<component.size();++i)component[i]=root(int(i));
+        std::vector<signed char> usable_centres(nodes.size(),-1);
+        auto usable=[&](int i) {
+            if(nodes[i].support<0)return true;
+            if(usable_centres[i]<0)usable_centres[i]=
+                support_clear(i,nodes[i].center) && body_clear(nodes[i].center,nodes[i].center) &&
+                conditional_body_clear(i,nodes[i].center,nodes[i].center)?1:0;
+            return usable_centres[i]!=0;
+        };
         // Dynamic collision treads have no authored polygon neighbours across
         // risers. Join only actual overlapping/contacting floor projections;
         // the existing step height and complete body sweep remain mandatory.
         for(int i=0;i<int(nodes.size());++i) {
             if(nodes[i].support<0 || nodes[i].face.area || nodes[i].bridge>=0)continue;
             checkpoint();
-            for(int j:nearby(nodes[i].center,2.f)) {
+            // Every emitted support edge traverses its refined node centre.
+            // A centre with no body/headroom cannot contribute any such edge;
+            // reject it once before scanning a dense neighbourhood.
+            if(!usable(i))continue;
+            float extent=0;
+            for(unsigned k=0;k<nodes[i].face.count;++k)
+                extent=std::max(extent,horizontal(nodes[i].center,nodes[i].face.points[k]));
+            for(int j:nearby(nodes[i].center,extent+2.f)) {
                 if(i==j || nodes[j].face.area || nodes[j].bridge>=0 ||
                    (nodes[j].support>=0 && j<i))continue;
-                const auto a=nodes[i].center;
+                if(root(i)==root(j))continue;
+                if(!usable(j))continue;
+                const auto center=nodes[i].center;
+                auto a=on_face(i,nodes[j].center);
+                auto from_inward=sub(center,a);const auto from_distance=horizontal(center,a);
+                if(from_distance>.01f)a=on_face(i,add(a,mul(from_inward,std::min((movement.body_radius+.05f)/from_distance,1.f))));
                 auto b=on_face(j,a);
                 const auto inward=sub(nodes[j].center,b);const auto d=horizontal(b,nodes[j].center);
                 if(d>.01f)b=on_face(j,add(b,mul(inward,std::min(.4f/d,1.f))));
-                for(auto pair:{std::pair{a,b},std::pair{a,nodes[j].center}}) {
+                for(auto pair:{std::pair{a,b},std::pair{center,nodes[j].center}}) {
                     if(!step_clear(i,j,pair.first,pair.second))continue;
+                    const auto before=edges.size();
                     edge(i,j,pair.first,pair.second,Action::walk);
-                    if(step_clear(j,i,pair.second,pair.first))
-                        edge(j,i,pair.second,pair.first,Action::walk);
+                    // This proof uses abs(step height), the same floor union,
+                    // and the same raised capsule legs in either direction.
+                    // Reversing a walk step does not need a second union sweep.
+                    edge(j,i,pair.second,pair.first,Action::walk);
+                    if(edges.size()==before+2 && equivalent(edges[before]) && equivalent(edges[before+1])) {
+                        const auto u=root(i),v=root(j);if(u!=v)component[v]=u;
+                        break;
+                    }
                 }
             }
         }

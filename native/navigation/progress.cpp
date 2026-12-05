@@ -44,6 +44,11 @@ std::string progress_text(const Progress &p) {
         return "已取消规划 · 重新追踪目标后开始";
     const char *phase = p.phase == "target"       ? "寻找悬空目标的接近位置"
                         : p.phase == "index"        ? "建立路网"
+                        : p.phase == "index_collision" ? "整理地面碰撞"
+                        : p.phase == "index_standing" ? "检查可站立位置"
+                        : p.phase == "index_walk" ? "连接地面路径"
+                        : p.phase == "index_supports" ? "连接楼梯与动态地面"
+                        : p.phase == "index_devices" ? "连接机关路径"
                         : p.phase == "gpu_upload" ? "准备碰撞模型"
                         : p.phase == "collision"  ? "验证跳跃与落点"
                         : p.phase == "upper"      ? "搜索跨层通路"
