@@ -3,94 +3,18 @@
 #include "navigation/effects.hpp"
 #include "worker_protocol.hpp"
 #include "win32_raii.hpp"
-#include <bcrypt.h>
+#include "map_child.hpp"
 #include <thread>
 #include <chrono>
 
 namespace endfield_map::presentation {
 namespace {
 using namespace assets;
-using win32::Handle;
-struct Worker {
-    Handle job, mapping, command, response, parent, process;
-    win32::Mapping view;
-    ipc::Shared *shared = nullptr;
+HANDLE game_handle = nullptr;
+struct Worker : win32::Child<ipc::Shared> {
     std::uint64_t serial = 0;
-    Worker() {
-        SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
-        job = Handle(CreateJobObjectW(nullptr, nullptr));
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
-        limit.BasicLimitInformation.LimitFlags =
-            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_PROCESS_MEMORY;
-        limit.ProcessMemoryLimit = 2ull * 1024 * 1024 * 1024;
-        win32::check(
-            job.h && SetInformationJobObject(job.h, JobObjectExtendedLimitInformation, &limit, sizeof(limit)),
-            "Create asset worker lifetime");
-        mapping = Handle(
-            CreateFileMappingW(INVALID_HANDLE_VALUE, &sa, PAGE_READWRITE, 0, sizeof(ipc::Shared), nullptr));
-        command = Handle(CreateEventW(&sa, FALSE, FALSE, nullptr));
-        response = Handle(CreateEventW(&sa, FALSE, FALSE, nullptr));
-        win32::check(mapping.h && command.h && response.h, "Create worker channel");
-        view.p = MapViewOfFile(mapping.h, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(ipc::Shared));
-        win32::check(view.p != nullptr, "Map worker channel");
-        shared = static_cast<ipc::Shared *>(view.p);
-        // Only the header and used payload pages are committed/touched.
-        shared->signature = ipc::magic;
-        shared->protocol = ipc::version;
-        shared->size = sizeof(ipc::Shared);
-        shared->owner_pid = GetCurrentProcessId();
-        win32::check(BCryptGenRandom(nullptr, reinterpret_cast<PUCHAR>(&shared->session),
-                                     sizeof(shared->session), BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0 &&
-                         shared->session,
-                     "Create worker session");
-        parent =
-            Handle(OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, TRUE, GetCurrentProcessId()));
-        win32::check(parent.h != nullptr, "Create parent lifetime handle");
-        HANDLE inherited[]{mapping.h, command.h, response.h, parent.h};
-        win32::Attributes attributes(2);
-        attributes.set(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited));
-        attributes.set(PROC_THREAD_ATTRIBUTE_JOB_LIST, &job.h, sizeof(job.h));
-        auto exe = win32::self_path().parent_path() / L"EndfieldMap.exe";
-        // Hold a read-only, non-replaceable handle through CreateProcess to close
-        // the executable replacement race. No path is accepted from a game asset.
-        Handle executable(CreateFileW(exe.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
-                                      FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
-        BY_HANDLE_FILE_INFORMATION info{};
-        win32::check(executable.h && GetFileInformationByHandle(executable.h, &info) &&
-                         !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT),
-                     "Open packaged assets worker");
-        std::wstring args = L"\"" + exe.wstring() + L"\" --worker";
-        for (auto h : inherited)
-            args += L" " + std::to_wstring(reinterpret_cast<std::uintptr_t>(h));
-        STARTUPINFOEXW startup{};
-        startup.StartupInfo.cb = sizeof(startup);
-        startup.StartupInfo.dwFlags = STARTF_USESHOWWINDOW;
-        startup.StartupInfo.wShowWindow = SW_HIDE;
-        startup.lpAttributeList = attributes.data;
-        PROCESS_INFORMATION child{};
-        win32::check(
-            CreateProcessW(exe.c_str(), args.data(), nullptr, nullptr, TRUE,
-                           EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS,
-                           nullptr, exe.parent_path().c_str(), &startup.StartupInfo, &child),
-            "Start native assets worker");
-        process = Handle(child.hProcess);
-        Handle thread(child.hThread);
-        state().worker_pid = child.dwProcessId;
-        for (auto h : inherited)
-            SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0);
-    }
-    ~Worker() {
-        if (shared) {
-            InterlockedExchange(&shared->stop, 1);
-            SetEvent(command.h);
-        }
-        if (process.h)
-            WaitForSingleObject(process.h, 1000);
-        job.reset();
-        if (process.h)
-            WaitForSingleObject(process.h, 1000);
-        state().worker_pid = 0;
-    }
+    Worker() : Child(L"--worker", game_handle ? GetProcessId(game_handle) : GetCurrentProcessId(),
+                     ipc::magic, ipc::version, true, game_handle) {}
     std::uint64_t request(ipc::Kind kind, const SampleState &sample, int tier,
                           const std::shared_ptr<const RoiFrame> &roi = {}) {
         ipc::Request r;
@@ -347,10 +271,11 @@ std::filesystem::path settings_path() {
     require(n && n < 32768, "Cannot locate user preferences");
     return std::filesystem::path(path) / L"Endfield3DMap" / L"native-settings.json";
 }
-bool start() {
+bool start(HANDLE game) {
     std::lock_guard lock(lifecycle);
     if (service.joinable())
         return true;
+    game_handle = game;
     quit = false;
     state().enabled = true;
     try {
@@ -373,9 +298,6 @@ void stop() {
     state().roi.store({});
     state().visual_tier = -1;
     state().publish({});
-}
-bool maintain() {
-    return state().enabled.load();
 }
 void publish(const SampleState &sample) {
     if (valid_sample(sample))

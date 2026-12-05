@@ -50,7 +50,7 @@ int wmain(int argc, wchar_t **argv) {
             "Create test child lifetime");
         // A broken internal invocation must exit quietly, never enter the GUI or UAC path.
         for (const auto *arguments :
-             {L"--worker", L"--worker 1 2 3", L"--worker 1 2 3 4 5", L"--worker 0 0 0 0",
+             {L"--display", L"--display 1 2 3 4", L"--worker", L"--worker 1 2 3", L"--worker 1 2 3 4 5", L"--worker 0 0 0 0",
               L"--worker 1x 2 3 4", L"--worker +1 2 3 4", L"--worker -1 2 3 4",
               L"--worker 18446744073709551616 2 3 4", L"--worker 1 2 3 4"}) {
             auto child = launch(exe, arguments, job.h);

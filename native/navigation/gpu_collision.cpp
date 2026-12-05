@@ -8,10 +8,8 @@
 #include <chrono>
 #include <thread>
 #include <cstring>
-#include <atomic>
 namespace endfield_map::navigation {
 namespace {
-std::atomic<void *> original_instance{nullptr}, original_device{nullptr}, original_create{nullptr};
 void check(VkResult r) {
     if (r != VK_SUCCESS)
         throw std::runtime_error("Navigation Vulkan: " + std::to_string(r));
@@ -37,11 +35,6 @@ double ms(Clock::time_point t) {
                                             X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp)                    \
                                                 X(vkGetQueryPoolResults)
 } // namespace
-void set_gpu_vulkan_loader(void *instance_proc, void *device_proc, void *create_instance) {
-    original_device.store(device_proc);
-    original_create.store(create_instance);
-    original_instance.store(instance_proc);
-}
 struct GpuCollision::Impl {
     HMODULE loader = nullptr;
     VkInstance instance = nullptr;
@@ -143,14 +136,9 @@ struct GpuCollision::Impl {
             throw std::runtime_error("Vulkan loader unavailable");
         auto get =
             reinterpret_cast<PFN_vkGetInstanceProcAddr>(GetProcAddress(loader, "vkGetInstanceProcAddr"));
-        const auto registered = original_instance.load();
-        if (registered)
-            get = reinterpret_cast<PFN_vkGetInstanceProcAddr>(registered);
         if (!get)
             throw std::runtime_error("Vulkan entry unavailable");
         auto create_instance = reinterpret_cast<PFN_vkCreateInstance>(get(nullptr, "vkCreateInstance"));
-        if (registered)
-            create_instance = reinterpret_cast<PFN_vkCreateInstance>(original_create.load());
         VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
         app.pApplicationName = "Endfield navigation compute";
         app.apiVersion = VK_API_VERSION_1_0;
@@ -168,8 +156,6 @@ struct GpuCollision::Impl {
         INSTANCE(PFN_vkGetPhysicalDeviceQueueFamilyProperties, vkGetPhysicalDeviceQueueFamilyProperties);
         INSTANCE(PFN_vkCreateDevice, vkCreateDevice);
         INSTANCE(PFN_vkGetDeviceProcAddr, vkGetDeviceProcAddr);
-        if (registered)
-            vkGetDeviceProcAddr = reinterpret_cast<PFN_vkGetDeviceProcAddr>(original_device.load());
 #undef INSTANCE
         unsigned count = 0;
         check(vkEnumeratePhysicalDevices(instance, &count, nullptr));

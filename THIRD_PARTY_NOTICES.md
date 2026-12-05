@@ -7,7 +7,7 @@ full texts under `licenses/`.
 ## Native components
 
 The CMake `NativeRuntime` install component contains one Windows x64 executable
-and one DLL. The executable also hosts the isolated resource worker.
+and one DLL. The executable also hosts the CPU map window and isolated resource worker.
 Its dependencies are statically linked; game resources are not included.
 
 | Component | Pinned revision | License / use |
@@ -15,7 +15,7 @@ Its dependencies are statically linked; game resources are not included.
 | nlohmann/json 3.11.3 | `9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03` | MIT; bounded JSON / CBOR parsing. |
 | Brotli 1.1.0 | `ed738e842d2fbdf2d6459e39267a633c4a9b2f5d` | MIT; resource decompression. |
 | texture2ddecoder | `3ebc3b758bd6b1a3108b50148f7998ee34f058c6` | MIT; BCn / ETC / ASTC decoding; FP16 MIT notice retained separately. |
-| Dear ImGui 1.92.5 | `6d910d5487d11ca567b61c7824b0c78c569d62f0` | MIT; native UI and DX11 / Vulkan backends. |
+| Dear ImGui 1.92.5 | `6d910d5487d11ca567b61c7824b0c78c569d62f0` | MIT; native UI geometry and font atlas. |
 | Vulkan-Headers 1.4.321 | `4c8aa84a61c12cab9780fa44298617666b491d71` | Apache-2.0 / MIT and incorporated notices in `licenses/Vulkan-Headers/`. |
 | OpenCV 4.12.0 | `cbee6841638edb6fbc8110df7cd52bb8e3d66211` | Apache-2.0 plus incorporated BSD notices; core, imgproc, features2d, calib3d and FLANN for local minimap floor recognition. No FFmpeg / IPP / Python runtime. |
 | UnityPy 1.25.0 common strings | `native/assets/unity_strings.hpp` | MIT; serialized TypeTree common-string offsets. Full attribution is in `third_party/UnityPy/LICENSE`. No Python code is loaded at runtime. |
@@ -24,8 +24,7 @@ Its dependencies are statically linked; game resources are not included.
 The native VFS / catalog / LZ4 format implementation and constant tables are
 ported from EndfieldStudio. Their MIT attribution is retained in
 `licenses/EndfieldStudio.txt`. MSVC's static runtime is linked under the Visual Studio redistribution
-terms. `d3d11.dll`, `dxgi.dll`, `d3dcompiler_47.dll` and the installed Vulkan loader
-are supplied by Windows / the GPU driver and are not redistributed here.
+terms. The optional Vulkan loader for navigation compute is provided by the GPU driver.
 
 ## Source attribution
 

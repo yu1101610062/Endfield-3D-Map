@@ -1,4 +1,5 @@
 #pragma once
+#include "win32_raii.hpp"
 #include "assets/scene.hpp"
 #include "sample_state.hpp"
 #include "metrics.hpp"
@@ -43,12 +44,10 @@ struct SharedState {
     std::atomic<bool> needs_roi{false};
     std::atomic<int> visual_tier{-1};
     std::atomic<std::uint64_t> visual_captured{0};
-    // Set only by the native GPU test host, never by environment or game data.
-    std::atomic<bool> diagnostic_background{false}, diagnostic_capture{false};
-    std::atomic<std::shared_ptr<const assets::Image>> diagnostic_image;
+    // Set only by the CPU replay host, never by environment or game data.
+    std::atomic<bool> diagnostic_background{false};
     std::atomic<std::uint64_t> drawn_frames{0};
-    std::atomic<std::uint64_t> seen_frames{0}, busy_frames{0}, contended_frames{0}, hidden_frames{0};
-    std::atomic<unsigned> backend{0}, worker_pid{0};
+    std::atomic<std::uint64_t> seen_frames{0}, hidden_frames{0};
     std::array<std::atomic<unsigned>, 3> marker_glyphs{}, marker_labels{};
     std::array<std::atomic<unsigned>, 2> drawn_connections{}; // main and detail
     float diagnostic_scale = 1;
@@ -63,7 +62,8 @@ struct SharedState {
     std::atomic<std::shared_ptr<const std::vector<mechanisms::MapVarObservation>>> map_var_observations;
     std::atomic<std::shared_ptr<navigation::ProgressChannel>> navigation_progress;
     std::atomic<unsigned> drawn_route_segments{0};
-    TimingSeries cpu, gpu, cpu_context, cpu_ui;
+    TimingSeries cpu, cpu_ui;
+    std::array<TimingSeries,4> map_time;
     std::mutex sample_lock, error_lock;
     SampleState sample;
     std::string error;
@@ -85,9 +85,9 @@ struct SharedState {
     }
 };
 SharedState &state();
-bool start();
+// The borrowed game handle stays valid until stop() joins the service.
+bool start(HANDLE game = nullptr);
 void stop();
-bool maintain();
 void publish(const SampleState &);
 void publish_roi(std::shared_ptr<const RoiFrame>);
 std::filesystem::path settings_path();

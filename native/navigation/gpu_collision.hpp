@@ -3,9 +3,6 @@
 #include "assets/binary.hpp"
 #include <memory>
 namespace endfield_map::navigation {
-// Original loader trampolines keep the internal compute device outside the
-// presentation hooks' swapchain bookkeeping and renderer destruction locks.
-void set_gpu_vulkan_loader(void *instance_proc, void *device_proc, void *create_instance);
 struct CollisionRay {
     assets::Point a;
     float pad0 = 0;

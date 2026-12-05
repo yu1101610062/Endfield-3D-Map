@@ -1,6 +1,5 @@
 #include "gpu_collision.hpp"
 namespace endfield_map::navigation {
-void set_gpu_vulkan_loader(void *, void *, void *) {}
 struct GpuCollision::Impl {};
 GpuCollision::GpuCollision() {
     throw std::runtime_error("GPU compute not built");

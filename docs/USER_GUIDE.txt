@@ -1,4 +1,4 @@
-终末地三视图 1.2.0
+终末地三视图 · 独立 CPU 窗口开发版
 
 完整解压后使用。EndfieldMap.exe 和 EndfieldMapRuntime.dll 必须放在同一目录。
 无需安装 Python 或 .NET。
@@ -7,6 +7,8 @@
 1. 正常退出游戏，打开 EndfieldMap.exe，确认 Windows 权限提示。
 2. 检查自动找到的游戏路径；找不到就点“浏览”选择 Endfield.exe。
 3. 选择 Vulkan 或 DX11，点击“启动游戏与地图”。
+地图在独立桌面窗口中使用 CPU 绘制，可移到副屏。Vulkan 和 DX11 只控制游戏本身。建议使用无边框或窗口模式，独占全屏时桌面窗口可能不可见。录制地图请使用桌面捕获或单独添加地图窗口。
+
 首次默认 Vulkan，之后记住上次选择。需要 Windows 自动 HDR 时选 DX11。
 
 与 XXMI 一起用

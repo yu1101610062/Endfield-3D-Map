@@ -70,7 +70,7 @@ void player_marker(ImDrawList *draw, const View &view, const SampleState &sample
     draw->AddCircleFilled(center, 2.7f, yellow());
 }
 } // namespace
-Ui::Ui(HWND hwnd) : window(hwnd) {
+Ui::Ui() {
     IMGUI_CHECKVERSION();
     context = ImGui::CreateContext();
     activate();
@@ -78,7 +78,9 @@ Ui::Ui(HWND hwnd) : window(hwnd) {
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
-    io.UserData = this;
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
+    // Geometry AA uses vertex alpha, avoiding texture lookups along every line.
+    io.Fonts->Flags |= ImFontAtlasFlags_NoBakedLines;
     wchar_t windows[32768]{};
     auto n = GetWindowsDirectoryW(windows, 32768);
     if (n && n < 32768) {
@@ -131,24 +133,24 @@ Ui::Ui(HWND hwnd) : window(hwnd) {
             orbit.orientation = {};
             orbit.zoom = .65f;
         }
-        bounds = {};
+        bounds = {-1,30,0,0};
     }
     camera_pose = auto_camera::Pose::start(orbit.orientation, orbit.zoom);
     previous = std::chrono::steady_clock::now();
-    install_input(hwnd);
 }
 Ui::~Ui() {
-    set_input_regions(false, true, {}, {});
     activate();
+    for (auto *tex : ImGui::GetPlatformIO().Textures) {
+        tex->SetTexID(ImTextureID_Invalid);
+        tex->SetStatus(ImTextureStatus_Destroyed);
+    }
     ImGui::DestroyContext(context);
 }
 void Ui::activate() {
     ImGui::SetCurrentContext(context);
 }
-void Ui::map_callback(const ImDrawList *, const ImDrawCmd *command) {
-    auto *ui = static_cast<Ui *>(ImGui::GetIO().UserData);
-    ui->gpu->draw_map(*static_cast<const DrawPass *>(command->UserCallbackData));
-}
+// The CPU rasterizer handles these commands in ImGui submission order.
+void Ui::map_callback(const ImDrawList *, const ImDrawCmd *) {}
 void Ui::draw_crossing(ImDrawList *draw, const View &view, int mode) {
     auto *hint_path = detector.suggestion();
     const auto &path = hint_path ? *hint_path : detector.result();
@@ -223,7 +225,6 @@ void Ui::panel(const char *title, Rect rect, const View &view, int mode,
         auto &pass = passes[mode];
         pass = {view, bounds, mode, opacity};
         draw->AddCallback(map_callback, &pass);
-        draw->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
     }
     if (mode == 0)
         structure_guides(draw, view, {sample.x, sample.y, sample.z});
@@ -243,9 +244,8 @@ void Ui::panel(const char *title, Rect rect, const View &view, int mode,
                       automatic ? (inspection.holding() ? "临时视角 · 移动后恢复" : "自动取景 · 可拖动或缩放")
                                 : "左键旋转 · 右键平移 · 滚轮缩放");
 }
-Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *backend) {
+Frame Ui::frame(unsigned width, unsigned height, const Input &input) {
     activate();
-    gpu = &renderer;
     auto &shared = state();
     shared.navigation_progress.store(navigation_worker.progress_channel());
     auto sample = shared.read_sample();
@@ -257,7 +257,7 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
     io.DisplayFramebufferScale = {1, 1};
     io.DeltaTime = std::clamp(std::chrono::duration<float>(now - previous).count(), .001f, .1f);
     previous = now;
-    const bool foreground = GetForegroundWindow() == window || shared.diagnostic_background;
+    const bool foreground = input.foreground || shared.diagnostic_background;
     if (sample.valid && !same_target(navigation_target, sample.target)) {
         navigation_target = sample.target;
         target_floor_selection = -1;
@@ -286,18 +286,12 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
         }
         keys[i] = down;
     }
-    bool shown = shared.enabled && foreground && !IsIconic(window) && !hidden && sample.valid &&
+    bool shown = shared.enabled && foreground && !hidden && sample.valid &&
                  sample.main_hud != 0 && GetTickCount64() - sample.received_ms <= 700;
-    bool cursor = shown && cursor_available(window);
-    POINT mouse{};
-    GetCursorPos(&mouse);
-    ScreenToClient(window, &mouse);
+    bool cursor = shown && input.cursor;
+    POINT mouse = input.mouse;
     io.AddMousePosEvent(cursor ? float(mouse.x) : -FLT_MAX, cursor ? float(mouse.y) : -FLT_MAX);
-    bool allowed = cursor && (!locked || Rect{bounds.x + bounds.w - 133, bounds.y + 6, 63, 26}.contains(
-                                             float(mouse.x), float(mouse.y)));
-    io.AddMouseButtonEvent(0, allowed && (GetAsyncKeyState(VK_LBUTTON) & 0x8000));
-    io.AddMouseButtonEvent(1, allowed && !locked && (GetAsyncKeyState(VK_RBUTTON) & 0x8000));
-    const float wheel = take_wheel();
+    const float wheel = input.wheel;
     ImGui::NewFrame();
     Frame result;
     result.scene = scene;
@@ -310,7 +304,6 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
             camera_active = false;
         }
         shared.hidden_frames.fetch_add(1);
-        set_input_regions(false, true, {}, {});
         rotating = panning = false;
         ImGui::Render();
         return result;
@@ -369,18 +362,40 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
     float w = std::min(float(width) - 20, 900 * scale), h = std::min(float(height) - 20, 610 * scale);
     w = std::max(320.f, w);
     h = std::max(230.f, h);
-    if (!last_width) {
-        if (bounds.x <= 0)
-            bounds.x = float(width) - w - 24;
-        bounds.y = std::max(16.f, bounds.y);
+    bool place =
+        !last_width || last_width != width || last_height != height || bounds.w != w || bounds.h != h;
+    if (!last_width && bounds.x < 0) {
+        bounds.x = float(width) - w - 24;
+        bounds.y = 30;
+        if (!shared.diagnostic_background) {
+            MONITORINFO monitor{sizeof(MONITORINFO)};
+            if (GetMonitorInfoW(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY),
+                                &monitor)) {
+                bounds.x = float(monitor.rcWork.right - GetSystemMetrics(SM_XVIRTUALSCREEN)) - w - 24;
+                bounds.y = float(monitor.rcWork.top - GetSystemMetrics(SM_YVIRTUALSCREEN)) + 30;
+            }
+        }
     }
-    bounds.x = std::clamp(bounds.x, 0.f, std::max(0.f, float(width) - w));
-    bounds.y = std::clamp(bounds.y, 0.f, std::max(0.f, float(height) - h));
-    bounds.w = w;
-    bounds.h = h;
-    ImGui::SetNextWindowPos({bounds.x, bounds.y}, !last_width || last_width != width || last_height != height
-                                                      ? ImGuiCond_Always
-                                                      : ImGuiCond_Once);
+    // Keep the unlock button reachable after resizing, dragging between
+    // monitors, or disconnecting a secondary display.
+    if (!ImGui::IsMouseDown(0) && !shared.diagnostic_background) {
+        int left = GetSystemMetrics(SM_XVIRTUALSCREEN), top = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        POINT button{left + LONG(bounds.x + w - 104), top + LONG(bounds.y + 20)};
+        MONITORINFO monitor{sizeof(MONITORINFO)};
+        if (GetMonitorInfoW(MonitorFromPoint(button, MONITOR_DEFAULTTONEAREST), &monitor)) {
+            auto &work = monitor.rcWork;
+            float x = std::clamp(bounds.x, float(work.left - left) - w + 140, float(work.right - left) - w);
+            float y = std::clamp(bounds.y, float(work.top - top), float(work.bottom - top) - 45);
+            place |= bounds.x != x || bounds.y != y;
+            bounds.x = x;
+            bounds.y = y;
+        }
+    }
+    auto x = std::clamp(bounds.x, 0.f, std::max(0.f, float(width) - w));
+    auto y = std::clamp(bounds.y, 0.f, std::max(0.f, float(height) - h));
+    place |= x != bounds.x || y != bounds.y;
+    bounds = {x, y, w, h};
+    ImGui::SetNextWindowPos({x, y}, place ? ImGuiCond_Always : ImGuiCond_Once);
     ImGui::SetNextWindowSize({w, h}, ImGuiCond_Always);
     auto flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
                  ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoScrollbar |
@@ -563,7 +578,7 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
         auto section = View{rects[2], section_basis, player, density * 1.4f, 2000};
         ImTextureID texture = 0;
         if (plan && plan->generation == generation)
-            texture = renderer.plan_texture(plan);
+            texture = plan_id;
         if (active & 1)
             panel("俯视", rects[0], top, 1, scene, sample, texture);
         if (active & 2) {
@@ -602,7 +617,9 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
             ImGui::TextWrapped("%s", error.c_str());
     }
     ImGui::End();
-    set_input_regions(true, locked, bounds, lock_button);
+    result.button = lock_button;
+    result.locked = locked;
+    result.plan = std::move(plan);
     last_width = float(width);
     last_height = float(height);
     auto q = orbit.orientation;
@@ -622,7 +639,6 @@ Frame Ui::frame(unsigned width, unsigned height, Gpu &renderer, const char *back
     result.rect = bounds;
     result.visible = true;
     result.scene = scene;
-    // The render target is only the map window's rectangle, not a full game frame.
     result.draw->DisplayPos = {bounds.x, bounds.y};
     result.draw->DisplaySize = {bounds.w, bounds.h};
     return result;

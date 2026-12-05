@@ -14,20 +14,21 @@ struct DrawPass {
     int mode = 0;
     float opacity = 1;
 };
-class Gpu {
-  public:
-    virtual ~Gpu() = default;
-    virtual void draw_map(const DrawPass &) = 0;
-    virtual ImTextureID plan_texture(const std::shared_ptr<const PlanData> &) = 0;
+inline constexpr ImTextureID plan_id = 1;
+struct Input {
+    POINT mouse{};
+    bool foreground = false, cursor = false;
+    float wheel = 0;
 };
 struct Frame {
     ImDrawData *draw = nullptr;
     Rect rect;
     std::shared_ptr<const SceneData> scene;
-    bool visible = false;
+    std::shared_ptr<const PlanData> plan;
+    Rect button;
+    bool visible = false, locked = true;
 };
 class Ui {
-    HWND window = nullptr;
     ImGuiContext *context = nullptr;
     float opacity = .85f, scale = 1;
     bool locked = true, settings = false, hidden = false;
@@ -66,7 +67,6 @@ class Ui {
         size_t entry;
     };
     std::array<std::vector<MarkerLabel>, 3> marker_names;
-    Gpu *gpu = nullptr;
     std::array<float, 12> saved_preferences{};
     std::chrono::steady_clock::time_point previous;
     void panel(const char *, Rect, const View &, int, std::shared_ptr<const SceneData>, const SampleState &,
@@ -76,16 +76,12 @@ class Ui {
     void draw_connections(ImDrawList *, const View &, int mode, const SceneData &, Point player);
 
   public:
-    explicit Ui(HWND);
+    Ui();
     ~Ui();
     Ui(const Ui &) = delete;
     Ui &operator=(const Ui &) = delete;
     void activate();
-    Frame frame(unsigned width, unsigned height, Gpu &, const char *backend);
+    Frame frame(unsigned width, unsigned height, const Input &);
     static void map_callback(const ImDrawList *, const ImDrawCmd *);
 };
-void install_input(HWND);
-void set_input_regions(bool visible, bool locked, Rect bounds, Rect lock_button);
-float take_wheel();
-bool cursor_available(HWND);
 } // namespace endfield_map::presentation

@@ -11,6 +11,7 @@
 #include "remote_loader.hpp"
 #include "launch_cooldown.hpp"
 #include "assets/worker.hpp"
+#include "presentation/desktop.hpp"
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
@@ -243,10 +244,6 @@ DWORD start_game(const fs::path& selected, const std::vector<std::wstring>& argu
     try {
         endfield_map::win32::initialize_process_loader(process.value,child.dwProcessId);
         load_runtime(process.value, child.dwProcessId, library);
-        const auto event_name=L"Local\\EndfieldMap.GraphicsBootstrap."+std::to_wstring(child.dwProcessId);
-        const auto deadline=GetTickCount64()+30000;bool graphics_ready=false;
-        while(GetTickCount64()<deadline){Handle ready(OpenEventW(SYNCHRONIZE,FALSE,event_name.c_str()));if(ready.value&&WaitForSingleObject(ready.value,0)==WAIT_OBJECT_0){graphics_ready=true;break;}if(WaitForSingleObject(process.value,25)==WAIT_OBJECT_0)break;}
-        if(!graphics_ready)throw std::runtime_error("Native graphics bootstrap did not finish before game startup");
         if(ResumeThread(thread.value)==DWORD(-1))throw windows_error("Resume prepared game");
          primary_suspended=false;
         if (official_parent) wait_for_map_ready(process.value, child.dwProcessId);
@@ -423,14 +420,14 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             SendMessageW(state->path, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(game.c_str()));
         if (!detected.empty()) SendMessageW(state->path, CB_SETCURSEL, 0, 0);
         control(L"BUTTON", L"浏览…", BS_PUSHBUTTON, 465, 48, 100, 28, kBrowse);
-        control(L"STATIC", L"图形接口", 0, 20, 99, 85, 22, 0);
+        control(L"STATIC", L"游戏接口", 0, 20, 99, 85, 22, 0);
         state->vulkan = control(L"BUTTON", L"Vulkan", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,
                                 110, 94, 100, 28, kVulkan);
         state->dx11 = control(L"BUTTON", L"DX11", BS_AUTORADIOBUTTON | WS_TABSTOP,
                               220, 94, 100, 28, kDx11);
         CheckRadioButton(window, kVulkan, kDx11,
                          state->backend == graphics::Backend::dx11 ? kDx11 : kVulkan);
-        control(L"STATIC", L"自动记住选择，下次启动时生效。\r\n需要 Windows 自动 HDR 时请选择 DX11。",
+        control(L"STATIC", L"仅切换游戏接口，地图始终在独立窗口中使用 CPU 绘制。\r\n需要 Windows 自动 HDR 时请选择 DX11。",
                 SS_LEFT, 20, 132, 545, 36, 0);
         state->start = control(L"BUTTON", L"启动游戏与地图", BS_PUSHBUTTON | WS_GROUP | WS_TABSTOP,
                                20, 184, 175, 34, kStart);
@@ -543,10 +540,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     if (!argv) return 1;
     std::vector<std::wstring> arguments(argv + 1, argv + argc);
     LocalFree(argv);
-    // Internal resource mode must never open the controller, request elevation,
+    // Internal modes must never open the controller, request elevation,
     // or launch a game, including when inherited arguments are malformed.
     if (!arguments.empty() && arguments[0] == L"--worker")
         return endfield_map::assets::worker_main(arguments);
+    if (!arguments.empty() && arguments[0] == L"--display")
+        return endfield_map::presentation::display_main(arguments);
     try {
         if (arguments.empty()) {
             if (!is_elevated()) { open_elevated_window(); return 0; }

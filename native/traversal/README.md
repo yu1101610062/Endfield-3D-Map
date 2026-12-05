@@ -41,7 +41,7 @@ python pack_window.py <collision-prefix> <scene-id> <resource-version> <output-d
 运行 CTest 的 `native_traversal`。原生 GPU 测试程序支持 `--traversal`，接收标题为 `frame,x,y,z` 的 CSV。frame 为 60 帧录像中的帧号，允许非等间隔采样，每次渲染只发布一条记录。测试按录像时间计算停留时长，末尾重复帧不计入停留。截图取渲染中点，JSON 记录最终状态。
 
 ```text
-map_gpu_host.exe dx11 <game-root> result.rgba <frames> 1.6 1 <scene-id> --traversal <recording.csv>
+map_cpu_host.exe cpu <game-root> result.rgba <frames> 1.6 1 <scene-id> --traversal <recording.csv>
 ```
 
 回放只能证明该样本经过了实际地图面板的识别与绘制流程。输入坐标的精度、采样频率和停留时间会影响结果，快速连续起跳可能漏检。

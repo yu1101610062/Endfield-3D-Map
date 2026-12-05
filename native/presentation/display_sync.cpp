@@ -1,0 +1,157 @@
+#include "desktop.hpp"
+#include "display_protocol.hpp"
+#include "software.hpp"
+#include "mechanisms/effect_state.hpp"
+
+namespace endfield_map::presentation {
+namespace {
+using namespace mechanisms;
+// Fallback only: copy the top-left minimap from the foreground game client.
+// No swapchain access and no full-desktop capture. A failed read leaves the
+// visual estimate to expire through the same freshness gate as before.
+struct Minimap {
+    Surface buffer;
+    ULONGLONG next = 0;
+    void capture(DWORD game_pid) {
+        const auto now = GetTickCount64();
+        if (!state().needs_roi || now < next)
+            return;
+        next = now + 250;
+        auto sample = state().read_sample();
+        auto window = GetForegroundWindow();
+        DWORD pid = 0;
+        RECT client{};
+        if (!window || !GetWindowThreadProcessId(window, &pid) || pid != game_pid || !sample.valid ||
+            sample.tier >= 0 || !sample.main_hud || now - sample.received_ms > 700 ||
+            !GetClientRect(window, &client) || client.bottom < 330)
+            return;
+        int w = std::min(int(client.right), MulDiv(client.bottom, 480, 1440));
+        int h = MulDiv(client.bottom, 430, 1440);
+        if (w < 110)
+            return;
+        buffer.resize(480, 430);
+        auto dc = GetDC(window);
+        if (!dc)
+            return;
+        SetStretchBltMode(buffer.dc(), COLORONCOLOR);
+        auto ok = StretchBlt(buffer.dc(), 0, 0, 480, 430, dc, 0, 0, w, h, SRCCOPY);
+        ReleaseDC(window, dc);
+        if (!ok)
+            return;
+        GdiFlush();
+        auto frame = std::make_shared<RoiFrame>();
+        frame->sample = sample;
+        frame->captured_ms = now;
+        frame->image = {480, 430, assets::Bytes(480 * 430 * 4)};
+        for (int i = 0; i < 480 * 430; ++i) {
+            unsigned c = buffer.pixels()[i];
+            auto *p = frame->image.rgba.data() + 4 * i;
+            p[0] = std::uint8_t(c >> 16);
+            p[1] = std::uint8_t(c >> 8);
+            p[2] = std::uint8_t(c);
+            p[3] = 255;
+        }
+        publish_roi(frame);
+    }
+};
+struct Observations {
+    std::shared_ptr<const SceneData> scene;
+    std::vector<Observation> rows, inspection;
+    std::vector<MapVarObservation> variables;
+    Observation player;
+    bool sent = false;
+    void compose() {
+        auto &s = state();
+        const auto &plan = *scene->mechanism_queries;
+        const auto now = GetTickCount64();
+        auto previous = s.mechanisms.load();
+        auto base = interpret(plan, rows, now);
+        auto supports = with_support_states(*base, scene->support_queries, variables, now);
+        auto full = std::make_shared<std::vector<Observation>>(rows);
+        full->insert(full->end(), inspection.begin(), inspection.end());
+        if (!plan.manual_transports.empty())
+            full->push_back(player);
+        auto access = with_access_states(*supports, plan, *full, now);
+        auto transports = with_manual_transport_states(*access, plan, *full, now);
+        s.mechanisms.store(with_effect_states(*transports, plan, *full, variables, now, previous.get()));
+        s.mechanism_observations.store(full);
+        s.map_var_observations.store(std::make_shared<const std::vector<MapVarObservation>>(variables));
+    }
+    void update(display::Shared &link) {
+        auto &s = state();
+        auto loaded = s.scene.load();
+        if (scene != loaded) {
+            *this = {};
+            scene = loaded;
+            s.mechanisms.store({});
+            s.mechanism_observations.store({});
+            s.map_var_observations.store({});
+            if (scene) {
+                rows.resize(scene->mechanism_queries->requests.size());
+                inspection.resize(scene->mechanism_queries->inspection_requests.size());
+                variables.resize(scene->support_queries.requests.size());
+                compose();
+            }
+        }
+        auto batch = link.observations.receive();
+        if (!scene)
+            return;
+        const auto &plan = *scene->mechanism_queries;
+        if (!sent && !link.requests.busy()) {
+            link.requests.send(display::Queries{plan.scene, plan.generation, scene->revision, plan.requests,
+                                                plan.inspection_requests, scene->support_queries.requests,
+                                                !plan.manual_transports.empty()});
+            sent = true;
+        }
+        if (batch.is_null() || batch.at("revision") != scene->revision)
+            return;
+        bool complete = false;
+        auto apply = [&](size_t first, const auto &items, auto &destination, const auto &requests,
+                         auto matches) {
+            if (items.empty())
+                return;
+            if (first >= destination.size() || items.size() > destination.size() - first)
+                throw std::runtime_error("Invalid observation range");
+            for (const auto &item : items) {
+                auto &row = destination[first];
+                item.get_to(row);
+                if (!matches(row, requests[first]))
+                    row = {};
+                ++first;
+            }
+            complete |= first == destination.size();
+        };
+        auto same_device = [](const auto &row, const auto &request) { return row.id == request.id; };
+        apply(batch.at("first"), batch.at("devices"), rows, plan.requests, same_device);
+        apply(batch.at("inspection_first"), batch.at("inspection"), inspection, plan.inspection_requests,
+              same_device);
+        apply(batch.at("variable_first"), batch.at("variables"), variables, scene->support_queries.requests,
+              [](const auto &row, const auto &request) {
+                  return map_var_key(row.request) == map_var_key(request);
+              });
+        if (!batch.at("player").is_null())
+            batch.at("player").get_to(player);
+        if (complete || (rows.empty() && inspection.empty() && variables.empty()))
+            compose();
+    }
+};
+} // namespace
+void synchronize(std::stop_token stop, display::Shared &link) {
+    Observations observations;
+    std::optional<Minimap> minimap;
+    while (!stop.stop_requested()) {
+        try {
+            observations.update(link);
+            write_navigation_diagnostics(link.owner_pid);
+            if (state().needs_roi) {
+                if (!minimap)
+                    minimap.emplace();
+                minimap->capture(link.owner_pid);
+            }
+        } catch (const std::exception &error) {
+            state().fail(error.what());
+        }
+        Sleep(35);
+    }
+}
+} // namespace endfield_map::presentation
